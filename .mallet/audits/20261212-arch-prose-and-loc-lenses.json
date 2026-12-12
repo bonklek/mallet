@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "run_id": "20261212-arch-prose-and-loc-lenses",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-12T23:28:27Z",
+  "head_commit": "4060fdab34c8e4154e2c73808842ab0a88929582",
+  "files": {
+    "AGENTS.md": "a656db5f91e735ca8fabf960bb2329b176db0f2e",
+    "README.md": "5874ea209702f7fa5db4a403c9fe759b382de1dd",
+    "docs/learnings/prose-and-loc-hillclimbing.md": "dff11c475a3eb6b3073e9758ea7afe962d85cd70",
+    "skills/mallet-loc-reduction/SKILL.md": "14568385e630aac66e53e5b6280b656d312ab545",
+    "skills/mallet-prose-audit/SKILL.md": "cd959aa64978f965ab4b1003025ba1778a4285e9",
+    "templates/lenses/loc_reduction_oracle.py": "610f2bf2a030fa861a0420c790c73baaadd1076c",
+    "templates/lenses/prose_audit_oracle.py": "0a8f5168bcaa31c29ba66034229837e4be127a6d",
+    "tests/test_prose_loc_oracles.py": "646c1c380bfc741b0fdf697eb78bd2538e8cd26f"
+  },
+  "findings_summary": "Added prose-audit and loc-reduction lenses, deterministic anti-gaming oracles, and generalized prose/LOC hillclimbing learnings."
+}

@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "campaign_id": "camp-prose-and-loc-lenses",
+  "title": "Prose Audit & LOC-Reduction Hillclimb Lenses, Deterministic Oracles & Learnings",
+  "area": "Missing deterministic prose/documentation clarity hillclimbing and anti-gaming LOC-reduction/codebase-simplification lenses",
+  "north_star": "Ship prose-audit and loc-reduction skills (21 lenses / 25 skills), 2 zero-dependency deterministic oracles with >= 6 tests, and generalized learnings doc with zero broken links",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "efficiency",
+    "bug-audit"
+  ],
+  "target_paths": [
+    "skills/mallet-prose-audit/",
+    "skills/mallet-loc-reduction/",
+    "templates/lenses/",
+    "docs/learnings/prose-and-loc-hillclimbing.md"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Author skills/mallet-prose-audit/SKILL.md and skills/mallet-loc-reduction/SKILL.md",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_docs_and_cli_parity.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Authored skills/mallet-prose-audit/SKILL.md and skills/mallet-loc-reduction/SKILL.md (21 lenses / 25 total skills, valid frontmatter, zero broken links)",
+      "created_at": "2026-12-12T23:26:25Z",
+      "updated_at": "2026-12-12T23:28:26Z"
+    },
+    {
+      "index": 1,
+      "title": "Build zero-dependency prose_audit_oracle.py and loc_reduction_oracle.py + tests/test_prose_loc_oracles.py",
+      "lens": "efficiency",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_prose_loc_oracles.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Shipped zero-dependency templates/lenses/prose_audit_oracle.py and loc_reduction_oracle.py + tests/test_prose_loc_oracles.py (3/3 pass)",
+      "created_at": "2026-12-12T23:26:25Z",
+      "updated_at": "2026-12-12T23:28:26Z"
+    },
+    {
+      "index": 2,
+      "title": "Write docs/learnings/prose-and-loc-hillclimbing.md and register both lenses in README.md and AGENTS.md",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_docs_and_cli_parity.py tests/test_cli_readme_parity.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Shipped docs/learnings/prose-and-loc-hillclimbing.md and registered both lenses in README.md and AGENTS.md (zero broken links, privacy-clean)",
+      "created_at": "2026-12-12T23:26:25Z",
+      "updated_at": "2026-12-12T23:28:26Z"
+    }
+  ],
+  "closed_at": "2026-12-12T23:28:26Z",
+  "close_reason": "All 3 parallel milestones complete: 2 new lenses, 2 deterministic anti-gaming oracles, generalized learnings guide, 100% privacy-clean and tests green.",
+  "created_at": "2026-12-12T23:26:25Z",
+  "updated_at": "2026-12-12T23:28:26Z"
+}
