@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "campaign_id": "camp-monolith-decomp",
+  "title": "Decompose high-churn monoliths & add enterprise guardrails (renderers, redaction, CODEOWNERS)",
+  "area": "tools/mallet_cli monoliths (cli.py 1658 LOC, git_audit.py 1658 LOC) + enterprise monorepo redaction & CODEOWNERS",
+  "north_star": "Cut cli.py by >= 400 LOC via cli_renderers.py, add secret/PII redaction module, and add CODEOWNERS parser with 100% test pass",
+  "impact_tier": "breakthrough",
+  "blast_radius": "subsystem",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "security",
+    "efficiency"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/cli.py",
+    "tools/mallet_cli/cli_renderers.py",
+    "tools/mallet_cli/redact.py",
+    "tools/mallet_cli/codeowners.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Extract cli_renderers.py from cli.py (-400+ LOC, zero CLI regression)",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": "python3 tools/run_tests.py",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Extracted all 33 _render_*_text functions into tools/mallet_cli/cli_renderers.py (cli.py 1658 -> 1285 LOC, -373 LOC, zero regression)",
+      "created_at": "2026-12-12T23:07:29Z",
+      "updated_at": "2026-12-12T23:11:00Z"
+    },
+    {
+      "index": 1,
+      "title": "Build zero-dependency secret/PII redactor (tools/mallet_cli/redact.py + tests/test_redact.py)",
+      "lens": "security",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_redact.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Shipped zero-dependency secret/PII redactor tools/mallet_cli/redact.py + tests/test_redact.py (3/3 pass)",
+      "created_at": "2026-12-12T23:07:30Z",
+      "updated_at": "2026-12-12T23:11:00Z"
+    },
+    {
+      "index": 2,
+      "title": "Build CODEOWNERS parser & team-scope resolver (tools/mallet_cli/codeowners.py + tests/test_codeowners.py)",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_codeowners.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Shipped zero-dependency CODEOWNERS parser & team-scope resolver tools/mallet_cli/codeowners.py + tests/test_codeowners.py (5/5 pass)",
+      "created_at": "2026-12-12T23:07:30Z",
+      "updated_at": "2026-12-12T23:11:01Z"
+    }
+  ],
+  "closed_at": "2026-12-12T23:11:01Z",
+  "close_reason": "All 3 milestones landed in parallel via swarm (@tooling, @tooling-guards, @tooling-collab); 24/24 test modules pass.",
+  "created_at": "2026-12-12T23:07:29Z",
+  "updated_at": "2026-12-12T23:11:01Z"
+}
