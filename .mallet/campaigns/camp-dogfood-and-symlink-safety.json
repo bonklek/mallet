@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "campaign_id": "camp-dogfood-and-symlink-safety",
+  "title": "Git Symlink Snapshot Parity, Benchmark HW Fingerprinting & issue_validator Decomposition",
+  "area": "Worktree symlink hash mismatch vs HEAD, unwired hw_fingerprint in benchmarks, and 1408-LOC issue_validator monolith",
+  "north_star": "Exact HEAD==worktree symlink blob parity (including dangling links), hw_fingerprint wired into bench/compare, and issue_validator.py cut >= 300 LOC with 100% test pass",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "bug-audit",
+    "efficiency",
+    "architecture"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/git_snapshot.py",
+    "tools/mallet_cli/benchmark_harness.py",
+    "tools/mallet_cli/issue_validator.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Fix Git symlink semantics in worktree snapshots (including dangling links) & skip symlinks in content readers",
+      "lens": "bug-audit",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_monorepo_feedback.py tests/test_git_audit.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Fixed Git symlink blob parity in git_snapshot.py (valid + dangling symlinks match HEAD byte-for-byte) and skipped symlinks in autocritique._count_source_loc (28/28 pass)",
+      "created_at": "2026-12-12T23:30:50Z",
+      "updated_at": "2026-12-12T23:34:04Z"
+    },
+    {
+      "index": 1,
+      "title": "Wire hw_fingerprint into verify-lock bench and compare_benchmarks",
+      "lens": "efficiency",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_benchmark_harness.py tests/test_hw_fingerprint.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Wired hw_fingerprint into benchmark_harness.py and drift detection into verifier_guard.compare_benchmarks (19/19 pass)",
+      "created_at": "2026-12-12T23:30:51Z",
+      "updated_at": "2026-12-12T23:34:04Z"
+    },
+    {
+      "index": 2,
+      "title": "Extract issue_parser.py from issue_validator.py (-300+ LOC, 100% re-export parity)",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_verifier_and_issues.py tests/test_issue_collab.py tests/test_issue_redact.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Extracted issue_parser.py from issue_validator.py (1398 -> 1053 LOC, -345 LOC, 25/25 pass)",
+      "created_at": "2026-12-12T23:30:51Z",
+      "updated_at": "2026-12-12T23:34:04Z"
+    }
+  ],
+  "closed_at": "2026-12-12T23:34:05Z",
+  "close_reason": "All 3 parallel milestones complete: 30/30 test modules pass and strict verifier lock valid.",
+  "created_at": "2026-12-12T23:30:50Z",
+  "updated_at": "2026-12-12T23:34:05Z"
+}
