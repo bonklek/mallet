@@ -31,11 +31,11 @@ jobs:
       - name: Verify PEP 621 packaging and console entrypoint
         run: |
           set -euo pipefail
-          python3 -m pip install --no-build-isolation --no-deps -e .
+          python3 -m pip install -e .
           mallet --version
           mallet doctor --repo . --format json
 
-      - name: Run all 5 zero-dependency runnable demos
+      - name: Run all 6 zero-dependency runnable demos
         run: |
           set -euo pipefail
           for demo in \
@@ -43,7 +43,8 @@ jobs:
             examples/metric-grind-demo/run_demo.sh \
             examples/formal-verify-demo/run_demo.sh \
             examples/math-proof-demo/run_demo.sh \
-            examples/multiplayer-swarm-demo/run_demo.sh; do
+            examples/multiplayer-swarm-demo/run_demo.sh \
+            examples/security-and-mutation-demo/run_demo.sh; do
             echo "=== Running $demo ==="
             "$demo"
           done
@@ -54,6 +55,9 @@ jobs:
           set -euo pipefail
           bash -n templates/loops/ralph-loop.sh
           bash -n templates/ci/pre-push-mallet.sh
+          bash -n templates/lenses/eval-grind-verifier.sh
+          bash -n templates/lenses/size-mem-bench.sh
+          python3 templates/lenses/fuzz-pbt-starter.py > /dev/null
           for script in \
             integrations/claude-code/run-mallet-ralph.sh \
             integrations/gemini-cli/run-mallet-ralph.sh \
