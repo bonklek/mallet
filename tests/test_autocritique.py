@@ -169,6 +169,40 @@ class TestAutocritiqueDossier(unittest.TestCase):
         finally:
             tmp.cleanup()
 
+    def test_narrow_third_level_and_single_file_selectors_never_expand_target_paths(self) -> None:
+        # Synthetic repo: tools/checks/test/a.ts + sibling tools/checks/other.ts
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            repo = Path(tmp.name) / "repo"
+            state = Path(tmp.name) / "state"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
+            (repo / "tools" / "checks" / "test").mkdir(parents=True)
+            (repo / "tools" / "checks" / "test" / "a.ts").write_text("export const a = 1;\n", encoding="utf-8")
+            (repo / "tools" / "checks" / "other.ts").write_text("export const other = 2;\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "init"], check=True)
+
+            common = ["--repo", str(repo), "--state-dir", str(state), "--format", "json"]
+            run_mallet("init", *common)
+
+            for selector in ("tools/checks/test", "tools/checks/test/a.ts"):
+                dossier = json.loads(
+                    run_mallet("autocritique", "--snapshot", "worktree", "--path", selector, *common).stdout
+                )
+                self.assertEqual(dossier["summary"]["total_files"], 1)
+                self.assertGreaterEqual(len(dossier["candidate_areas"]), 1)
+                for area in dossier["candidate_areas"]:
+                    self.assertEqual(area["target_paths"], [selector])
+                    self.assertIn(f"--target-paths {selector}", area["suggested_campaign_cmd"])
+                    self.assertNotIn("--target-paths tools/checks ", area["suggested_campaign_cmd"])
+                    self.assertFalse(area["suggested_campaign_cmd"].endswith("--target-paths tools/checks"))
+                    self.assertNotIn("other.ts", area["suggested_campaign_cmd"])
+        finally:
+            tmp.cleanup()
+
 
 if __name__ == "__main__":
     unittest.main()
