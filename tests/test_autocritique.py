@@ -223,8 +223,38 @@ class TestAutocritiqueDossier(unittest.TestCase):
         self.assertIn("size-mem-grind", res["recommended_lenses"])
 
         cfg = json.loads((state2 / "config.json").read_text(encoding="utf-8"))
-        self.assertEqual(cfg["ambition"], "high")
+        self.assertEqual(cfg["default_ambition"], "high")
         self.assertEqual(cfg["default_lenses"], res["recommended_lenses"])
+
+        # Plain `mallet next` honors saved default_ambition=high, matching explicit `--ambition high`,
+        # while explicit `--ambition standard` overrides it back to audit_files.
+        nxt_plain = json.loads(
+            run_mallet("next", "--repo", str(self.repo), "--state-dir", str(state2), "--format", "json").stdout
+        )
+        nxt_high = json.loads(
+            run_mallet(
+                "next", "--ambition", "high", "--repo", str(self.repo), "--state-dir", str(state2), "--format", "json"
+            ).stdout
+        )
+        nxt_std = json.loads(
+            run_mallet(
+                "next", "--ambition", "standard", "--repo", str(self.repo), "--state-dir", str(state2), "--format", "json"
+            ).stdout
+        )
+        self.assertEqual(nxt_plain["action"], "run_autocritique")
+        self.assertEqual(nxt_plain["ambition"], "high")
+        self.assertEqual(nxt_plain["action"], nxt_high["action"])
+        self.assertEqual(nxt_std["action"], "audit_files")
+
+        # Legacy config containing only `"ambition": "high"` (without `default_ambition`) is also honored
+        legacy_cfg = {k: v for k, v in cfg.items() if k != "default_ambition"}
+        legacy_cfg["ambition"] = "high"
+        (state2 / "config.json").write_text(json.dumps(legacy_cfg, indent=2), encoding="utf-8")
+        nxt_legacy = json.loads(
+            run_mallet("next", "--repo", str(self.repo), "--state-dir", str(state2), "--format", "json").stdout
+        )
+        self.assertEqual(nxt_legacy["action"], "run_autocritique")
+        self.assertEqual(nxt_legacy["ambition"], "high")
 
         # Add a custom user key and re-run init --detect -> preserves custom key & marks config_updated
         cfg["min_lens_version"] = 3
