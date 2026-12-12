@@ -212,8 +212,50 @@ def compute_next_action(
             "details": stale,
         }
 
+    scoped_paths = [p for p in (paths or []) if p.strip()]
+    snap_flag = f" --snapshot {resolved_snapshot}" if resolved_snapshot != "head" else ""
+    shared_blobs: dict[str, str] | None = None
+    unmatched_paths: list[str] = []
+    if scoped_paths:
+        shared_blobs = list_snapshot_blobs(
+            root,
+            snapshot=resolved_snapshot,
+            paths=paths,
+            ignore_patterns=load_ignore_patterns(root, state_dir=resolved_state),
+            contract_patterns=_all_contract_patterns(cfg),
+        )
+        unmatched_paths = [
+            p for p in scoped_paths if not any(_matches_path_scope(rel, [p]) for rel in shared_blobs)
+        ]
+        if unmatched_paths:
+            warnings.append(
+                f"No files matched path selector(s): {', '.join(unmatched_paths)}"
+            )
+
     # 2b. High-ambition campaign execution: advance active campaign milestones before random file scanning
     if resolved_ambition == "high":
+        if scoped_paths and len(unmatched_paths) == len(scoped_paths):
+            status_cmd = f"mallet status{snap_flag}"
+            return {
+                "action": "stop",
+                "lens": primary_lens,
+                "mode": mode,
+                "ambition": resolved_ambition,
+                "reason": (
+                    f"No files matched selected path(s): {', '.join(unmatched_paths)} "
+                    f"(check --path selector; '{status_cmd}' shows full-repository coverage)."
+                ),
+                "targets": [],
+                "recommended_command": status_cmd,
+                "warnings": warnings,
+                "details": {
+                    "checked_lenses": lens_queue,
+                    "scoped_paths": scoped_paths,
+                    "unmatched_paths": unmatched_paths,
+                    "scope_complete_only": False,
+                    "recommended_command_scope": "repository",
+                },
+            }
         active_campaigns = list_campaigns(repo=root, state_dir=resolved_state, status_filter="active")
         for camp in active_campaigns:
             ms = camp.get("next_milestone")
@@ -237,6 +279,8 @@ def compute_next_action(
                         "area": camp["area"],
                         "north_star": camp["north_star"],
                         "milestone": ms,
+                        "scoped_paths": scoped_paths,
+                        "unmatched_paths": unmatched_paths,
                     },
                 }
 
@@ -281,6 +325,10 @@ def compute_next_action(
 
     # 3b. In --ambition high mode, if no active campaign and no P0/major/breakthrough issue exists, zoom out to autocritique!
     if resolved_ambition == "high":
+        matched_scoped = [p for p in scoped_paths if p not in unmatched_paths]
+        target_paths_flag = (
+            " --target-paths " + " ".join(matched_scoped) if matched_scoped else ""
+        )
         return {
             "action": "run_autocritique",
             "lens": "autocritique",
@@ -293,15 +341,16 @@ def compute_next_action(
             "targets": ["skills/mallet-autocritique/SKILL.md"],
             "recommended_command": (
                 "mallet campaign init --campaign-id <id> --title <title> --area <area> --north-star <metric>"
+                f"{target_paths_flag}"
             ),
             "warnings": warnings,
             "details": {
                 "skill": "skills/mallet-autocritique/SKILL.md",
                 "campaign_skill": "skills/mallet-campaign/SKILL.md",
+                "scoped_paths": scoped_paths,
+                "unmatched_paths": unmatched_paths,
             },
         }
-
-    snap_flag = f" --snapshot {resolved_snapshot}" if resolved_snapshot != "head" else ""
 
     # 4. Issue budget cap check (for issue-only generation mode)
     budget = check_issue_budget(repo=root, state_dir=resolved_state, forge_json=forge_json)
@@ -321,22 +370,15 @@ def compute_next_action(
         }
 
     # 5. Scan across lens rotation queue (compute blobs + 90d churn ONCE across all lenses)
-    scoped_paths = [p for p in (paths or []) if p.strip()]
     checked_lenses: list[str] = []
     last_summary: dict[str, Any] = {}
-    shared_blobs = list_snapshot_blobs(
-        root,
-        snapshot=resolved_snapshot,
-        paths=paths,
-        ignore_patterns=load_ignore_patterns(root, state_dir=resolved_state),
-        contract_patterns=_all_contract_patterns(cfg),
-    )
-    unmatched_paths = [
-        p for p in scoped_paths if not any(_matches_path_scope(rel, [p]) for rel in shared_blobs)
-    ]
-    if unmatched_paths:
-        warnings.append(
-            f"No files matched path selector(s): {', '.join(unmatched_paths)}"
+    if shared_blobs is None:
+        shared_blobs = list_snapshot_blobs(
+            root,
+            snapshot=resolved_snapshot,
+            paths=paths,
+            ignore_patterns=load_ignore_patterns(root, state_dir=resolved_state),
+            contract_patterns=_all_contract_patterns(cfg),
         )
     shared_churn = compute_git_churn_90d(root)
     for candidate_lens in lens_queue:
