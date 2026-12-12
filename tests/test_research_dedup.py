@@ -1,0 +1,261 @@
+"""Tests for remispec-style non-duplicated research registry."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+MALLET_BIN = REPO_ROOT / "tools" / "mallet.py"
+
+
+def run_mallet(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(MALLET_BIN), *args],
+        capture_output=True,
+        text=True,
+        check=check,
+    )
+
+
+class TestResearchDedup(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self._tmp.name)
+        run_mallet("init", "--repo", str(self.repo))
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_create_lookup_update_and_append_dead_ends(self) -> None:
+        # Create canonical entry
+        res1 = run_mallet(
+            "research",
+            "add",
+            "--id",
+            "caching/stale-while-revalidate",
+            "--title",
+            "Stale-while-revalidate HTTP caching",
+            "--summary",
+            "Serve cached response immediately while refreshing asynchronously.",
+            "--tags",
+            "http",
+            "caching",
+            "latency",
+            "--evidence",
+            "Reduced p99 latency from 420ms to 35ms in staging.",
+            "--source",
+            "RFC 5861",
+            "--repo",
+            str(self.repo),
+            "--format",
+            "json",
+        )
+        data1 = json.loads(res1.stdout)
+        self.assertTrue(data1["ok"])
+        self.assertEqual(data1["action"], "created")
+        self.assertEqual(data1["path"], ".mallet/research/caching/stale-while-revalidate.json")
+
+        # Update same canonical ID with a dead end and new evidence (no duplicate file created)
+        res2 = run_mallet(
+            "research",
+            "add",
+            "--id",
+            "caching/stale-while-revalidate",
+            "--dead-end",
+            "In-process LRU dict without TTL jitter",
+            "--reason",
+            "Caused thundering herd every 60s under load test",
+            "--commit",
+            "abc1234",
+            "--lens",
+            "efficiency",
+            "--repo",
+            str(self.repo),
+            "--format",
+            "json",
+        )
+        data2 = json.loads(res2.stdout)
+        self.assertTrue(data2["ok"])
+        self.assertEqual(data2["action"], "updated")
+        self.assertTrue(data2["dead_end_added"])
+        self.assertEqual(len(data2["entry"]["evidence"]), 1)
+        self.assertEqual(len(data2["entry"]["dead_ends"]), 1)
+
+        # Lookup by keyword and tag
+        lookup = json.loads(
+            run_mallet(
+                "research",
+                "lookup",
+                "thundering herd latency",
+                "--tags",
+                "caching",
+                "--repo",
+                str(self.repo),
+                "--format",
+                "json",
+            ).stdout
+        )
+        self.assertEqual(lookup["match_count"], 1)
+        self.assertEqual(lookup["matches"][0]["id"], "caching/stale-while-revalidate")
+        self.assertEqual(lookup["matches"][0]["dead_ends_count"], 1)
+
+    def test_near_duplicate_is_blocked_unless_allowed(self) -> None:
+        run_mallet(
+            "research",
+            "add",
+            "--id",
+            "lean4/omega-nonlinear",
+            "--title",
+            "Lean 4 omega nonlinear arithmetic workaround",
+            "--tags",
+            "lean4",
+            "omega",
+            "arithmetic",
+            "--repo",
+            str(self.repo),
+        )
+
+        # Attempt to create a second entry with a different ID but near-identical title/tags
+        blocked = run_mallet(
+            "research",
+            "add",
+            "--id",
+            "lean4/omega-nonlinear-v2",
+            "--title",
+            "Lean 4 omega nonlinear arithmetic workaround v2",
+            "--tags",
+            "lean4",
+            "omega",
+            "arithmetic",
+            "--repo",
+            str(self.repo),
+            "--format",
+            "json",
+            check=False,
+        )
+        self.assertEqual(blocked.returncode, 2)
+        payload = json.loads(blocked.stdout)
+        self.assertFalse(payload["ok"])
+        self.assertEqual(payload["action"], "duplicate_blocked")
+        self.assertEqual(payload["similar_entries"][0]["id"], "lean4/omega-nonlinear")
+
+    def test_invalid_id_rejected(self) -> None:
+        proc = run_mallet(
+            "research",
+            "add",
+            "--id",
+            "no-slash-id",
+            "--title",
+            "Invalid",
+            "--repo",
+            str(self.repo),
+            check=False,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("domain/slug", proc.stderr)
+
+    def test_aliases_index_and_stale_dead_ends_in_git_repo(self) -> None:
+        # Turn self.repo into a git repo to test git diff invalidation
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.email", "t@example.com"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.name", "T"], check=True)
+        (self.repo / "src").mkdir()
+        (self.repo / "src" / "cache.py").write_text("CACHE_SIZE = 10\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.repo), "add", "src/cache.py"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "init cache"], check=True)
+
+        # Create sharded entry with aliases and watched-file dead_end
+        add_res = json.loads(
+            run_mallet(
+                "research",
+                "add",
+                "--id",
+                "caching/swr-layer",
+                "--title",
+                "SWR layer design",
+                "--aliases",
+                "http/stale-revalidation",
+                "swr-cache",
+                "--dead-end",
+                "Fixed-size LRU dict",
+                "--reason",
+                "Evicted hot keys too early",
+                "--watch-files",
+                "src/cache.py",
+                "--repo",
+                str(self.repo),
+                "--format",
+                "json",
+            ).stdout
+        )
+        self.assertTrue(add_res["ok"])
+        self.assertEqual(add_res["path"], ".mallet/research/caching/swr-layer.json")
+
+        # INDEX.json should be auto-maintained with alias mapping
+        index_path = self.repo / ".mallet" / "research" / "INDEX.json"
+        self.assertTrue(index_path.is_file())
+        idx_data = json.loads(index_path.read_text(encoding="utf-8"))
+        self.assertEqual(idx_data["aliases"]["http/stale-revalidation"], "caching/swr-layer")
+
+        # Lookup by alias finds the canonical entry
+        lookup = json.loads(
+            run_mallet(
+                "research",
+                "lookup",
+                "http/stale-revalidation",
+                "--repo",
+                str(self.repo),
+                "--format",
+                "json",
+            ).stdout
+        )
+        self.assertEqual(lookup["match_count"], 1)
+        self.assertEqual(lookup["matches"][0]["id"], "caching/swr-layer")
+        self.assertIn("exact_alias", lookup["matches"][0]["matched_on"])
+
+        # Attempting to add another entry with a colliding alias is blocked
+        dup = run_mallet(
+            "research",
+            "add",
+            "--id",
+            "http/stale-revalidation",
+            "--title",
+            "Unrelated title",
+            "--repo",
+            str(self.repo),
+            "--format",
+            "json",
+            check=False,
+        )
+        self.assertEqual(dup.returncode, 2)
+
+        # Before watched file changes, check-stale is clean
+        stale0 = run_mallet("research", "check-stale", "--repo", str(self.repo), "--format", "json")
+        self.assertTrue(json.loads(stale0.stdout)["ok"])
+
+        # Modify watched file and commit -> check-stale flags the dead_end!
+        (self.repo / "src" / "cache.py").write_text("CACHE_SIZE = 10000\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.repo), "add", "src/cache.py"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "increase cache size"], check=True)
+
+        stale1 = run_mallet("research", "check-stale", "--repo", str(self.repo), "--format", "json", check=False)
+        self.assertEqual(stale1.returncode, 2)
+        stale_data = json.loads(stale1.stdout)
+        self.assertEqual(stale_data["stale_count"], 1)
+        self.assertEqual(stale_data["stale_dead_ends"][0]["id"], "caching/swr-layer")
+        self.assertIn("src/cache.py", stale_data["stale_dead_ends"][0]["changed_files"])
+
+        # Explicit reindex command succeeds
+        reidx = json.loads(
+            run_mallet("research", "reindex", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        self.assertEqual(reidx["entry_count"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

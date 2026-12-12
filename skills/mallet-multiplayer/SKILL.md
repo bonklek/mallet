@@ -1,0 +1,77 @@
+---
+name: mallet-multiplayer
+description: Coordinate a swarm of agents using Mallet's Dual-Mode state machine (Issues <-> PRs), validated issue schemas, non-duplicated research, and continuous grinder isolation.
+---
+
+# Mallet Multiplayer Protocol
+
+## 1. Trigger & Scope
+
+- **Trigger**: Two or more agents (or sequential autonomous sessions) are improving the same target repository via Mallet.
+- **Scope**: Work claiming, Dual-Mode transitions between **Execution Mode (PRs)** and **Generation Mode (Issues)**, duplicate prevention, and continuous-grinder isolation.
+- **Reference**: [`docs/architecture.md`](../../docs/architecture.md), [`docs/learnings/yukon-regents-hills.md`](../../docs/learnings/yukon-regents-hills.md).
+
+## 2. Pre-flight
+
+1. **Identify active lens and archetype**:
+   - Check whether the active lens is **Exhaustible / Discovery** or a **Continuous Metric Grinder** (`metric-grind`, `math-proof`).
+2. **Inspect shared research** so you never re-investigate a solved topic or retry a logged dead end:
+   ```bash
+   python3 <mallet>/tools/mallet.py research lookup "<lens-or-module>" --repo <target>
+   ```
+3. **Check work queue, issue budget & incremental scan**:
+   - For Exhaustible lenses: inspect open validated issues. Before entering Generation Mode, run the mandatory issue-cap backpressure check:
+     ```bash
+     python3 <mallet>/tools/mallet.py issue budget-check --repo <target>
+     ```
+     If the open-issue cap is hit, **halt Generation Mode** (or flip strictly to Execution Mode / PRs). Otherwise, run:
+     ```bash
+     python3 <mallet>/tools/mallet.py scan --lens <lens> --repo <target> --limit 10
+     ```
+   - For Continuous Metric Grinders: verify lock integrity instead of scanning for issues:
+     ```bash
+     python3 <mallet>/tools/mallet.py verify-lock check <lockfile> --repo <target>
+     ```
+   - **Zero-Pollution Mode**: If the target repo forbids `.mallet/` in-tree, pass `--state-dir PATH` (or export `MALLET_STATE_DIR=PATH`, e.g., a sibling worktree on orphan branch `mallet-state`) to every `mallet.py` command so `git status --porcelain` stays clean.
+
+## 3. Execution Loop
+
+Follow the Dual-Mode state machine ([`docs/architecture.md`](../../docs/architecture.md#3-multiplayer-dual-mode-state-machine)):
+
+1. **Branch by Archetype**:
+   - **If Continuous Metric Grinder**: Stay in **Metric Grind Mode**. Do **NOT** flip to issue generation when an issue queue is empty. Coordinate workers by assigning disjoint hypotheses, parameter regions, or island branches (or disjoint helper lemmas in `math-proof`).
+   - **If Exhaustible / Discovery**:
+     - **Queue > 0 → Execution Mode (Issues → PRs)**: Follow the **Claim-before-Code Lease Protocol**:
+       1. Check open PRs and active swarm leases to ensure no peer is already touching the target issue or overlapping files.
+       2. Claim exactly **one** open validated issue by assigning yourself and recording a bounded lease TTL (e.g., 60 min; stale expired leases may be reclaimed by another worker).
+       3. Load the matching lens skill, fix the issue, pass its Verification Gate, and submit the PR.
+     - **Queue == 0 → Automatic Flip to Generation Mode (Code → Issues)**:
+       1. Run `python3 <mallet>/tools/mallet.py issue budget-check --repo <target>`. If the cap is reached, **do not file new issues** — halt Generation Mode or flip back to draining PRs/issues.
+       2. Run `mallet scan --lens <lens> --limit N`, claim a disjoint batch of `never_audited`, `modified_since_audit`, or `stale_lens_version` files, audit them using the lens skill, and file validated issues (or record a clean audit). Once validated issues are filed, workers flip back to Execution Mode.
+     - **Queue == 0 AND `scan` returns 0 files**: Lens is exhausted. Advance to the next configured lens or stop cleanly.
+2. **Ralph Hygiene**: One issue or one bounded scan batch per fresh agent context. Never accumulate unrelated changes across tasks.
+3. **3-Tier Plateau Escalation**:
+   - **Tier 1 (Prior-Art Research)**: Run [`mallet-prior-art`](../mallet-prior-art/SKILL.md) to check `.mallet/research/` and external SOTA before repeating failed fixes.
+   - **Tier 2 (Island Branch)**: For contested architectural or optimization hypotheses, spin up an isolated island branch so other workers are not blocked.
+   - **Tier 3 (Stop & Log Dead Ends)**: Abandon stalled issues/hypotheses cleanly, log `dead_ends[]` with commit SHA and root cause in `.mallet/research/`, and pick the next claimable task.
+
+## 4. Verification Gate
+
+- **In Generation Mode (Filing Issues)**:
+  - `python3 <mallet>/tools/mallet.py issue budget-check --repo <target>` MUST pass before filing any new issue (prevents maintainer DoS / issue spam).
+  - Every issue MUST pass schema and duplicate-fingerprint/overlapping-scope validation before being published:
+    ```bash
+    python3 <mallet>/tools/mallet.py issue validate <issue-file> --repo <target>
+    ```
+    Required fields: `Lens`, `Scope`, `Evidence`, `Acceptance Criteria`, `Verification Command`, `Fingerprint`. Unvalidated or speculative issues are rejected.
+- **In Execution Mode (Landing PRs)**: Every PR MUST satisfy its lens skill's Verification Gate (e.g., failing→passing repro test, before/after profile, locked verifier win) with zero regressions.
+- **No Claim Collisions (Claim-before-Code)**: Never write code for an issue without first verifying no open PR touches the same files and holding an active, unexpired claim lease.
+
+## 5. Provenance & Multiplayer Exit
+
+1. **Record audit provenance**:
+   ```bash
+   python3 <mallet>/tools/mallet.py record-audit --lens <lens> --files <paths...> --mode <pr|issue> --repo <target>
+   ```
+2. **Attach `Mallet-*` trailers** (`Mallet-Version`, `Mallet-Lens`, `Mallet-Run-Id`, `Mallet-Audited-Manifest`, `Mallet-Mode`) to the commit (or `refs/notes/mallet`) so all peers immediately skip unchanged files on their next `mallet scan`.
+3. **Update `.mallet/research/`** with any new `evidence[]` or `dead_ends[]` via `mallet research add` before releasing your claim and starting a fresh context.

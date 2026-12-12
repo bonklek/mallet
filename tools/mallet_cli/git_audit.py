@@ -1,0 +1,904 @@
+"""Git-backed audit provenance, tree-state-first discovery, churn-weighted scanning, and manifest recording."""
+
+from __future__ import annotations
+
+import datetime as dt
+import fnmatch
+import json
+import os
+import re
+import subprocess
+import uuid
+from pathlib import Path
+from typing import Any
+
+from . import DEFAULT_NOTES_REF, MALLET_VERSION
+
+DEFAULT_IGNORE_PATTERNS: list[str] = [
+    ".mallet/**",
+    ".git/**",
+    "**/node_modules/**",
+    "node_modules/**",
+    "**/vendor/**",
+    "vendor/**",
+    "**/dist/**",
+    "dist/**",
+    "**/build/**",
+    "**/target/**",
+    "**/__pycache__/**",
+    "**/*.pb.go",
+    "**/*_generated.*",
+    "**/*.generated.*",
+    "**/*.lock",
+    "**/package-lock.json",
+    "**/yarn.lock",
+    "**/pnpm-lock.yaml",
+    "**/Cargo.lock",
+    "**/poetry.lock",
+    "**/uv.lock",
+    "**/*.min.js",
+    "**/*.min.css",
+    "**/*.png",
+    "**/*.jpg",
+    "**/*.jpeg",
+    "**/*.gif",
+    "**/*.ico",
+    "**/*.pdf",
+    "**/*.wasm",
+]
+
+DEFAULT_CONFIG: dict[str, Any] = {
+    "version": MALLET_VERSION,
+    "ignore_patterns": DEFAULT_IGNORE_PATTERNS,
+    "priority_paths": [],
+    "max_open_issues": 15,
+    "default_mode": "pr",
+    "notes_ref": DEFAULT_NOTES_REF,
+}
+
+_TRAILER_RE = re.compile(r"^([A-Za-z0-9-]+)\s*:\s*(.*)$")
+
+
+class GitError(RuntimeError):
+    """Raised when a git subprocess invocation fails."""
+
+
+def utc_now_iso() -> str:
+    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def run_git(repo: Path, args: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
+    proc = subprocess.run(
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if check and proc.returncode != 0:
+        raise GitError(f"git {' '.join(args)} failed (exit {proc.returncode}): {proc.stderr.strip()}")
+    return proc
+
+
+def resolve_repo_root(repo: Path | None = None, require_git: bool = True) -> Path:
+    target = (repo or Path.cwd()).resolve()
+    proc = run_git(target, ["rev-parse", "--show-toplevel"], check=False)
+    if proc.returncode == 0 and proc.stdout.strip():
+        return Path(proc.stdout.strip()).resolve()
+    if require_git:
+        raise GitError(f"Not inside a git repository: {target}")
+    return target
+
+
+def resolve_state_dir(repo: Path, state_dir: Path | None = None) -> Path:
+    """Resolve the mallet state directory (--state-dir > MALLET_STATE_DIR > <repo>/.mallet)."""
+    if state_dir is not None:
+        return state_dir.resolve()
+    env_dir = os.environ.get("MALLET_STATE_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir).resolve()
+    return (repo / ".mallet").resolve()
+
+
+def _display_path(path: Path, root: Path) -> str:
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return str(path.resolve())
+
+
+def init_repo(repo: Path | None = None, state_dir: Path | None = None) -> dict[str, Any]:
+    root = resolve_repo_root(repo, require_git=False)
+    mallet_dir = resolve_state_dir(root, state_dir)
+    created_dirs: list[str] = []
+    for sub in ("audits", "research", "locks"):
+        path = mallet_dir / sub
+        if not path.exists():
+            path.mkdir(parents=True, exist_ok=True)
+            created_dirs.append(_display_path(path, root))
+        else:
+            path.mkdir(parents=True, exist_ok=True)
+
+    config_path = mallet_dir / "config.json"
+    config_created = False
+    if not config_path.exists():
+        config_path.write_text(json.dumps(DEFAULT_CONFIG, indent=2) + "\n", encoding="utf-8")
+        config_created = True
+
+    return {
+        "repo": str(root),
+        "state_dir": str(mallet_dir),
+        "created_dirs": created_dirs,
+        "config_path": _display_path(config_path, root),
+        "config_created": config_created,
+    }
+
+
+def load_config(repo: Path, state_dir: Path | None = None) -> dict[str, Any]:
+    mallet_dir = resolve_state_dir(repo, state_dir)
+    config_path = mallet_dir / "config.json"
+    if not config_path.is_file():
+        return dict(DEFAULT_CONFIG)
+    try:
+        data = json.loads(config_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return dict(DEFAULT_CONFIG)
+    merged = dict(DEFAULT_CONFIG)
+    merged.update(data)
+    return merged
+
+
+def load_ignore_patterns(repo: Path, state_dir: Path | None = None) -> list[str]:
+    cfg = load_config(repo, state_dir=state_dir)
+    patterns = list(cfg.get("ignore_patterns", DEFAULT_IGNORE_PATTERNS))
+    extra_globs = cfg.get("ignore_globs")
+    if isinstance(extra_globs, list):
+        patterns.extend(str(g) for g in extra_globs if g)
+    ignore_file = repo / ".malletignore"
+    if ignore_file.is_file():
+        for raw_line in ignore_file.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            patterns.append(line)
+    return patterns
+
+
+def _strip_dot_slash(value: str) -> str:
+    s = value
+    while s.startswith("./"):
+        s = s[2:]
+    return s
+
+
+def _match_pattern(rel_path: str, pattern: str) -> bool:
+    norm_path = _strip_dot_slash(rel_path)
+    pat = _strip_dot_slash(pattern.strip())
+    if not pat:
+        return False
+
+    if pat.endswith("/"):
+        prefix = pat.rstrip("/")
+        return (
+            norm_path == prefix
+            or norm_path.startswith(prefix + "/")
+            or ("/" not in prefix and f"/{prefix}/" in f"/{norm_path}/")
+        )
+
+    candidates = [pat]
+    if pat.startswith("**/"):
+        candidates.append(pat[3:])
+
+    expanded: list[str] = []
+    for cand in candidates:
+        expanded.append(cand)
+        if cand.endswith("/**"):
+            prefix = cand[:-3]
+            if norm_path == prefix or norm_path.startswith(prefix + "/"):
+                return True
+            if "/" not in prefix and f"/{prefix}/" in f"/{norm_path}/":
+                return True
+
+    for cand in expanded:
+        if fnmatch.fnmatchcase(norm_path, cand):
+            return True
+        if "/" not in cand and fnmatch.fnmatchcase(norm_path.rsplit("/", 1)[-1], cand):
+            return True
+    return False
+
+
+def is_ignored(rel_path: str, patterns: list[str]) -> bool:
+    return any(_match_pattern(rel_path, pat) for pat in patterns)
+
+
+def list_tracked_blobs(repo: Path, ref: str = "HEAD") -> dict[str, str]:
+    proc = run_git(repo, ["ls-tree", "-r", "-z", ref], check=False)
+    if proc.returncode != 0:
+        return {}
+    blobs: dict[str, str] = {}
+    for entry in proc.stdout.split("\0"):
+        if not entry or "\t" not in entry:
+            continue
+        meta, path = entry.split("\t", 1)
+        parts = meta.split()
+        if len(parts) >= 3 and parts[1] == "blob":
+            blobs[path] = parts[2]
+    return blobs
+
+
+def parse_trailers(text: str) -> dict[str, list[str]]:
+    trailers: dict[str, list[str]] = {}
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        m = _TRAILER_RE.match(line)
+        if not m:
+            continue
+        key = m.group(1).lower()
+        val = m.group(2).strip()
+        trailers.setdefault(key, []).append(val)
+    return trailers
+
+
+def _extract_manifest_files(data: dict[str, Any]) -> dict[str, str]:
+    raw_files = data.get("files")
+    if not isinstance(raw_files, dict):
+        return {}
+    result: dict[str, str] = {}
+    for path, val in raw_files.items():
+        if isinstance(val, str) and val:
+            result[path] = val
+        elif isinstance(val, dict) and isinstance(val.get("blob_sha"), str):
+            result[path] = val["blob_sha"]
+    return result
+
+
+def load_manifest(
+    repo: Path,
+    manifest_path: str,
+    commit_sha: str | None = None,
+    state_dir: Path | None = None,
+) -> dict[str, Any] | None:
+    rel = _strip_dot_slash(manifest_path.strip())
+    if commit_sha:
+        proc = run_git(repo, ["show", f"{commit_sha}:{rel}"], check=False)
+        if proc.returncode == 0 and proc.stdout.strip():
+            try:
+                return json.loads(proc.stdout)
+            except json.JSONDecodeError:
+                pass
+
+    candidates = [Path(manifest_path) if Path(manifest_path).is_absolute() else (repo / rel)]
+    if state_dir is not None:
+        candidates.append(state_dir / "audits" / Path(rel).name)
+
+    for disk_path in candidates:
+        if disk_path.is_file():
+            try:
+                return json.loads(disk_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                continue
+    return None
+
+
+def _parse_inline_files_trailer(values: list[str]) -> dict[str, str]:
+    files: dict[str, str] = {}
+    for val in values:
+        for item in val.split(","):
+            item = item.strip()
+            if "=" in item:
+                path, sha = item.split("=", 1)
+                if path.strip() and sha.strip():
+                    files[path.strip()] = sha.strip()
+    return files
+
+
+def _parse_lens_version(value: Any) -> int:
+    try:
+        v = int(value)
+        return v if v >= 1 else 1
+    except (TypeError, ValueError):
+        return 1
+
+
+def _record_audit_entries(
+    audited_by_path: dict[str, dict[str, Any]],
+    audited_by_blob: dict[str, dict[str, Any]],
+    files: dict[str, str],
+    commit_sha: str | None,
+    run_id: str | None,
+    manifest_path: str | None,
+    source: str,
+    lens_version: int = 1,
+    scope_type: str = "file",
+    created_at: str = "",
+) -> None:
+    for path, blob_sha in files.items():
+        entry = {
+            "path": path,
+            "blob_sha": blob_sha,
+            "commit_sha": commit_sha,
+            "run_id": run_id,
+            "manifest": manifest_path,
+            "source": source,
+            "lens_version": lens_version,
+            "scope_type": scope_type,
+            "created_at": created_at,
+        }
+        existing = audited_by_path.get(path)
+        if existing is None or (created_at and created_at > existing.get("created_at", "")):
+            audited_by_path[path] = entry
+        existing_blob = audited_by_blob.get(blob_sha)
+        if existing_blob is None or (created_at and created_at > existing_blob.get("created_at", "")):
+            audited_by_blob[blob_sha] = entry
+
+
+def _collect_tree_state_manifests(
+    repo: Path,
+    target_lens: str,
+    state_dir: Path,
+) -> list[tuple[str, dict[str, Any], str]]:
+    """Load manifests from state_dir/audits/ and HEAD:.mallet/audits/ (tree-state-first)."""
+    found: dict[str, tuple[str, dict[str, Any], str]] = {}
+
+    # 1. Working-tree / external state_dir audits
+    audits_dir = state_dir / "audits"
+    if audits_dir.is_dir():
+        for mf in sorted(audits_dir.glob("*.json")):
+            try:
+                data = json.loads(mf.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                continue
+            if not isinstance(data, dict):
+                continue
+            if str(data.get("lens", "")).strip().lower() != target_lens:
+                continue
+            key = str(data.get("run_id") or mf.stem)
+            found[key] = (_display_path(mf, repo), data, "state-dir")
+
+    # 2. Tracked .mallet/audits/*.json in HEAD (resilient to --depth=1 and squash-merges)
+    ls_proc = run_git(repo, ["ls-tree", "-r", "--name-only", "HEAD", "--", ".mallet/audits"], check=False)
+    if ls_proc.returncode == 0 and ls_proc.stdout.strip():
+        for rel in sorted(ls_proc.stdout.splitlines()):
+            rel = rel.strip()
+            if not rel.endswith(".json"):
+                continue
+            show_proc = run_git(repo, ["show", f"HEAD:{rel}"], check=False)
+            if show_proc.returncode != 0 or not show_proc.stdout.strip():
+                continue
+            try:
+                data = json.loads(show_proc.stdout)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(data, dict):
+                continue
+            if str(data.get("lens", "")).strip().lower() != target_lens:
+                continue
+            key = str(data.get("run_id") or Path(rel).stem)
+            if key not in found:
+                found[key] = (rel, data, "head-tree")
+
+    # Sort newest first by created_at then run_id
+    ordered = list(found.values())
+    ordered.sort(
+        key=lambda item: (str(item[1].get("created_at", "")), str(item[1].get("run_id", ""))),
+        reverse=True,
+    )
+    return ordered
+
+
+def collect_audit_history(
+    repo: Path,
+    lens: str,
+    notes_ref: str | None = None,
+    state_dir: Path | None = None,
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], list[dict[str, Any]]]:
+    """Return (latest_audit_by_path, latest_audit_by_blob, prior_runs) for the given lens."""
+    resolved_state = resolve_state_dir(repo, state_dir)
+    cfg = load_config(repo, state_dir=resolved_state)
+    resolved_notes_ref = notes_ref or cfg.get("notes_ref", DEFAULT_NOTES_REF)
+    target_lens = lens.strip().lower()
+
+    audited_by_path: dict[str, dict[str, Any]] = {}
+    audited_by_blob: dict[str, dict[str, Any]] = {}
+    runs: list[dict[str, Any]] = []
+    seen_run_ids: set[str] = set()
+
+    # 1. Tree-state-first discovery (HEAD/.mallet/audits/*.json & state_dir/audits/*.json)
+    for mpath, manifest, source in _collect_tree_state_manifests(repo, target_lens, resolved_state):
+        mfiles = _extract_manifest_files(manifest)
+        run_id = manifest.get("run_id")
+        if isinstance(run_id, str) and run_id:
+            seen_run_ids.add(run_id)
+        _record_audit_entries(
+            audited_by_path,
+            audited_by_blob,
+            mfiles,
+            commit_sha=manifest.get("head_commit") or None,
+            run_id=run_id,
+            manifest_path=mpath,
+            source=source,
+            lens_version=_parse_lens_version(manifest.get("lens_version", 1)),
+            scope_type=str(manifest.get("scope_type", "file")),
+            created_at=str(manifest.get("created_at", "")),
+        )
+        runs.append(
+            {
+                "run_id": run_id,
+                "commit_sha": manifest.get("head_commit") or None,
+                "manifests": [mpath],
+                "files_loaded": len(mfiles),
+                "source": source,
+            }
+        )
+
+    # 2. Merge git commit history (newest first) for Mallet-* trailers (recovers pruned historical manifests)
+    proc = run_git(
+        repo,
+        ["log", "--format=%H%x1f%(trailers:only,unfold)%x1e"],
+        check=False,
+    )
+    if proc.returncode == 0 and proc.stdout:
+        for record in proc.stdout.split("\x1e"):
+            record = record.strip()
+            if not record or "\x1f" not in record:
+                continue
+            commit_sha, trailers_raw = record.split("\x1f", 1)
+            commit_sha = commit_sha.strip()
+            if not trailers_raw.strip():
+                continue
+            trailers = parse_trailers(trailers_raw)
+            lenses = [v.lower() for v in trailers.get("mallet-lens", [])]
+            if target_lens not in lenses:
+                continue
+
+            run_id = (trailers.get("mallet-run-id") or [None])[0]
+            trailer_lv = _parse_lens_version((trailers.get("mallet-lens-version") or [1])[0])
+            manifest_paths = trailers.get("mallet-audited-manifest", [])
+            inline_files = _parse_inline_files_trailer(trailers.get("mallet-audited-files", []))
+
+            loaded_count = 0
+            for mpath in manifest_paths:
+                manifest = load_manifest(repo, mpath, commit_sha=commit_sha, state_dir=resolved_state)
+                if manifest is None:
+                    continue
+                if str(manifest.get("lens", "")).lower() not in ("", target_lens):
+                    continue
+                mfiles = _extract_manifest_files(manifest)
+                _record_audit_entries(
+                    audited_by_path,
+                    audited_by_blob,
+                    mfiles,
+                    commit_sha=commit_sha,
+                    run_id=run_id or manifest.get("run_id"),
+                    manifest_path=mpath,
+                    source="commit-trailer",
+                    lens_version=_parse_lens_version(manifest.get("lens_version", trailer_lv)),
+                    scope_type=str(manifest.get("scope_type", "file")),
+                    created_at=str(manifest.get("created_at", "")),
+                )
+                loaded_count += len(mfiles)
+
+            if inline_files:
+                _record_audit_entries(
+                    audited_by_path,
+                    audited_by_blob,
+                    inline_files,
+                    commit_sha=commit_sha,
+                    run_id=run_id,
+                    manifest_path=None,
+                    source="commit-inline-trailer",
+                    lens_version=trailer_lv,
+                )
+                loaded_count += len(inline_files)
+
+            if not (isinstance(run_id, str) and run_id in seen_run_ids):
+                if isinstance(run_id, str) and run_id:
+                    seen_run_ids.add(run_id)
+                runs.append(
+                    {
+                        "run_id": run_id,
+                        "commit_sha": commit_sha,
+                        "manifests": manifest_paths,
+                        "files_loaded": loaded_count,
+                        "source": "commit-trailer",
+                    }
+                )
+
+    # 3. Optional git notes under refs/notes/mallet
+    notes_list = run_git(repo, ["notes", f"--ref={resolved_notes_ref}", "list"], check=False)
+    if notes_list.returncode == 0 and notes_list.stdout.strip():
+        commit_order: dict[str, int] = {}
+        log_shas = run_git(repo, ["rev-list", "HEAD"], check=False)
+        if log_shas.returncode == 0:
+            for idx, sha in enumerate(log_shas.stdout.splitlines()):
+                commit_order[sha.strip()] = idx
+
+        note_pairs: list[tuple[int, str, str]] = []
+        for line in notes_list.stdout.splitlines():
+            parts = line.strip().split()
+            if len(parts) == 2:
+                note_blob, target_commit = parts
+                note_pairs.append((commit_order.get(target_commit, 10**9), note_blob, target_commit))
+        note_pairs.sort(key=lambda item: item[0])
+
+        for _, note_blob, target_commit in note_pairs:
+            note_show = run_git(repo, ["show", note_blob], check=False)
+            if note_show.returncode != 0 or not note_show.stdout.strip():
+                continue
+            note_text = note_show.stdout.strip()
+            note_trailers = parse_trailers(note_text)
+            note_lenses = [v.lower() for v in note_trailers.get("mallet-lens", [])]
+
+            note_json: dict[str, Any] | None = None
+            if note_text.startswith("{"):
+                try:
+                    parsed = json.loads(note_text)
+                    if isinstance(parsed, dict):
+                        note_json = parsed
+                except json.JSONDecodeError:
+                    note_json = None
+
+            if note_json is not None:
+                if str(note_json.get("lens", "")).lower() != target_lens:
+                    continue
+                run_id = note_json.get("run_id")
+                mfiles = _extract_manifest_files(note_json)
+                manifest_path = note_json.get("manifest")
+                if not mfiles and isinstance(manifest_path, str):
+                    manifest = load_manifest(repo, manifest_path, commit_sha=target_commit, state_dir=resolved_state)
+                    if manifest:
+                        mfiles = _extract_manifest_files(manifest)
+                _record_audit_entries(
+                    audited_by_path,
+                    audited_by_blob,
+                    mfiles,
+                    commit_sha=target_commit,
+                    run_id=run_id,
+                    manifest_path=manifest_path,
+                    source="git-note",
+                    lens_version=_parse_lens_version(note_json.get("lens_version", 1)),
+                    scope_type=str(note_json.get("scope_type", "file")),
+                    created_at=str(note_json.get("created_at", "")),
+                )
+                runs.append(
+                    {
+                        "run_id": run_id,
+                        "commit_sha": target_commit,
+                        "manifests": [manifest_path] if manifest_path else [],
+                        "files_loaded": len(mfiles),
+                        "source": "git-note",
+                    }
+                )
+            elif target_lens in note_lenses:
+                run_id = (note_trailers.get("mallet-run-id") or [None])[0]
+                manifest_paths = note_trailers.get("mallet-audited-manifest", [])
+                loaded_count = 0
+                for mpath in manifest_paths:
+                    manifest = load_manifest(repo, mpath, commit_sha=target_commit, state_dir=resolved_state)
+                    if manifest is None:
+                        continue
+                    mfiles = _extract_manifest_files(manifest)
+                    _record_audit_entries(
+                        audited_by_path,
+                        audited_by_blob,
+                        mfiles,
+                        commit_sha=target_commit,
+                        run_id=run_id or manifest.get("run_id"),
+                        manifest_path=mpath,
+                        source="git-note",
+                        lens_version=_parse_lens_version(manifest.get("lens_version", 1)),
+                        scope_type=str(manifest.get("scope_type", "file")),
+                        created_at=str(manifest.get("created_at", "")),
+                    )
+                    loaded_count += len(mfiles)
+                runs.append(
+                    {
+                        "run_id": run_id,
+                        "commit_sha": target_commit,
+                        "manifests": manifest_paths,
+                        "files_loaded": loaded_count,
+                        "source": "git-note",
+                    }
+                )
+
+    return audited_by_path, audited_by_blob, runs
+
+
+def compute_git_churn_90d(repo: Path) -> dict[str, int]:
+    """Count commits touching each file in the last 90 days; gracefully returns {} on shallow clones."""
+    shallow_proc = run_git(repo, ["rev-parse", "--is-shallow-repository"], check=False)
+    if shallow_proc.returncode == 0 and shallow_proc.stdout.strip().lower() == "true":
+        return {}
+    proc = run_git(
+        repo,
+        ["log", "--since=90 days ago", "--name-only", "--pretty=format:"],
+        check=False,
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        return {}
+    counts: dict[str, int] = {}
+    for line in proc.stdout.splitlines():
+        path = line.strip()
+        if path:
+            counts[path] = counts.get(path, 0) + 1
+    return counts
+
+
+def _score_file(
+    path: str,
+    status: str,
+    churn: int,
+    priority_paths: list[str],
+) -> tuple[int, str]:
+    base_weights = {
+        "modified_since_audit": 100,
+        "stale_lens_version": 80,
+        "never_audited": 50,
+        "renamed_since_audit": 10,
+    }
+    score = base_weights.get(status, 0)
+    reasons = [status]
+
+    if priority_paths and any(_match_pattern(path, pat) for pat in priority_paths):
+        score += 50
+        reasons.append("priority_path")
+
+    if churn > 0:
+        churn_boost = min(churn * 5, 50)
+        score += churn_boost
+        reasons.append(f"churn_90d={churn}")
+
+    return score, ", ".join(reasons)
+
+
+def scan_repo(
+    repo: Path | None,
+    lens: str,
+    limit: int | None = None,
+    include_up_to_date: bool = False,
+    min_lens_version: int = 1,
+    state_dir: Path | None = None,
+) -> dict[str, Any]:
+    root = resolve_repo_root(repo, require_git=True)
+    resolved_state = resolve_state_dir(root, state_dir)
+    cfg = load_config(root, state_dir=resolved_state)
+    blobs = list_tracked_blobs(root, ref="HEAD")
+    patterns = load_ignore_patterns(root, state_dir=resolved_state)
+    priority_paths = [str(p) for p in cfg.get("priority_paths", []) if p]
+    churn_map = compute_git_churn_90d(root)
+
+    audited_by_path, audited_by_blob, prior_runs = collect_audit_history(
+        root, lens=lens, state_dir=resolved_state
+    )
+
+    actionable_items: list[dict[str, Any]] = []
+    up_to_date: list[dict[str, Any]] = []
+    counts = {
+        "modified_since_audit": 0,
+        "stale_lens_version": 0,
+        "never_audited": 0,
+        "renamed_since_audit": 0,
+    }
+    ignored_count = 0
+
+    for path in sorted(blobs.keys()):
+        if is_ignored(path, patterns):
+            ignored_count += 1
+            continue
+        cur_sha = blobs[path]
+        churn = churn_map.get(path, 0)
+        prev = audited_by_path.get(path)
+
+        if prev is not None:
+            prev_lv = _parse_lens_version(prev.get("lens_version", 1))
+            if prev["blob_sha"] != cur_sha:
+                status = "modified_since_audit"
+                score, reason = _score_file(path, status, churn, priority_paths)
+                counts[status] += 1
+                actionable_items.append(
+                    {
+                        "path": path,
+                        "status": status,
+                        "current_blob_sha": cur_sha,
+                        "audited_blob_sha": prev["blob_sha"],
+                        "audited_lens_version": prev_lv,
+                        "last_audit_run_id": prev.get("run_id"),
+                        "last_audit_commit": prev.get("commit_sha"),
+                        "priority_score": score,
+                        "priority_reason": reason,
+                    }
+                )
+            elif prev_lv < min_lens_version:
+                status = "stale_lens_version"
+                score, reason = _score_file(path, status, churn, priority_paths)
+                counts[status] += 1
+                actionable_items.append(
+                    {
+                        "path": path,
+                        "status": status,
+                        "current_blob_sha": cur_sha,
+                        "audited_blob_sha": prev["blob_sha"],
+                        "audited_lens_version": prev_lv,
+                        "required_lens_version": min_lens_version,
+                        "last_audit_run_id": prev.get("run_id"),
+                        "last_audit_commit": prev.get("commit_sha"),
+                        "priority_score": score,
+                        "priority_reason": reason,
+                    }
+                )
+            else:
+                up_to_date.append(
+                    {
+                        "path": path,
+                        "status": "up_to_date",
+                        "current_blob_sha": cur_sha,
+                        "audited_blob_sha": prev["blob_sha"],
+                        "audited_lens_version": prev_lv,
+                        "last_audit_run_id": prev.get("run_id"),
+                        "last_audit_commit": prev.get("commit_sha"),
+                    }
+                )
+            continue
+
+        # Path not previously audited — check blob SHA index for rename
+        renamed = audited_by_blob.get(cur_sha)
+        if renamed is not None:
+            prev_lv = _parse_lens_version(renamed.get("lens_version", 1))
+            status = "stale_lens_version" if prev_lv < min_lens_version else "renamed_since_audit"
+            score, reason = _score_file(path, status, churn, priority_paths)
+            counts[status] += 1
+            item: dict[str, Any] = {
+                "path": path,
+                "status": status,
+                "previous_path": renamed.get("path"),
+                "current_blob_sha": cur_sha,
+                "audited_blob_sha": renamed["blob_sha"],
+                "audited_lens_version": prev_lv,
+                "last_audit_run_id": renamed.get("run_id"),
+                "last_audit_commit": renamed.get("commit_sha"),
+                "priority_score": score,
+                "priority_reason": reason,
+            }
+            if status == "stale_lens_version":
+                item["required_lens_version"] = min_lens_version
+            actionable_items.append(item)
+        else:
+            status = "never_audited"
+            score, reason = _score_file(path, status, churn, priority_paths)
+            counts[status] += 1
+            actionable_items.append(
+                {
+                    "path": path,
+                    "status": status,
+                    "current_blob_sha": cur_sha,
+                    "audited_blob_sha": None,
+                    "audited_lens_version": None,
+                    "last_audit_run_id": None,
+                    "last_audit_commit": None,
+                    "priority_score": score,
+                    "priority_reason": reason,
+                }
+            )
+
+    actionable_items.sort(key=lambda item: (-item["priority_score"], item["path"]))
+    prioritized = actionable_items[:limit] if (limit is not None and limit >= 0) else actionable_items
+
+    result: dict[str, Any] = {
+        "repo": str(root),
+        "state_dir": str(resolved_state),
+        "lens": lens,
+        "min_lens_version": min_lens_version,
+        "summary": {
+            "total_tracked": len(blobs),
+            "ignored": ignored_count,
+            "modified_since_audit": counts["modified_since_audit"],
+            "stale_lens_version": counts["stale_lens_version"],
+            "never_audited": counts["never_audited"],
+            "renamed_since_audit": counts["renamed_since_audit"],
+            "up_to_date": len(up_to_date),
+            "actionable": len(actionable_items),
+            "prior_audit_runs": len(prior_runs),
+        },
+        "files": prioritized,
+    }
+    if include_up_to_date:
+        result["up_to_date_files"] = up_to_date
+    return result
+
+
+def _slugify(value: str) -> str:
+    slug = re.sub(r"[^a-zA-Z0-9]+", "-", value.strip().lower()).strip("-")
+    return slug or "audit"
+
+
+def record_audit(
+    repo: Path | None,
+    lens: str,
+    files: list[str],
+    mode: str = "pr",
+    run_id: str | None = None,
+    scope: list[str] | None = None,
+    findings_summary: str | None = None,
+    lens_version: int = 1,
+    scope_type: str = "file",
+    state_dir: Path | None = None,
+) -> dict[str, Any]:
+    if mode not in ("pr", "issue", "hybrid", "note"):
+        raise ValueError(f"Unsupported mode: {mode!r}. Expected one of pr, issue, hybrid, note.")
+    if scope_type not in ("file", "subsystem"):
+        raise ValueError(f"Unsupported scope_type: {scope_type!r}. Expected 'file' or 'subsystem'.")
+    if lens_version < 1:
+        raise ValueError("lens_version must be >= 1.")
+    if not files:
+        raise ValueError("At least one file path must be provided to record-audit.")
+
+    root = resolve_repo_root(repo, require_git=True)
+    resolved_state = resolve_state_dir(root, state_dir)
+    audits_dir = resolved_state / "audits"
+    audits_dir.mkdir(parents=True, exist_ok=True)
+
+    resolved_run_id = run_id or f"{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d')}-{_slugify(lens)}-{uuid.uuid4().hex[:6]}"
+
+    head_proc = run_git(root, ["rev-parse", "HEAD"], check=False)
+    head_commit = head_proc.stdout.strip() if head_proc.returncode == 0 else ""
+
+    file_blobs: dict[str, str] = {}
+    for raw_path in files:
+        candidate = Path(raw_path)
+        abs_path = candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
+        try:
+            rel_path = abs_path.relative_to(root).as_posix()
+        except ValueError as exc:
+            raise ValueError(f"File is outside repository root {root}: {raw_path}") from exc
+        if not abs_path.is_file():
+            raise FileNotFoundError(f"Audited file does not exist: {rel_path}")
+        blob_proc = run_git(root, ["hash-object", str(abs_path)], check=True)
+        file_blobs[rel_path] = blob_proc.stdout.strip()
+
+    manifest_abs = audits_dir / f"{resolved_run_id}.json"
+    manifest_display = _display_path(manifest_abs, root)
+
+    manifest: dict[str, Any] = {
+        "version": MALLET_VERSION,
+        "run_id": resolved_run_id,
+        "lens": lens,
+        "lens_version": lens_version,
+        "scope_type": scope_type,
+        "mode": mode,
+        "created_at": utc_now_iso(),
+        "head_commit": head_commit,
+        "files": dict(sorted(file_blobs.items())),
+    }
+    if scope:
+        manifest["scope"] = scope
+    if findings_summary:
+        manifest["findings_summary"] = findings_summary
+
+    manifest_abs.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+    trailers = [
+        ("Mallet-Version", str(MALLET_VERSION)),
+        ("Mallet-Lens", lens),
+        ("Mallet-Lens-Version", str(lens_version)),
+        ("Mallet-Run-Id", resolved_run_id),
+        ("Mallet-Audited-Manifest", manifest_display),
+        ("Mallet-Mode", mode),
+    ]
+    trailers_text = "\n".join(f"{k}: {v}" for k, v in trailers)
+
+    return {
+        "repo": str(root),
+        "state_dir": str(resolved_state),
+        "run_id": resolved_run_id,
+        "lens": lens,
+        "lens_version": lens_version,
+        "scope_type": scope_type,
+        "mode": mode,
+        "manifest_path": manifest_display,
+        "files_recorded": len(file_blobs),
+        "files": manifest["files"],
+        "trailers": dict(trailers),
+        "trailers_text": trailers_text,
+    }

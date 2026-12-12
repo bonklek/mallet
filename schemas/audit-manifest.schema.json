@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mallet.local/schemas/audit-manifest.schema.json",
+  "title": "Mallet Audit Manifest",
+  "description": "Records the exact tracked files and git blob SHAs audited during a mallet hillclimb run.",
+  "type": "object",
+  "required": [
+    "version",
+    "run_id",
+    "lens",
+    "lens_version",
+    "scope_type",
+    "mode",
+    "created_at",
+    "files"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{1,127}$"
+    },
+    "lens": {
+      "type": "string",
+      "minLength": 1
+    },
+    "lens_version": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1
+    },
+    "scope_type": {
+      "type": "string",
+      "enum": ["file", "subsystem"],
+      "default": "file"
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["pr", "issue", "hybrid", "note"]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "head_commit": {
+      "type": "string",
+      "pattern": "^(|[0-9a-f]{40}|[0-9a-f]{64})$"
+    },
+    "scope": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "findings_summary": {
+      "type": "string"
+    },
+    "files": {
+      "type": "object",
+      "description": "Map of repo-relative file path to audited git blob SHA (or object containing blob_sha).",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40,64}$"
+          },
+          {
+            "type": "object",
+            "required": ["blob_sha"],
+            "properties": {
+              "blob_sha": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40,64}$"
+              },
+              "notes": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  }
+}

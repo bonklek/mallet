@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mallet.local/schemas/verifier-contract.schema.json",
+  "title": "Mallet Verifier Lock Contract",
+  "description": "SHA-256 cryptographic lock over immutable verifier, benchmark, and test files with mutable allowlist, env guards, and statistical noise policy.",
+  "type": "object",
+  "required": [
+    "version",
+    "run_id",
+    "created_at",
+    "algorithm",
+    "files"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{1,127}$"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "algorithm": {
+      "type": "string",
+      "const": "sha256"
+    },
+    "repo_root": {
+      "type": "string"
+    },
+    "command": {
+      "type": "string"
+    },
+    "metric_direction": {
+      "type": "string",
+      "enum": ["maximize", "minimize"]
+    },
+    "allowed_mutable_globs": {
+      "type": "array",
+      "description": "Repo-relative globs for files permitted to be modified/untracked during the hillclimb.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "locked_env": {
+      "type": "object",
+      "description": "Snapshot of build-affecting environment variables (null means unset).",
+      "additionalProperties": {
+        "type": ["string", "null"]
+      }
+    },
+    "stats_policy": {
+      "type": "object",
+      "required": ["min_runs", "min_effect_pct", "method"],
+      "additionalProperties": false,
+      "properties": {
+        "min_runs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "min_effect_pct": {
+          "type": "number",
+          "minimum": 0
+        },
+        "method": {
+          "type": "string",
+          "enum": ["median_mad"]
+        }
+      }
+    },
+    "files": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "required": ["sha256", "size_bytes"],
+        "additionalProperties": false,
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

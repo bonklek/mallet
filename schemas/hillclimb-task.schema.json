@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mallet.local/schemas/hillclimb-task.schema.json",
+  "title": "Mallet Hillclimb Task / Multiplayer Issue",
+  "description": "Structured specification for a multiplayer hillclimbing issue with claim-lease metadata.",
+  "type": "object",
+  "required": [
+    "lens",
+    "scope",
+    "evidence",
+    "acceptance_criteria",
+    "verification_command",
+    "fingerprint"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "lens": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scope": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "evidence": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evidence_type": {
+      "type": "string",
+      "enum": [
+        "repro_test",
+        "benchmark",
+        "trace",
+        "formal_counterexample",
+        "static_analysis",
+        "manual"
+      ]
+    },
+    "acceptance_criteria": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "verification_command": {
+      "type": "string",
+      "minLength": 1
+    },
+    "fingerprint": {
+      "type": "string",
+      "minLength": 8
+    },
+    "priority": {
+      "type": "string",
+      "enum": ["P0", "P1", "P2", "P3"]
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "claimed_by": {
+          "type": "string",
+          "minLength": 1
+        },
+        "claimed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lease_expires_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "pr_url": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "related_research": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

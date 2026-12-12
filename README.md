@@ -1,0 +1,87 @@
+# Mallet
+
+**Mallet** is a general-purpose hillclimbing toolkit, CLI, and skill library for coding agents and agent swarms. Point a swarm inside **any target repository** at `mallet` to spend tokens productively—finding real bugs, cutting user-facing latency, hardening security, proving invariants, or grinding a benchmark metric—without re-auditing unchanged files, duplicating research, or reward-hacking evaluators.
+
+## Quickstart (Point Any Swarm at Mallet)
+
+1. **Keep `mallet` accessible** alongside your target repository (e.g., cloned at `<mallet>` such as `~/Developer/mallet`).
+2. **Initialize your target repository** (zero external dependencies; Python 3 stdlib + `git` only):
+   ```bash
+   python3 <mallet>/tools/mallet.py init --repo /path/to/target-repo
+   ```
+   This scaffolds `.mallet/{audits,research,locks}` and `.mallet/config.json`.
+3. **Give your agent or swarm its entrypoint**:
+   - Point agents at [`AGENTS.md`](AGENTS.md) and start with [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md).
+   - For multi-agent queues, add [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md).
+4. **Run an incremental audit scan** for a lens (skips files whose git blob SHA has not changed since the last recorded audit):
+   ```bash
+   python3 <mallet>/tools/mallet.py scan --lens bug-audit --repo /path/to/target-repo
+   ```
+5. **Verify, record provenance, and exit cleanly**:
+   ```bash
+   python3 <mallet>/tools/mallet.py record-audit --lens bug-audit --files src/foo.py --mode pr --repo /path/to/target-repo
+   ```
+   Append the emitted `Mallet-*` trailers to your commit message so future runs skip unchanged files automatically.
+
+### Zero-Pollution Mode (`--state-dir`)
+If your target repository forbids committing `.mallet/` files into `main`, pass `--state-dir PATH` (or set `export MALLET_STATE_DIR=/path/to/state`) to any `mallet.py` command—pointing either to a local directory or a separate git worktree on an orphan branch (`mallet-state`). Your target repo's `git status --porcelain` stays completely clean.
+
+## Core Principles
+
+- **Two Hillclimb Archetypes**: Distinguish **Exhaustible / Discovery** lenses (which converge as files are audited and queues drain) from **Continuous Metric Grinders** (which iterate indefinitely against an immutable evaluator). See [`docs/architecture.md`](docs/architecture.md).
+- **Blob-SHA Incremental Provenance**: Git history (`Mallet-*` trailers and optional `refs/notes/mallet`) plus `.mallet/audits/<run-id>.json` manifests ensure swarms only inspect `never_audited` or `modified_since_audit` files. See [`docs/audit-provenance.md`](docs/audit-provenance.md).
+- **Non-Duplicated Shared Research**: `.mallet/research/` stores canonical `domain/slug` entries with append-only `evidence[]` and `dead_ends[]` (including commit SHAs and failure reasons) so swarms never repeat failed experiments. See [`docs/remispec-research-format.md`](docs/remispec-research-format.md).
+- **Tamper-Evident Evaluation**: Metric grinders lock verifier scripts and benchmarks via `mallet verify-lock` (SHA-256) so agents cannot edit the scoring harness.
+- **Ralph Hygiene & 3-Tier Plateau Escalation**: One bounded task per fresh context; when stuck, escalate cleanly from **Tier 1 (Prior-Art Research)** → **Tier 2 (Island Branch)** → **Tier 3 (Stop & Log Dead Ends)**.
+
+## Skill Catalog
+
+### Orchestration Skills
+- [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md) — Onboard any target repo, choose archetype and lens, and launch the first loop.
+- [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md) — Dual-Mode Issues ↔ PRs coordination protocol for swarms.
+
+### 11 Improvement Lenses
+
+| Lens | Archetype | Skill | Primary Verification Gate |
+|---|---|---|---|
+| `bug-audit` | Exhaustible | [`skills/mallet-bug-audit/SKILL.md`](skills/mallet-bug-audit/SKILL.md) | Failing → passing reproduction test |
+| `efficiency` | Hybrid | [`skills/mallet-efficiency/SKILL.md`](skills/mallet-efficiency/SKILL.md) | Repo-specific hotspot/load-time profile before & after |
+| `prior-art` | Exhaustible | [`skills/mallet-prior-art/SKILL.md`](skills/mallet-prior-art/SKILL.md) | Cited evidence + deduped `.mallet/research/` entry |
+| `metric-grind` | Continuous | [`skills/mallet-metric-grind/SKILL.md`](skills/mallet-metric-grind/SKILL.md) | Locked `verifier.sh` + correctness oracle |
+| `security` | Exhaustible | [`skills/mallet-security/SKILL.md`](skills/mallet-security/SKILL.md) | Exploit/PoC test failing → passing + boundary check |
+| `mutation-test` | Exhaustible | [`skills/mallet-mutation-test/SKILL.md`](skills/mallet-mutation-test/SKILL.md) | Mutant killed by new/strengthened assertion |
+| `architecture` | Exhaustible | [`skills/mallet-architecture/SKILL.md`](skills/mallet-architecture/SKILL.md) | Rebuild Test + green test suite + cleaner boundary |
+| `reliability` | Exhaustible | [`skills/mallet-reliability/SKILL.md`](skills/mallet-reliability/SKILL.md) | Fault-injection / chaos repro failing → passing |
+| `a11y-ux` | Exhaustible | [`skills/mallet-a11y-ux/SKILL.md`](skills/mallet-a11y-ux/SKILL.md) | Automated a11y/keyboard/contrast check + user flow |
+| `formal-verify` | Hybrid | [`skills/mallet-formal-verify/SKILL.md`](skills/mallet-formal-verify/SKILL.md) | Discharged obligations + anti-vacuity spec mutation gate |
+| `math-proof` | Continuous | [`skills/mallet-math-proof/SKILL.md`](skills/mallet-math-proof/SKILL.md) | Falsify-first + zero `sorry` + `#print axioms` gate |
+
+## CLI Reference (`tools/mallet.py`)
+
+```bash
+python3 <mallet>/tools/mallet.py init [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py scan --lens <lens> [--repo PATH] [--state-dir PATH] [--min-lens-version N] [--format json|text] [--limit N]
+python3 <mallet>/tools/mallet.py record-audit --lens <lens> --files <paths...> [--mode pr|issue] [--lens-version N] [--scope-type file|subsystem] [--run-id ID] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py research lookup <query> [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py research add ...
+python3 <mallet>/tools/mallet.py research check-stale [--max-age-days 90] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py verify-lock create --run-id <id> [--allow-mutable GLOB...] [--lock-env VAR...] <files...>
+python3 <mallet>/tools/mallet.py verify-lock check <lockfile> [--repo PATH]
+python3 <mallet>/tools/mallet.py verify-lock compare --baseline <json> --candidate <json> [--min-runs 5] [--min-effect-pct 2.0]
+python3 <mallet>/tools/mallet.py issue validate <issue-file> [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py issue budget-check [--repo PATH] [--state-dir PATH]
+```
+
+## Documentation & Research Foundations
+
+- [`docs/architecture.md`](docs/architecture.md) — Archetypes, 11-lens taxonomy, and Multiplayer Dual-Mode state machine.
+- [`docs/audit-provenance.md`](docs/audit-provenance.md) — `Mallet-*` git trailers, `refs/notes/mallet`, and blob-SHA incremental scanning.
+- [`docs/remispec-research-format.md`](docs/remispec-research-format.md) — Canonical `.mallet/research/` schema, dead-end logging, and dedup workflow.
+- Research & harness learnings under `docs/learnings/`:
+  - [`ralph-mode.md`](docs/learnings/ralph-mode.md)
+  - [`astra-persistent-mode.md`](docs/learnings/astra-persistent-mode.md)
+  - [`yukon-regents-hills.md`](docs/learnings/yukon-regents-hills.md)
+  - [`metric-grinders.md`](docs/learnings/metric-grinders.md)
+  - [`formal-verification.md`](docs/learnings/formal-verification.md)
+  - [`math-proof-harnesses.md`](docs/learnings/math-proof-harnesses.md)
+- JSON Schemas under [`schemas/`](schemas/audit-manifest.schema.json) and formal/math starters under `templates/`.

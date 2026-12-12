@@ -1,0 +1,95 @@
+# Mallet Architecture
+
+Mallet turns idle or budgeted agent tokens into compounding repository improvements by combining **incremental audit provenance**, **non-duplicated shared research**, **strict verification gates**, and a **dual-mode multiplayer work loop**.
+
+## 1. Two Hillclimb Archetypes
+
+Not all improvement work terminates the same way. Treating an exhaustible audit like an infinite loop wastes tokens on low-signal churn; treating a continuous benchmark grinder like a file checklist stops too early.
+
+### Archetype A: Exhaustible / Discovery Hillclimb
+- **Goal**: Sweep a bounded surface (tracked files, endpoints, invariants, UI flows) to discover and fix concrete defects or gaps.
+- **Termination Signal**: `mallet scan --lens <lens>` returns zero `never_audited` and zero `modified_since_audit` files, and the open issue queue for that lens is drained.
+- **Work Unit**: A small batch of unaudited/modified files or a single validated issue.
+- **Default Lenses**: `bug-audit`, `security`, `mutation-test`, `architecture`, `reliability`, `a11y-ux`, `prior-art` (and discovery phases of `efficiency` and `formal-verify`).
+- **Multiplayer Behavior**: When the PR/issue execution queue drains, workers automatically flip to **Work-Generation Mode** (scanning unaudited files for new validated issues) — or switch to the next lens once the surface is fully audited.
+
+### Archetype B: Continuous Metric Grinder
+- **Goal**: Monotonically improve a quantitative objective function (`score`, `p99_ms`, `fast_p`, `ops/sec`, `(remaining_sorry_count, subgoal_count)`) against an immutable verifier.
+- **Termination Signal**: Token/time budget exhausted, target threshold reached, or **Tier 3 Plateau** reached after exhausting prior-art research and island branches.
+- **Work Unit**: A single hypothesis → patch → immutable verifier check → commit-on-win / reset-on-loss cycle ([`docs/learnings/yukon-regents-hills.md`](learnings/yukon-regents-hills.md), [`docs/learnings/metric-grinders.md`](learnings/metric-grinders.md)).
+- **Default Lenses**: `metric-grind`, `math-proof` (and profiling-loop phases of `efficiency` and obligation-discharge phases of `formal-verify`).
+- **Multiplayer Behavior**: **Does NOT auto-flip to issue generation** when an issue queue drains. Instead, workers keep running independent hypotheses or island branches against the locked verifier until the budget or plateau stop condition fires.
+
+## 2. The 11-Lens Taxonomy
+
+Each lens isolates a single quality dimension with its own audit provenance namespace (`Mallet-Lens: <lens>`) and verification gate:
+
+| # | Lens | Archetype | Focus | Primary Gate | Skill |
+|---|---|---|---|---|---|
+| 1 | `bug-audit` | Exhaustible | Logic errors, edge cases, state corruption, data races | Failing → passing repro test | [`mallet-bug-audit`](../skills/mallet-bug-audit/SKILL.md) |
+| 2 | `efficiency` | Hybrid | User-facing load times, hot paths, allocations, N+1 queries | Profiled before/after delta + green tests | [`mallet-efficiency`](../skills/mallet-efficiency/SKILL.md) |
+| 3 | `prior-art` | Exhaustible | External algorithms, RFCs, competitor patterns, SOTA literature | Cited, deduped `.mallet/research/` entry | [`mallet-prior-art`](../skills/mallet-prior-art/SKILL.md) |
+| 4 | `metric-grind` | Continuous | Scalar benchmark / kernel / solver / model optimization | SHA-256 locked `verifier.sh` + correctness oracle | [`mallet-metric-grind`](../skills/mallet-metric-grind/SKILL.md) |
+| 5 | `security` | Exhaustible | Injection, authz/authn bypass, deserialization, secret/SSRF leaks | PoC test failing → passing + boundary check | [`mallet-security`](../skills/mallet-security/SKILL.md) |
+| 6 | `mutation-test` | Exhaustible | Surviving mutants, weak assertions, untested branches | Mutant killed by new test; original suite green | [`mallet-mutation-test`](../skills/mallet-mutation-test/SKILL.md) |
+| 7 | `architecture` | Exhaustible | High coupling, dead abstractions, leaky module boundaries | Rebuild Test + green tests + simpler diff | [`mallet-architecture`](../skills/mallet-architecture/SKILL.md) |
+| 8 | `reliability` | Exhaustible | Timeouts, retries, idempotency, crash recovery, partial failures | Fault-injection repro failing → passing | [`mallet-reliability`](../skills/mallet-reliability/SKILL.md) |
+| 9 | `a11y-ux` | Exhaustible | WCAG compliance, keyboard focus, ARIA, contrast, broken flows | Automated a11y audit + flow check | [`mallet-a11y-ux`](../skills/mallet-a11y-ux/SKILL.md) |
+| 10 | `formal-verify` | Hybrid | State machines, concurrency, parsers, `unsafe` invariants | Discharged obligations + anti-vacuity mutation gate | [`mallet-formal-verify`](../skills/mallet-formal-verify/SKILL.md) |
+| 11 | `math-proof` | Continuous | Conjectures, Lean 4 theorem proving, lemma DAG discharge | Falsify-first + zero `sorry` + `#print axioms` | [`mallet-math-proof`](../skills/mallet-math-proof/SKILL.md) |
+
+## 3. Multiplayer Dual-Mode State Machine
+
+Swarms using [`skills/mallet-multiplayer/SKILL.md`](../skills/mallet-multiplayer/SKILL.md) operate in two coupled modes—**Work-Execution Mode (PRs)** and **Work-Generation Mode (Issues)**—so workers stay productive without stepping on each other or spamming unvalidated tickets.
+
+```mermaid
+stateDiagram-v2
+    [*] --> CheckArchetype
+    CheckArchetype --> MetricGrindLoop : Continuous Metric Grinder
+    CheckArchetype --> QueueCheck : Exhaustible / Discovery
+
+    MetricGrindLoop --> MetricGrindLoop : Hypothesis -> Verify -> Commit/Revert
+    MetricGrindLoop --> TierEscalation : Plateau Detected
+    TierEscalation --> MetricGrindLoop : New Prior Art or Island Branch
+    TierEscalation --> [*] : Tier 3 Stop & Log Dead Ends
+
+    QueueCheck --> ExecutionMode : Validated Open Issues > 0
+    QueueCheck --> GenerationMode : Open Issues == 0
+
+    ExecutionMode --> QueueCheck : PR Merged / Issue Closed
+    GenerationMode --> ExecutionMode : New Validated Issues Filed
+    GenerationMode --> NextLens : scan returns 0 unaudited/modified files
+    NextLens --> [*] : All target lenses exhausted
+```
+
+### Mode Transition Rules
+1. **Execution Mode (Issues → PRs)**:
+   - Workers claim one validated issue (must pass `mallet issue validate <file>`), implement the fix, satisfy the lens Verification Gate, run `mallet record-audit --mode pr`, and open/land the PR.
+2. **Automatic Flip to Generation Mode (Code → Issues)**:
+   - When the open issue queue for the active lens is empty **and** the lens is **not** a Continuous Metric Grinder, workers flip to Generation Mode.
+   - Workers run `mallet scan --lens <lens> --limit N`, inspect only `never_audited` or `modified_since_audit` files, verify any finding with a concrete reproduction/evidence, validate the issue schema via `mallet issue validate`, and record the audit via `mallet record-audit --mode issue`.
+   - Once new validated issues exist, workers flip back to Execution Mode.
+3. **Continuous Metric Grinder Exception**:
+   - Lenses in Archetype B (`metric-grind`, `math-proof`) **never** auto-flip to filing discovery issues when a queue empties. They stay in the hypothesis → locked-verifier loop until budget exhaustion or Tier 3 Plateau.
+
+### Cross-File / Boundary Audit Pass (Beyond File-Level Scans)
+Single-file blob-SHA scanning catches localized defects, but emergent bugs (lock-order deadlocks, FFI/ABI mismatches, split authz/middleware chains, caller/callee contract drift) arise across neighboring files even when a neighbor's blob SHA did not change.
+
+- Whenever `mallet scan` flags a file as `modified_since_audit`, agents MUST run a **Cross-File / Boundary Audit Pass**: inspect direct callers, callees, and shared-state neighbors (locks, schemas, authz middleware, IPC/FFI types) alongside the modified file.
+- Record cross-file audits with `scope_type: "subsystem"` (`mallet record-audit --scope-type subsystem ...`) listing all files in the inspected boundary.
+
+## 4. Shared Memory & Guardrails
+
+Mallet replaces fragile chat history with three durable repository artifacts under `.mallet/`:
+
+| Directory | Purpose | Backing Tool / Schema |
+|---|---|---|
+| `.mallet/audits/` | Per-run `{path: blob_sha}` audit manifests | `mallet scan`, `mallet record-audit`, [`audit-manifest.schema.json`](../schemas/audit-manifest.schema.json) |
+| `.mallet/research/` | Canonical `domain/slug` claims, `evidence[]`, `dead_ends[]` | `mallet research lookup/add`, [`research-claim.schema.json`](../schemas/research-claim.schema.json) |
+| `.mallet/locks/` | SHA-256 locks for immutable verifiers & benchmarks | `mallet verify-lock create/check`, [`verifier-contract.schema.json`](../schemas/verifier-contract.schema.json) |
+
+### 3-Tier Plateau Escalation
+Every skill enforces the same anti-spinning protocol when 2–3 consecutive attempts fail to advance:
+1. **Tier 1 — Prior-Art Research**: Invoke [`skills/mallet-prior-art/SKILL.md`](../skills/mallet-prior-art/SKILL.md) to search `.mallet/research/` and external SOTA before guessing again.
+2. **Tier 2 — Island Branch**: Fork a fresh branch to test a fundamentally different structural or algorithmic hypothesis (MAP-Elites / island search; see [`docs/learnings/metric-grinders.md`](learnings/metric-grinders.md)).
+3. **Tier 3 — Stop & Log Dead Ends**: Record failed approaches, commit SHAs, and root causes in `.mallet/research/` `dead_ends[]` and yield cleanly to the next task or lens.

@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mallet.local/schemas/research-claim.schema.json",
+  "title": "Mallet Research Claim",
+  "description": "Remispec-inspired non-duplicated research entry with canonical domain/slug ID, aliases, append-only evidence, and invalidatable dead-end tracking.",
+  "type": "object",
+  "required": [
+    "version",
+    "id",
+    "domain",
+    "slug",
+    "title",
+    "status",
+    "summary",
+    "applicability_tags",
+    "aliases",
+    "evidence",
+    "dead_ends",
+    "created_at",
+    "updated_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$"
+    },
+    "domain": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": ["active", "superseded", "rejected", "applied"]
+    },
+    "summary": {
+      "type": "string"
+    },
+    "applicability_tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "aliases": {
+      "type": "array",
+      "description": "Synonym slugs or alternate terms that map to this canonical research entry.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["added_at", "summary"],
+        "additionalProperties": false,
+        "properties": {
+          "added_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source": {
+            "type": "string"
+          },
+          "commit_sha": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "dead_ends": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "added_at",
+          "approach",
+          "reason",
+          "tested_at_commit",
+          "invalidated_when",
+          "status"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "added_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approach": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "commit_sha": {
+            "type": "string"
+          },
+          "tested_at_commit": {
+            "type": "string"
+          },
+          "invalidated_when": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "files_changed": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "condition": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["active", "stale", "revisited"]
+          },
+          "lens": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "supersedes": {
+      "type": ["string", "null"]
+    },
+    "linked_issues": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

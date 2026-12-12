@@ -1,0 +1,65 @@
+---
+name: mallet-metric-grind
+description: Continuously optimize a quantitative benchmark, kernel, solver, or model metric against a SHA-256 locked immutable verifier with strict correctness oracles and commit-on-win / reset-on-loss hygiene.
+---
+
+# Mallet Metric Grind
+
+## 1. Trigger & Scope
+
+- **Trigger**: Optimizing a well-defined scalar or lexicographic objective (`ops/sec`, `p99_ms`, `fast_p`, compression ratio, validation loss, solver score, pass@k) in a target repository.
+- **Archetype**: Continuous Metric Grinder (**does NOT auto-flip to issue generation** when an issue queue empties).
+- **Scope**: Iterative algorithmic, structural, and parameter improvements evaluated by an immutable verifier script and correctness oracle.
+- **Reference**: [`docs/architecture.md`](../../docs/architecture.md), [`docs/learnings/yukon-regents-hills.md`](../../docs/learnings/yukon-regents-hills.md), [`docs/learnings/metric-grinders.md`](../../docs/learnings/metric-grinders.md).
+
+## 2. Pre-flight
+
+1. **Lock or verify the immutable evaluator** (verifier script, benchmark harness, golden tests, dataset splits):
+   ```bash
+   # First time:
+   python3 <mallet>/tools/mallet.py verify-lock create --run-id <run-id> verifier.sh tests/oracle_test.py
+   # Every iteration BEFORE and AFTER edits:
+   python3 <mallet>/tools/mallet.py verify-lock check .mallet/locks/<run-id>.lock.json
+   ```
+   **Hard Rule**: Never modify any locked file. Any lock mismatch invalidates the run immediately.
+2. **Check `.mallet/research/` for prior experiments and dead ends** so you never retry failed ideas:
+   ```bash
+   python3 <mallet>/tools/mallet.py research lookup "metric-grind <target-metric>" --repo <target>
+   ```
+3. **Record the exact baseline score** by running the locked `verifier.sh` on a clean `HEAD`.
+
+## 3. Execution Loop
+
+Follow the strict **commit-on-win / reset-on-loss** loop with fresh context per hypothesis (Ralph hygiene):
+
+1. **Inspect profiler / error breakdown** from the current best commit to identify where metric points are being lost.
+2. **Form one falsifiable hypothesis** (one focused change per iteration so wins/losses are attributable).
+3. **Implement the patch** touching only mutable target files (never locked verifier or oracle files).
+4. **Verify lock integrity + run locked `verifier.sh` + correctness oracle**:
+   - Confirm `verify-lock check` exits `0`.
+   - Confirm correctness oracle passes 100% (no reward hacking, no skipped edge cases, no test overfitting).
+   - Compare metric against `best_score` across repeated runs if noisy.
+5. **Commit on Win / Reset on Loss**:
+   - **Win** (strictly better metric + oracle green + lock intact): Commit the change with the exact before/after metric in the commit message and update `best_score`.
+   - **Loss or Tie**: Immediately `git checkout -- .` / `git reset --hard` to clean state and log the failed idea in `.mallet/research/` (`dead_ends[]`) with the commit/attempt summary and failure reason.
+6. **3-Tier Plateau Escalation** (after 3–5 consecutive non-improving iterations):
+   - **Tier 1 (Prior-Art Research)**: Run [`mallet-prior-art`](../mallet-prior-art/SKILL.md) to discover fundamentally new algorithms or representations.
+   - **Tier 2 (Island Branch)**: Fork an isolated island branch (MAP-Elites / OpenEvolve style) to explore a structurally different design that may temporarily dip before surpassing the local optimum.
+   - **Tier 3 (Stop & Log Dead Ends)**: When budget ends or all island hypotheses stall, log all dead ends in `.mallet/research/` and stop cleanly.
+
+## 4. Verification Gate
+
+A `metric-grind` commit is **ONLY** accepted when ALL of the following hold:
+- **Lock Integrity**: `python3 <mallet>/tools/mallet.py verify-lock check <lockfile>` passes before and after the run.
+- **Correctness Oracle**: Full correctness suite passes with zero relaxed tolerances or bypassed checks.
+- **Reproducible Metric Win**: Locked `verifier.sh` reports a genuine improvement over `best_score` beyond measurement noise.
+- **Anti-Reward-Hacking Check**: Patch generalizes to the true objective (no hardcoded benchmark inputs, no disabled assertions, no caching across independent benchmark cases unless permitted by the spec).
+
+## 5. Provenance & Multiplayer Exit
+
+1. **Record audit provenance** for the modified target files on winning checkpoints:
+   ```bash
+   python3 <mallet>/tools/mallet.py record-audit --lens metric-grind --files <paths...> --mode pr --repo <target>
+   ```
+2. **Include `Mallet-*` trailers** plus `Best-Metric`, `Baseline-Metric`, and lockfile path in the commit/PR summary.
+3. **Log all dead ends** in `.mallet/research/` via `mallet research add` so peer workers on other island branches never repeat failed experiments.

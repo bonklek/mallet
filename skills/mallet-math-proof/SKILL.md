@@ -1,0 +1,135 @@
+---
+name: mallet-math-proof
+description: Dedicated mathematical proof synthesis harness inspired by Aristotle, AlphaProof, LeanMarathon, and Erdős problem pipelines — falsify-first small-case checks, Lean 4 sorry-skeleton lemma DAGs, monotonic subgoal hillclimbing, swarm parallelization, and a strict #print axioms kernel soundness gate.
+---
+
+# `mallet-math-proof`
+
+Synthesize machine-checked Lean 4 proofs for mathematical theorems and conjectures using a disciplined falsify-first, lemma-DAG hillclimbing pipeline.
+
+See [docs/learnings/math-proof-harnesses.md](../../docs/learnings/math-proof-harnesses.md) for the research lineage (Aristotle, AlphaProof, LeanMarathon, Erdős pipelines) and failure modes.
+
+---
+
+## 1. Trigger & Scope
+
+Invoke this skill when proving mathematical theorems, algebraic/combinatorial bounds, algorithm correctness theorems, or formalizing conjectures in **Lean 4** (standalone or Mathlib-backed Lake projects).
+
+- **Best fit:** Conjectures, competition/research math, algorithmic inequalities, formalization of paper proofs, discharging `sorry` debt in an existing Lean 4 codebase.
+- **Not for:** Systems/protocol model checking (use `mallet-formal-verify` with TLA+/Kani instead).
+
+---
+
+## 2. Pre-flight
+
+```bash
+# 1. Identify unaudited or modified Lean/math files (when auditing an existing repo)
+python3 <mallet>/tools/mallet.py scan --lens math-proof --repo . --format text
+
+# 2. Check .mallet/research/ for prior tactic dead ends, counterexamples, or reusable lemmas
+python3 <mallet>/tools/mallet.py research lookup "math-proof" --repo .
+```
+
+Verify the Lean 4 toolchain (`lean --version` and `lake --version` if inside a Lake project) and confirm `python3` is available for Stage 1 falsification.
+
+---
+
+## 3. Execution Loop (4-Stage Proof Synthesis Pipeline)
+
+### Stage 1: Falsify First (Computational Counterexample Search)
+
+**Never spend proof tokens on a potentially false conjecture.**
+
+1. Copy [templates/math-proof/falsify_starter.py](../../templates/math-proof/falsify_starter.py) and encode the conjecture's predicate plus boundary, exhaustive small-case, and randomized generators.
+2. Run the script:
+   ```bash
+   python3 falsify_starter.py --max-n 200 --trials 5000 --seed 42
+   ```
+3. **Decision gate:**
+   - **Exit code `1` (`COUNTEREXAMPLE_FOUND`):** The conjecture is **FALSE**. Stop proof synthesis immediately, record the minimal counterexample witness in `.mallet/research/`, and either refine the hypothesis or report the disproof.
+   - **Exit code `0` (`NO_COUNTEREXAMPLE_FOUND`):** Proceed to Stage 2.
+
+### Stage 2: Informal Sketch → Locked `TargetStatement.lean` & Formal Lemma DAG
+
+1. Write a concise informal proof sketch identifying the key intermediate claims and dependencies.
+2. **Separate immutable statement from mutable proof** to prevent statement weakening or vacuous extra hypotheses:
+   - Put all definitions and the exact target theorem signature in **`TargetStatement.lean`** (see the split pattern in [templates/math-proof/lemma_dag_starter.lean](../../templates/math-proof/lemma_dag_starter.lean)).
+   - Immediately lock `TargetStatement.lean` before starting proof search:
+     ```bash
+     python3 <mallet>/tools/mallet.py verify-lock create --run-id <run-id> TargetStatement.lean
+     ```
+   - Put the helper Lemma DAG and proof body in **`Proof.lean`** (`import TargetStatement`), using `sorry`-stubbed leaf helper lemmas that compose to prove the target theorem.
+3. **Skeleton typecheck gate:** Run `timeout 60 lake env lean Proof.lean` (or `timeout 60 lean Proof.lean`). The top-level theorem **must** already typecheck against the helper lemma signatures (only leaf helper lemmas contain `sorry`) before starting Stage 3.
+
+### Stage 3: Subgoal Hillclimb (Monotonic Reduction & Incremental Build Discipline)
+
+Track the progress pair **`(remaining_sorry_count, subgoal_count)`** and reduce it **monotonically** toward `(0, 0)`:
+
+1. **Incremental Build Discipline (mandatory):**
+   - Always check **one isolated file/lemma at a time** with `timeout 60 lake env lean <file.lean>` (never run full `lake build` or trigger Mathlib rebuilds inside a tactic iteration loop).
+   - Enforce strict per-attempt timeouts (`30–60s`); if a tactic or `simp`/`aesop` call hangs, kill it, record the timeout in `dead_ends[]`, and simplify the goal instead of raising the timeout indefinitely.
+   - Split large proof files into small leaf modules (`Lemmas/<Name>.lean`) so recompilation stays sub-second.
+2. **Fast tactics first:** Attempt low-cost, deterministic automation before writing manual proof terms:
+   - Arithmetic & algebra: `omega`, `linarith`, `nlinarith`, `ring`, `positivity`, `norm_num`
+   - Simplification & search: `simp`, `aesop`, `exact?`, `apply?`, `rw?`
+3. **Decompose stubborn lemmas:** If a leaf lemma resists 2–3 tactic iterations, split it into 2–3 smaller intermediate `have` blocks or sub-lemmas so the DAG gets finer rather than looping on a monolithic goal.
+4. **Swarm parallelization:** Because Stage 2 produces a typed Lemma DAG, assign **disjoint helper lemmas** (e.g., `[LEAF-1 | Worker-A]`, `[LEAF-2 | Worker-B]`) to parallel swarm workers in separate leaf files, then assemble them in `Proof.lean`.
+5. **Log tactic dead ends:** Whenever a proof strategy fails (wrong induction variable, unprovable intermediate claim, missing hypothesis, tactic timeout), immediately log it in `dead_ends[]` under `.mallet/research/` so neither you nor parallel workers retry it.
+
+**3-Tier Plateau Escalation:**
+- **Tier 1 (Prior-art & Mathlib lookup):** Search `.mallet/research/` and Mathlib (`exact?` / `loogle` / docs) for existing theorems matching the subgoal.
+- **Tier 2 (Island branch):** Attempt a genuinely different proof architecture (e.g., induction vs. contradiction vs. generating function) on a clean branch; also re-run Stage 1 falsification on the *intermediate helper lemma* itself — stubborn helper lemmas are often subtly false!
+- **Tier 3 (Stop & log dead ends):** Record `dead_ends[]` in `.mallet/research/`, preserve any discharged helper lemmas, and file a validated Issue with the exact remaining typed `sorry` goal.
+
+---
+
+## 4. Verification Gate: Stage 4 — Kernel Soundness Gate
+
+A Lean 4 proof is **NOT done** until it passes every check below with zero exceptions:
+
+1. **Zero `sorry` and zero `admit`:**
+   ```bash
+   grep -nE '\b(sorry|admit)\b' <file.lean>   # must return no matches
+   ```
+2. **Zero warnings (warnings-as-errors):**
+   ```bash
+   lake env lean -DwarningAsError=true <file.lean>
+   # or standalone:
+   lean -DwarningAsError=true <file.lean>
+   ```
+3. **Standard axioms only (`#print axioms`):**
+   Include `#print axioms <main_theorem>` at the bottom of the file (or run it in a check script) and verify the output lists **ONLY** standard Lean 4 axioms:
+   - `propext`
+   - `Classical.choice`
+   - `Quot.sound`
+   - *(or no axioms at all)*
+
+   **Instant reject** if `sorryAx`, `Lean.ofReduceBool`, `Lean.trustCompiler`, or any custom `axiom` appears.
+
+4. **Statement fidelity lock check:** Verify `TargetStatement.lean` was never altered (no weakened conclusions, renamed definitions, or vacuous extra hypotheses):
+   ```bash
+   python3 <mallet>/tools/mallet.py verify-lock check .mallet/locks/<run-id>.json --repo .
+   ```
+
+---
+
+## 5. Provenance & Multiplayer Exit
+
+1. **Record research findings & dead ends** (see [docs/remispec-research-format.md](../../docs/remispec-research-format.md)):
+   ```bash
+   python3 <mallet>/tools/mallet.py research add \
+     --id math-proof/<theorem-slug> \
+     --summary "<proved theorem, key lemma decomposition, and dead ends>" \
+     --repo .
+   ```
+2. **Record audit provenance & generate `Mallet-*` trailers** (see [docs/audit-provenance.md](../../docs/audit-provenance.md)):
+   ```bash
+   python3 <mallet>/tools/mallet.py record-audit \
+     --lens math-proof \
+     --files <lean-files...> \
+     --mode <pr|issue> \
+     --repo .
+   ```
+3. **Multiplayer exit:**
+   - **PR mode:** Commit the clean Lean 4 proof (zero `sorry`, zero warnings, `#print axioms` output captured in the PR description) and `.mallet/audits/<run-id>.json` with the `Mallet-*` commit trailers.
+   - **Issue mode:** If Stage 1 falsified the conjecture or Stage 3 hit a Tier 3 plateau, open a validated Issue via `python3 <mallet>/tools/mallet.py issue validate <issue-file> --repo .` containing the counterexample or exact remaining goal state.

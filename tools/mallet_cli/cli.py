@@ -1,0 +1,489 @@
+"""Command-line interface for mallet."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from . import __version__
+from .git_audit import GitError, init_repo, record_audit, scan_repo
+from .issue_validator import check_issue_budget, validate_issue
+from .research_dedup import (
+    VALID_DEAD_END_STATUSES,
+    VALID_STATUSES,
+    add_research_entry,
+    check_research_file,
+    check_stale_dead_ends,
+    lookup_research,
+    reindex_research,
+)
+from .verifier_guard import check_lock, compare_benchmarks, create_lock
+
+
+def _emit(data: dict[str, Any], fmt: str, text_renderer: Any) -> None:
+    if fmt == "json":
+        print(json.dumps(data, indent=2))
+    else:
+        print(text_renderer(data))
+
+
+def _render_init_text(data: dict[str, Any]) -> str:
+    lines = [f"Initialized mallet in {data['repo']} (state_dir={data['state_dir']})"]
+    if data["created_dirs"]:
+        lines.append("Created directories: " + ", ".join(data["created_dirs"]))
+    status = "created" if data["config_created"] else "kept existing"
+    lines.append(f"Config ({status}): {data['config_path']}")
+    return "\n".join(lines)
+
+
+def _render_scan_text(data: dict[str, Any]) -> str:
+    s = data["summary"]
+    lines = [
+        f"Mallet scan (lens={data['lens']}, min_lens_version={data['min_lens_version']}, repo={data['repo']})",
+        (
+            f"Summary: {s['actionable']} actionable "
+            f"({s['modified_since_audit']} modified_since_audit, {s['stale_lens_version']} stale_lens_version, "
+            f"{s['never_audited']} never_audited, {s['renamed_since_audit']} renamed_since_audit), "
+            f"{s['up_to_date']} up_to_date (skipped), {s['ignored']} ignored, "
+            f"{s['prior_audit_runs']} prior audit runs"
+        ),
+    ]
+    if not data["files"]:
+        lines.append("No unaudited, modified, or stale files found.")
+    else:
+        for item in data["files"]:
+            extra = f" (from {item['previous_path']})" if item.get("previous_path") else ""
+            lines.append(
+                f"  [{item['status']}] {item['path']}{extra} "
+                f"(score={item['priority_score']}: {item['priority_reason']})"
+            )
+    return "\n".join(lines)
+
+
+def _render_record_audit_text(data: dict[str, Any]) -> str:
+    lines = [
+        f"Recorded audit manifest: {data['manifest_path']} ({data['files_recorded']} files, "
+        f"lens_version={data['lens_version']}, scope_type={data['scope_type']})",
+        "",
+        "Git commit trailers:",
+        data["trailers_text"],
+    ]
+    return "\n".join(lines)
+
+
+def _render_research_lookup_text(data: dict[str, Any]) -> str:
+    lines = [
+        f"Research lookup for {data['query']!r}: {data['match_count']} match(es) out of {data['total_entries']} entries"
+    ]
+    for m in data["matches"]:
+        tags = ", ".join(m["applicability_tags"]) if m["applicability_tags"] else "-"
+        lines.append(
+            f"  {m['id']} [{m['status']}] (score={m['score']}, evidence={m['evidence_count']}, dead_ends={m['dead_ends_count']}, tags={tags})"
+        )
+        if m["title"]:
+            lines.append(f"    {m['title']}")
+    return "\n".join(lines)
+
+
+def _render_research_add_text(data: dict[str, Any]) -> str:
+    if not data["ok"]:
+        lines = [f"BLOCKED ({data['action']}): {data['message']}"]
+        for sim in data.get("similar_entries", []):
+            lines.append(f"  - {sim['id']}: {sim['title']} ({'; '.join(sim['reasons'])})")
+        return "\n".join(lines)
+    return f"Research entry {data['action']}: {data['id']} -> {data['path']}"
+
+
+def _render_research_check_text(data: dict[str, Any]) -> str:
+    if data["ok"]:
+        return f"OK: {data['path']} ({data.get('id', '')}) has no schema errors or duplicates."
+    lines = [f"FAILED: {data['path']}"]
+    for err in data["errors"]:
+        lines.append(f"  ERROR: {err}")
+    for sim in data["similar_entries"]:
+        lines.append(f"  SIMILAR: {sim['id']} ({'; '.join(sim['reasons'])})")
+    return "\n".join(lines)
+
+
+def _render_research_reindex_text(data: dict[str, Any]) -> str:
+    return (
+        f"Reindexed {data['entry_count']} research entry(ies) and {data['alias_count']} alias(es) "
+        f"-> {data['index_path']}"
+    )
+
+
+def _render_research_stale_text(data: dict[str, Any]) -> str:
+    if data["ok"]:
+        return f"OK: no stale dead_ends found (max_age_days={data['max_age_days']})."
+    lines = [f"STALE DEAD ENDS FOUND ({data['stale_count']}):"]
+    for item in data["stale_dead_ends"]:
+        lines.append(f"  {item['id']}[{item['dead_end_index']}]: {item['approach']} ({'; '.join(item['reasons'])})")
+    return "\n".join(lines)
+
+
+def _render_lock_create_text(data: dict[str, Any]) -> str:
+    return f"Created verifier lock {data['lockfile']} ({data['file_count']} file(s), run_id={data['run_id']})"
+
+
+def _render_lock_check_text(data: dict[str, Any]) -> str:
+    if data["ok"]:
+        return f"OK: all {data['checked_count']} locked file(s) and guards intact (run_id={data['run_id']})"
+    lines = [f"TAMPERING DETECTED ({len(data['violations'])} violation(s), run_id={data['run_id']}):"]
+    for v in data["violations"]:
+        if v["reason"] == "env_changed":
+            lines.append(f"  [env_changed] {v['env_var']} (expected={v['expected']!r}, actual={v['actual']!r})")
+        elif v["reason"] == "outside_mutable_allowlist":
+            lines.append(f"  [outside_mutable_allowlist] {v['path']}")
+        else:
+            lines.append(f"  [{v['reason']}] {v['path']} (expected={v.get('expected_sha256')}, actual={v.get('actual_sha256')})")
+    return "\n".join(lines)
+
+
+def _render_lock_compare_text(data: dict[str, Any]) -> str:
+    return f"{data['verdict']}: {data['reason']}"
+
+
+def _render_issue_validate_text(data: dict[str, Any]) -> str:
+    if data["valid"]:
+        return f"VALID ({data['format']}): {data['path']} (fingerprint={data['fingerprint']})"
+    lines = [f"INVALID ({data['format']}): {data['path']}"]
+    for err in data["errors"]:
+        lines.append(f"  ERROR: {err}")
+    return "\n".join(lines)
+
+
+def _render_issue_budget_text(data: dict[str, Any]) -> str:
+    return (
+        f"{data['status']}: open={data['open_count']}/{data['max_open']} "
+        f"(remaining={data['remaining']}, source={data['source']})"
+    )
+
+
+def _add_common_state_args(p: argparse.ArgumentParser, include_repo: bool = True) -> None:
+    if include_repo:
+        p.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
+    p.add_argument(
+        "--state-dir",
+        type=Path,
+        default=None,
+        help="External mallet state directory (overrides MALLET_STATE_DIR and <repo>/.mallet).",
+    )
+    p.add_argument("--format", choices=("text", "json"), default="text")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="mallet",
+        description="Zero-dependency hillclimbing provenance, dedup, and verification CLI.",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument(
+        "--state-dir",
+        dest="global_state_dir",
+        type=Path,
+        default=None,
+        help="Global external mallet state directory (overrides MALLET_STATE_DIR and <repo>/.mallet).",
+    )
+
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    # mallet init
+    p_init = subparsers.add_parser("init", help="Scaffold .mallet/ (or --state-dir) and default config.json.")
+    _add_common_state_args(p_init)
+
+    # mallet scan
+    p_scan = subparsers.add_parser("scan", help="Find unaudited, modified, renamed, or stale files for a lens.")
+    p_scan.add_argument("--lens", required=True, help="Audit lens name (e.g., bug-audit, efficiency, security).")
+    p_scan.add_argument("--limit", type=int, default=None, help="Maximum number of files to emit.")
+    p_scan.add_argument(
+        "--min-lens-version",
+        type=int,
+        default=1,
+        help="Re-queue files whose latest audit manifest has lens_version < N.",
+    )
+    p_scan.add_argument(
+        "--include-up-to-date",
+        action="store_true",
+        help="Include up_to_date_files list in JSON output.",
+    )
+    _add_common_state_args(p_scan)
+
+    # mallet record-audit
+    p_rec = subparsers.add_parser(
+        "record-audit",
+        help="Write audits/<run-id>.json manifest and print Mallet-* git commit trailers.",
+    )
+    p_rec.add_argument("--lens", required=True, help="Audit lens name.")
+    p_rec.add_argument("--files", nargs="+", required=True, help="Audited file paths.")
+    p_rec.add_argument("--mode", choices=("pr", "issue", "hybrid", "note"), default="pr")
+    p_rec.add_argument("--run-id", default=None, help="Explicit run ID (auto-generated if omitted).")
+    p_rec.add_argument("--lens-version", type=int, default=1, help="Lens methodology version (default: 1).")
+    p_rec.add_argument(
+        "--scope-type",
+        choices=("file", "subsystem"),
+        default="file",
+        help="Whether the audit covers individual files or cross-file subsystem boundaries.",
+    )
+    p_rec.add_argument("--scope", nargs="*", default=None, help="Optional scope globs/paths.")
+    p_rec.add_argument("--summary", default=None, help="Optional findings summary.")
+    _add_common_state_args(p_rec)
+
+    # mallet research
+    p_res = subparsers.add_parser("research", help="Lookup, add/update, check, reindex, or check-stale research entries.")
+    res_sub = p_res.add_subparsers(dest="research_cmd", required=True)
+
+    p_res_lookup = res_sub.add_parser("lookup", help="Search research/ for prior findings, aliases, and dead ends.")
+    p_res_lookup.add_argument("query", help="Search query (ID, alias, keywords, or topic).")
+    p_res_lookup.add_argument("--tags", nargs="*", default=None, help="Optional applicability tags to match.")
+    p_res_lookup.add_argument("--limit", type=int, default=10)
+    _add_common_state_args(p_res_lookup)
+
+    p_res_add = res_sub.add_parser("add", help="Create or update a canonical domain/slug research entry.")
+    p_res_add.add_argument("--id", required=True, dest="entry_id", help="Canonical ID in domain/slug format.")
+    p_res_add.add_argument("--title", default=None, help="Short descriptive title (required for new entries).")
+    p_res_add.add_argument("--summary", default=None, help="Concise technical summary.")
+    p_res_add.add_argument("--tags", nargs="*", default=None, help="Applicability tags.")
+    p_res_add.add_argument("--aliases", nargs="*", default=None, help="Synonym slugs or alternate terms.")
+    p_res_add.add_argument("--status", choices=VALID_STATUSES, default=None)
+    p_res_add.add_argument("--evidence", default=None, help="Append-only evidence item to record.")
+    p_res_add.add_argument("--source", default=None, help="Source URL/paper/reference for the evidence.")
+    p_res_add.add_argument("--dead-end", default=None, help="Failed approach to record in dead_ends[].")
+    p_res_add.add_argument("--reason", default=None, help="Why the dead-end approach failed.")
+    p_res_add.add_argument("--watch-files", nargs="*", default=None, help="Files whose changes invalidate the dead_end.")
+    p_res_add.add_argument("--invalidated-when", default=None, help="Condition under which the dead_end becomes stale.")
+    p_res_add.add_argument("--dead-end-status", choices=VALID_DEAD_END_STATUSES, default="active")
+    p_res_add.add_argument("--commit", default=None, help="Associated commit SHA (tested_at_commit).")
+    p_res_add.add_argument("--lens", default=None, help="Associated mallet lens.")
+    p_res_add.add_argument("--supersedes", default=None, help="Canonical ID that this entry supersedes.")
+    p_res_add.add_argument("--linked-issues", nargs="*", default=None)
+    p_res_add.add_argument("--allow-similar", action="store_true", help="Override near-duplicate warning.")
+    _add_common_state_args(p_res_add)
+
+    p_res_check = res_sub.add_parser("check", help="Validate a research JSON file and check for duplicates.")
+    p_res_check.add_argument("file", type=Path, help="Path to research JSON file.")
+    _add_common_state_args(p_res_check)
+
+    p_res_reindex = res_sub.add_parser("reindex", help="Rebuild research/INDEX.json from all entries.")
+    _add_common_state_args(p_res_reindex)
+
+    p_res_stale = res_sub.add_parser("check-stale", help="Check dead_ends[] for invalidated watched files or age.")
+    p_res_stale.add_argument("--max-age-days", type=int, default=90)
+    _add_common_state_args(p_res_stale)
+
+    # mallet verify-lock
+    p_vl = subparsers.add_parser("verify-lock", help="Create, check, or statistically compare immutable verifiers.")
+    vl_sub = p_vl.add_subparsers(dest="lock_cmd", required=True)
+
+    p_vl_create = vl_sub.add_parser("create", help="Create a SHA-256 lockfile with optional mutable allowlist and env guards.")
+    p_vl_create.add_argument("--run-id", required=True, help="Hillclimb run ID.")
+    p_vl_create.add_argument("files", nargs="+", help="Files to lock.")
+    p_vl_create.add_argument("--output", type=Path, default=None, help="Explicit output lockfile path.")
+    p_vl_create.add_argument("--command", dest="verifier_command", default=None, help="Optional verifier command.")
+    p_vl_create.add_argument("--metric-direction", choices=("maximize", "minimize"), default=None)
+    p_vl_create.add_argument("--allow-mutable", nargs="*", default=None, help="Allowed mutable file globs.")
+    p_vl_create.add_argument("--lock-env", nargs="*", default=None, help="Environment variable names to snapshot.")
+    p_vl_create.add_argument("--min-runs", type=int, default=None, help="stats_policy min_runs.")
+    p_vl_create.add_argument("--min-effect-pct", type=float, default=None, help="stats_policy min_effect_pct.")
+    _add_common_state_args(p_vl_create)
+
+    p_vl_check = vl_sub.add_parser("check", help="Verify locked files, mutable allowlist, and env vars against a lockfile.")
+    p_vl_check.add_argument("lockfile", type=Path, help="Path to lockfile JSON.")
+    _add_common_state_args(p_vl_check)
+
+    p_vl_cmp = vl_sub.add_parser("compare", help="Compare baseline vs candidate benchmark JSON using median+MAD.")
+    p_vl_cmp.add_argument("--baseline", type=Path, required=True, help="Baseline samples JSON file.")
+    p_vl_cmp.add_argument("--candidate", type=Path, required=True, help="Candidate samples JSON file.")
+    p_vl_cmp.add_argument("--min-runs", type=int, default=5, help="Minimum samples required per side (default: 5).")
+    p_vl_cmp.add_argument("--min-effect-pct", type=float, default=2.0, help="Minimum median effect percent (default: 2.0).")
+    p_vl_cmp.add_argument("--direction", choices=("minimize", "maximize"), default=None)
+    p_vl_cmp.add_argument("--format", choices=("text", "json"), default="text")
+
+    # mallet issue
+    p_iss = subparsers.add_parser("issue", help="Validate multiplayer hillclimb issues and check open-issue budgets.")
+    iss_sub = p_iss.add_subparsers(dest="issue_cmd", required=True)
+
+    p_iss_val = iss_sub.add_parser("validate", help="Validate issue markdown/JSON fields, fingerprint, and semantic overlap.")
+    p_iss_val.add_argument("issue_file", type=Path, help="Path to issue .md or .json file.")
+    p_iss_val.add_argument("--issues-dir", type=Path, default=None, help="Directory of existing issues to check.")
+    _add_common_state_args(p_iss_val)
+
+    p_iss_budget = iss_sub.add_parser("budget-check", help="Check whether open issue count has reached max_open cap.")
+    p_iss_budget.add_argument("--max-open", type=int, default=None, help="Maximum allowed open issues (default from config: 15).")
+    p_iss_budget.add_argument("--open-count", type=int, default=None, help="Explicit current open issue count.")
+    p_iss_budget.add_argument("--issues-dir", type=Path, default=None, help="Directory to count open issues in.")
+    _add_common_state_args(p_iss_budget)
+
+    return parser
+
+
+def _resolve_arg_state_dir(args: argparse.Namespace) -> Path | None:
+    sub_sd = getattr(args, "state_dir", None)
+    if sub_sd is not None:
+        return sub_sd
+    return getattr(args, "global_state_dir", None)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    state_dir = _resolve_arg_state_dir(args)
+
+    try:
+        if args.command == "init":
+            res = init_repo(repo=args.repo, state_dir=state_dir)
+            _emit(res, args.format, _render_init_text)
+            return 0
+
+        if args.command == "scan":
+            res = scan_repo(
+                repo=args.repo,
+                lens=args.lens,
+                limit=args.limit,
+                include_up_to_date=args.include_up_to_date,
+                min_lens_version=args.min_lens_version,
+                state_dir=state_dir,
+            )
+            _emit(res, args.format, _render_scan_text)
+            return 0
+
+        if args.command == "record-audit":
+            res = record_audit(
+                repo=args.repo,
+                lens=args.lens,
+                files=args.files,
+                mode=args.mode,
+                run_id=args.run_id,
+                scope=args.scope,
+                findings_summary=args.summary,
+                lens_version=args.lens_version,
+                scope_type=args.scope_type,
+                state_dir=state_dir,
+            )
+            _emit(res, args.format, _render_record_audit_text)
+            return 0
+
+        if args.command == "research":
+            if args.research_cmd == "lookup":
+                res = lookup_research(
+                    query=args.query,
+                    repo=args.repo,
+                    tags=args.tags,
+                    limit=args.limit,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_research_lookup_text)
+                return 0
+
+            if args.research_cmd == "add":
+                res = add_research_entry(
+                    entry_id=args.entry_id,
+                    repo=args.repo,
+                    title=args.title,
+                    summary=args.summary,
+                    tags=args.tags,
+                    aliases=args.aliases,
+                    status=args.status,
+                    evidence=args.evidence,
+                    source=args.source,
+                    commit_sha=args.commit,
+                    dead_end=args.dead_end,
+                    dead_end_reason=args.reason,
+                    watch_files=args.watch_files,
+                    invalidated_when=args.invalidated_when,
+                    dead_end_status=args.dead_end_status,
+                    lens=args.lens,
+                    supersedes=args.supersedes,
+                    linked_issues=args.linked_issues,
+                    allow_similar=args.allow_similar,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_research_add_text)
+                return 0 if res["ok"] else 2
+
+            if args.research_cmd == "check":
+                res = check_research_file(file_path=args.file, repo=args.repo, state_dir=state_dir)
+                _emit(res, args.format, _render_research_check_text)
+                return 0 if res["ok"] else 1
+
+            if args.research_cmd == "reindex":
+                res = reindex_research(repo=args.repo, state_dir=state_dir)
+                _emit(res, args.format, _render_research_reindex_text)
+                return 0
+
+            if args.research_cmd == "check-stale":
+                res = check_stale_dead_ends(
+                    repo=args.repo,
+                    max_age_days=args.max_age_days,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_research_stale_text)
+                return 0 if res["ok"] else 2
+
+        if args.command == "verify-lock":
+            if args.lock_cmd == "create":
+                res = create_lock(
+                    run_id=args.run_id,
+                    files=args.files,
+                    repo=args.repo,
+                    output=args.output,
+                    command=args.verifier_command,
+                    metric_direction=args.metric_direction,
+                    allow_mutable=args.allow_mutable,
+                    lock_env=args.lock_env,
+                    min_runs=args.min_runs,
+                    min_effect_pct=args.min_effect_pct,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_lock_create_text)
+                return 0
+
+            if args.lock_cmd == "check":
+                res = check_lock(lockfile=args.lockfile, repo=args.repo)
+                _emit(res, args.format, _render_lock_check_text)
+                return 0 if res["ok"] else 2
+
+            if args.lock_cmd == "compare":
+                res = compare_benchmarks(
+                    baseline_path=args.baseline,
+                    candidate_path=args.candidate,
+                    min_runs=args.min_runs,
+                    min_effect_pct=args.min_effect_pct,
+                    direction=args.direction,
+                )
+                _emit(res, args.format, _render_lock_compare_text)
+                return 0 if res["ok"] else 2
+
+        if args.command == "issue":
+            if args.issue_cmd == "validate":
+                res = validate_issue(
+                    issue_file=args.issue_file,
+                    repo=args.repo,
+                    issues_dir=args.issues_dir,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_issue_validate_text)
+                return 0 if res["valid"] else 1
+
+            if args.issue_cmd == "budget-check":
+                res = check_issue_budget(
+                    repo=args.repo,
+                    max_open=args.max_open,
+                    open_count=args.open_count,
+                    issues_dir=args.issues_dir,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_issue_budget_text)
+                return 0 if res["ok"] else 2
+
+    except (GitError, ValueError, FileNotFoundError) as exc:
+        print(f"mallet error: {exc}", file=sys.stderr)
+        return 1
+
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

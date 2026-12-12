@@ -1,0 +1,37 @@
+# AGENTS.md — Mallet Router
+
+Use this file as a **routing table**. Do not load every skill or doc upfront; read only the skill(s) required for your current assignment.
+
+## Non-Negotiable Invariants
+
+1. **Always check incremental scope first**: Run `python3 <mallet>/tools/mallet.py scan --lens <lens> --repo <target>` before auditing files, and `research lookup` before exploring a topic. Never re-audit unchanged files or retry logged `dead_ends[]`.
+2. **Never edit locked verifiers**: For metric grinding, run `verify-lock check` before and after changes. Mutating the evaluator is an immediate failure.
+3. **One bounded task per fresh context**: Follow Ralph hygiene ([`docs/learnings/ralph-mode.md`](docs/learnings/ralph-mode.md)). Commit on verified win; revert on loss; log dead ends in `.mallet/research/`.
+4. **Always emit provenance**: Run `record-audit` and include the `Mallet-*` git trailers on every completed audit/PR commit ([`docs/audit-provenance.md`](docs/audit-provenance.md)).
+5. **Respect the 3-tier plateau escalation**: When progress stalls: (1) Prior-Art Research (`mallet-prior-art`) → (2) Island Branch (isolated structural hypothesis) → (3) Stop & Log Dead Ends.
+6. **Zero-Pollution Mode (`--state-dir`)**: In repos that disallow `.mallet/` in-tree, pass `--state-dir PATH` (or set `MALLET_STATE_DIR=PATH`, e.g., a sibling dir or orphan branch `mallet-state` worktree) to every `mallet.py` command so target `git status --porcelain` stays clean.
+
+## Route by Goal
+
+| If you need to... | Read this skill |
+|---|---|
+| Onboard a new target repository or pick a lens | [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md) |
+| Coordinate a swarm between Issues and PRs | [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md) |
+| Find and fix real bugs with repro tests | [`skills/mallet-bug-audit/SKILL.md`](skills/mallet-bug-audit/SKILL.md) |
+| Cut user-facing latency, startup time, or memory hotspots | [`skills/mallet-efficiency/SKILL.md`](skills/mallet-efficiency/SKILL.md) |
+| Survey external prior art or log non-duplicated findings | [`skills/mallet-prior-art/SKILL.md`](skills/mallet-prior-art/SKILL.md) |
+| Continuously grind a scalar benchmark metric | [`skills/mallet-metric-grind/SKILL.md`](skills/mallet-metric-grind/SKILL.md) |
+| Audit and fix security vulnerabilities & trust boundaries | [`skills/mallet-security/SKILL.md`](skills/mallet-security/SKILL.md) |
+| Strengthen weak tests via mutation testing | [`skills/mallet-mutation-test/SKILL.md`](skills/mallet-mutation-test/SKILL.md) |
+| Simplify coupling, dead abstractions, or module boundaries | [`skills/mallet-architecture/SKILL.md`](skills/mallet-architecture/SKILL.md) |
+| Harden retries, timeouts, crash recovery, and error paths | [`skills/mallet-reliability/SKILL.md`](skills/mallet-reliability/SKILL.md) |
+| Fix accessibility (WCAG), keyboard nav, and UX regressions | [`skills/mallet-a11y-ux/SKILL.md`](skills/mallet-a11y-ux/SKILL.md) |
+| Formally verify invariants (TLA+, Kani, Verus, Lean 4, Dafny) | [`skills/mallet-formal-verify/SKILL.md`](skills/mallet-formal-verify/SKILL.md) |
+| Synthesize and check mathematical proofs in Lean 4 | [`skills/mallet-math-proof/SKILL.md`](skills/mallet-math-proof/SKILL.md) |
+
+## Deep Reference (Load Only When Needed)
+
+- System model, archetypes, and dual-mode state machine: [`docs/architecture.md`](docs/architecture.md)
+- Git trailers, `refs/notes/mallet`, and blob-SHA scanning: [`docs/audit-provenance.md`](docs/audit-provenance.md)
+- Research dedup format and dead-end schema: [`docs/remispec-research-format.md`](docs/remispec-research-format.md)
+- Harness learnings: [`docs/learnings/ralph-mode.md`](docs/learnings/ralph-mode.md), [`docs/learnings/astra-persistent-mode.md`](docs/learnings/astra-persistent-mode.md), [`docs/learnings/yukon-regents-hills.md`](docs/learnings/yukon-regents-hills.md), [`docs/learnings/metric-grinders.md`](docs/learnings/metric-grinders.md), [`docs/learnings/formal-verification.md`](docs/learnings/formal-verification.md), [`docs/learnings/math-proof-harnesses.md`](docs/learnings/math-proof-harnesses.md)

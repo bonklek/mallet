@@ -1,0 +1,344 @@
+"""Multiplayer issue validator, semantic overlap detector, and issue-cap budget gate."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+from .git_audit import load_config, resolve_repo_root, resolve_state_dir
+
+REQUIRED_FIELDS: tuple[tuple[str, str], ...] = (
+    ("lens", "Lens"),
+    ("scope", "Scope"),
+    ("evidence", "Evidence"),
+    ("acceptance_criteria", "Acceptance Criteria"),
+    ("verification_command", "Verification Command"),
+    ("fingerprint", "Fingerprint"),
+)
+
+_CANONICAL_MAP: dict[str, str] = {
+    "lens": "lens",
+    "scope": "scope",
+    "evidence": "evidence",
+    "evidence type": "evidence_type",
+    "evidence_type": "evidence_type",
+    "acceptance criteria": "acceptance_criteria",
+    "acceptance_criteria": "acceptance_criteria",
+    "acceptance-criteria": "acceptance_criteria",
+    "verification command": "verification_command",
+    "verification_command": "verification_command",
+    "verification-command": "verification_command",
+    "fingerprint": "fingerprint",
+}
+
+_HEADING_RE = re.compile(r"^\s*#{1,6}\s+(.+?)\s*#*\s*$")
+_INLINE_FIELD_RE = re.compile(
+    r"^\s*(?:[-*]\s+)?(?:\*\*|__)?([A-Za-z][A-Za-z _-]{1,40})(?:\*\*|__)?\s*:\s*(.*)$"
+)
+_PATH_TOKEN_RE = re.compile(r"[A-Za-z0-9_./-]+\.[A-Za-z0-9_]+|[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+")
+
+
+def _normalize_key(raw_key: str) -> str | None:
+    cleaned = re.sub(r"[\s_-]+", " ", raw_key.strip().lower()).strip()
+    return _CANONICAL_MAP.get(cleaned)
+
+
+def _extract_from_json(data: dict[str, Any]) -> dict[str, Any]:
+    extracted: dict[str, Any] = {}
+    for k, v in data.items():
+        canon = _normalize_key(str(k))
+        if canon is not None:
+            extracted[canon] = v
+    return extracted
+
+
+def _extract_from_markdown(text: str) -> dict[str, str]:
+    extracted: dict[str, str] = {}
+    lines = text.splitlines()
+
+    idx = 0
+    if lines and lines[0].strip() == "---":
+        idx = 1
+        while idx < len(lines) and lines[idx].strip() != "---":
+            m = _INLINE_FIELD_RE.match(lines[idx])
+            if m:
+                canon = _normalize_key(m.group(1))
+                if canon and m.group(2).strip():
+                    extracted[canon] = m.group(2).strip().strip("\"'`")
+            idx += 1
+        idx += 1
+
+    current_section: str | None = None
+    section_buf: list[str] = []
+
+    def flush_section() -> None:
+        nonlocal current_section, section_buf
+        if current_section is not None:
+            content = "\n".join(section_buf).strip()
+            if content or current_section not in extracted:
+                extracted[current_section] = content
+        current_section = None
+        section_buf = []
+
+    for line in lines[idx:]:
+        heading_match = _HEADING_RE.match(line)
+        if heading_match:
+            flush_section()
+            canon = _normalize_key(heading_match.group(1))
+            if canon is not None:
+                current_section = canon
+                section_buf = []
+            continue
+
+        inline_match = _INLINE_FIELD_RE.match(line)
+        if inline_match and current_section is None:
+            canon = _normalize_key(inline_match.group(1))
+            if canon is not None:
+                val = inline_match.group(2).strip().strip("`")
+                extracted[canon] = val
+                continue
+
+        if current_section is not None:
+            section_buf.append(line)
+
+    flush_section()
+    return extracted
+
+
+def _is_non_empty(value: Any) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, (list, tuple)):
+        return any(_is_non_empty(v) for v in value)
+    if isinstance(value, dict):
+        return len(value) > 0
+    return True
+
+
+def _extract_scalar_str(value: Any) -> str:
+    if not isinstance(value, str):
+        return ""
+    first_line = next((ln.strip() for ln in value.splitlines() if ln.strip()), "")
+    return first_line.lstrip("-* ").strip().strip("`\"'")
+
+
+def _extract_scope_files(value: Any) -> set[str]:
+    items: list[str] = []
+    if isinstance(value, str):
+        # Extract path-like tokens or comma/newline-separated tokens
+        for raw in re.split(r"[\n,;]+", value):
+            cleaned = raw.strip().lstrip("-* ").strip().strip("`\"'")
+            if not cleaned:
+                continue
+            matches = _PATH_TOKEN_RE.findall(cleaned)
+            if matches:
+                items.extend(matches)
+            else:
+                items.append(cleaned)
+    elif isinstance(value, list):
+        for elem in value:
+            if isinstance(elem, str) and elem.strip():
+                items.append(elem.strip().strip("`\"'"))
+    normalized: set[str] = set()
+    for item in items:
+        s = item.strip()
+        while s.startswith("./"):
+            s = s[2:]
+        s = s.rstrip("/")
+        if s:
+            normalized.add(s)
+    return normalized
+
+
+def parse_issue_file(path: Path) -> tuple[str, dict[str, Any]]:
+    raw = path.read_text(encoding="utf-8")
+    stripped = raw.lstrip()
+    if path.suffix.lower() == ".json" or stripped.startswith("{"):
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError("JSON issue file must contain a top-level object.")
+        return "json", _extract_from_json(data)
+    return "markdown", _extract_from_markdown(raw)
+
+
+def _scan_existing_issues(
+    fingerprint: str,
+    lens: str,
+    scope_files: set[str],
+    target_path: Path,
+    search_dirs: list[Path],
+) -> tuple[list[str], list[dict[str, Any]]]:
+    duplicates: list[str] = []
+    semantic_overlaps: list[dict[str, Any]] = []
+    target_resolved = target_path.resolve()
+    seen_files: set[Path] = set()
+    norm_lens = lens.strip().lower()
+
+    for directory in search_dirs:
+        if not directory.is_dir():
+            continue
+        for candidate in sorted(directory.rglob("*")):
+            if not candidate.is_file():
+                continue
+            if candidate.suffix.lower() not in (".md", ".markdown", ".json"):
+                continue
+            cand_resolved = candidate.resolve()
+            if cand_resolved == target_resolved or cand_resolved in seen_files:
+                continue
+            seen_files.add(cand_resolved)
+            try:
+                _, fields = parse_issue_file(candidate)
+            except Exception:
+                continue
+
+            other_fp = _extract_scalar_str(fields.get("fingerprint"))
+            if fingerprint and other_fp and other_fp.lower() == fingerprint.lower():
+                duplicates.append(str(candidate))
+                continue
+
+            other_lens = _extract_scalar_str(fields.get("lens")).lower()
+            other_scope = _extract_scope_files(fields.get("scope"))
+            if norm_lens and other_lens == norm_lens and scope_files and other_scope:
+                shared = sorted(scope_files & other_scope)
+                if shared:
+                    semantic_overlaps.append(
+                        {
+                            "path": str(candidate),
+                            "lens": other_lens,
+                            "overlapping_scope": shared,
+                            "other_fingerprint": other_fp,
+                        }
+                    )
+
+    return duplicates, semantic_overlaps
+
+
+def validate_issue(
+    issue_file: Path,
+    repo: Path | None = None,
+    issues_dir: Path | None = None,
+    state_dir: Path | None = None,
+) -> dict[str, Any]:
+    target = issue_file.resolve()
+    if not target.is_file():
+        raise FileNotFoundError(f"Issue file not found: {issue_file}")
+
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+
+    try:
+        fmt, fields = parse_issue_file(target)
+    except Exception as exc:
+        return {
+            "valid": False,
+            "path": str(target),
+            "format": "unknown",
+            "missing_fields": [label for _, label in REQUIRED_FIELDS],
+            "empty_fields": [],
+            "duplicate_fingerprints": [],
+            "semantic_overlaps": [],
+            "errors": [f"Failed to parse issue file: {exc}"],
+        }
+
+    missing_fields: list[str] = []
+    empty_fields: list[str] = []
+    errors: list[str] = []
+
+    for canon_key, display_label in REQUIRED_FIELDS:
+        if canon_key not in fields:
+            missing_fields.append(display_label)
+            errors.append(f"Missing required field: {display_label}")
+        elif not _is_non_empty(fields[canon_key]):
+            empty_fields.append(display_label)
+            errors.append(f"Required field is empty: {display_label}")
+
+    fingerprint = _extract_scalar_str(fields.get("fingerprint"))
+    if "fingerprint" in fields and fingerprint and len(fingerprint) < 8:
+        errors.append(f"Fingerprint must be at least 8 characters long, got {len(fingerprint)}.")
+
+    lens = _extract_scalar_str(fields.get("lens"))
+    scope_files = _extract_scope_files(fields.get("scope"))
+
+    search_dirs: list[Path] = []
+    if issues_dir is not None:
+        search_dirs.append(issues_dir.resolve())
+    search_dirs.append(resolved_state / "issues")
+    if target.parent not in search_dirs and target.parent.name == "issues":
+        search_dirs.append(target.parent)
+
+    duplicates, semantic_overlaps = _scan_existing_issues(
+        fingerprint=fingerprint,
+        lens=lens,
+        scope_files=scope_files,
+        target_path=target,
+        search_dirs=search_dirs,
+    )
+    if duplicates:
+        errors.append(
+            f"Duplicate fingerprint '{fingerprint}' found in: {', '.join(duplicates)}"
+        )
+    if semantic_overlaps:
+        for ov in semantic_overlaps:
+            errors.append(
+                f"Semantic overlap with {ov['path']}: same lens '{ov['lens']}' "
+                f"and overlapping scope {ov['overlapping_scope']}"
+            )
+
+    return {
+        "valid": len(errors) == 0,
+        "path": str(target),
+        "format": fmt,
+        "lens": lens,
+        "scope_files": sorted(scope_files),
+        "fingerprint": fingerprint,
+        "missing_fields": missing_fields,
+        "empty_fields": empty_fields,
+        "duplicate_fingerprints": duplicates,
+        "semantic_overlaps": semantic_overlaps,
+        "errors": errors,
+    }
+
+
+def check_issue_budget(
+    repo: Path | None = None,
+    max_open: int | None = None,
+    open_count: int | None = None,
+    issues_dir: Path | None = None,
+    state_dir: Path | None = None,
+) -> dict[str, Any]:
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    cfg = load_config(root, state_dir=resolved_state)
+
+    resolved_max = max_open if max_open is not None else int(cfg.get("max_open_issues", 15))
+    if resolved_max < 0:
+        raise ValueError("max_open must be >= 0.")
+
+    if open_count is not None:
+        resolved_open = open_count
+        source = "explicit"
+    else:
+        target_dir = issues_dir.resolve() if issues_dir is not None else (resolved_state / "issues")
+        if target_dir.is_dir():
+            resolved_open = sum(
+                1
+                for p in target_dir.rglob("*")
+                if p.is_file() and p.suffix.lower() in (".md", ".markdown", ".json")
+            )
+        else:
+            resolved_open = 0
+        source = str(target_dir)
+
+    cap_reached = resolved_open >= resolved_max
+    return {
+        "ok": not cap_reached,
+        "status": "ISSUE_CAP_REACHED" if cap_reached else "OK",
+        "open_count": resolved_open,
+        "max_open": resolved_max,
+        "remaining": max(0, resolved_max - resolved_open),
+        "source": source,
+    }
