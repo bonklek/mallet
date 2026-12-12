@@ -8,10 +8,12 @@ from pathlib import Path
 from typing import Any
 
 from . import MALLET_VERSION
+from .ambition_policy import resolve_ambition_policy
 from .git_audit import (
     _display_path,
     atomic_write_json,
     ensure_contained_path,
+    load_config,
     resolve_repo_root,
     resolve_state_dir,
     run_git,
@@ -97,20 +99,30 @@ def init_experiment(
     run_id: str,
     metric: str,
     direction: str,
-    plateau_threshold: int = 5,
+    plateau_threshold: int | None = None,
     island: str = "main",
     repo: Path | None = None,
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
     if direction not in VALID_DIRECTIONS:
         raise ValueError(f"direction must be one of {VALID_DIRECTIONS}, got {direction!r}")
-    if plateau_threshold < 1:
-        raise ValueError("plateau_threshold must be >= 1.")
     if not metric.strip():
         raise ValueError("metric name must be non-empty.")
 
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
+    if plateau_threshold is None:
+        cfg = load_config(root, state_dir=resolved_state)
+        policy = resolve_ambition_policy(cfg)
+        if (
+            policy["tier"] in ("high", "moonshot")
+            or isinstance((cfg.get("ambition_policy") or {}).get("plateau_escalation_after"), int)
+        ):
+            plateau_threshold = int(policy["plateau_escalation_after"])
+        else:
+            plateau_threshold = 5
+    if plateau_threshold < 1:
+        raise ValueError("plateau_threshold must be >= 1.")
     path = _ledger_path(root, run_id, state_dir=resolved_state)
 
     with state_lock(resolved_state, "experiments"):

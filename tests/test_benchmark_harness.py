@@ -30,15 +30,15 @@ class TestBenchmarkHarness(unittest.TestCase):
         base_script = self.repo / "base.py"
         cand_script = self.repo / "cand.py"
         base_script.write_text(
-            f"import pathlib, time\n"
+            f"import pathlib\n"
             f"with pathlib.Path({str(trace_log)!r}).open('a', encoding='utf-8') as f: f.write('A\\n')\n"
-            f"time.sleep(0.045)\n",
+            f"print(100.0)\n",
             encoding="utf-8",
         )
         cand_script.write_text(
-            f"import pathlib, time\n"
+            f"import pathlib\n"
             f"with pathlib.Path({str(trace_log)!r}).open('a', encoding='utf-8') as f: f.write('B\\n')\n"
-            f"time.sleep(0.005)\n",
+            f"print(40.0)\n",
             encoding="utf-8",
         )
 
@@ -54,6 +54,7 @@ class TestBenchmarkHarness(unittest.TestCase):
             min_effect_pct=10.0,
             direction="minimize",
             repo=self.repo,
+            parse_stdout=True,
         )
 
         self.assertTrue(res["ok"], f"Expected IMPROVED, got: {res}")

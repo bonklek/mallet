@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "run_id": "20261212-arch-control-plane-v2",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-12T22:00:44Z",
+  "head_commit": "d161f2ac34cf69f23a3d2c651a5194bb8500bed8",
+  "files": {
+    "tests/test_benchmark_harness.py": "befb1230d3154916d777b021a9114299dde98596",
+    "tests/test_control_plane_v2.py": "3fab6c41b342d2ec8cf3e0f8e89aa2f25c04324d",
+    "tools/mallet_cli/ambition_policy.py": "4659192eb8d3f25b4a91ac35d732418b93aa7ea0",
+    "tools/mallet_cli/autocritique.py": "3c4fa19b79c448e08eb05d9a568550ac7f2f9ff8",
+    "tools/mallet_cli/campaign.py": "dd2922162bb38dae72bb6959c82d138b41b580f1",
+    "tools/mallet_cli/cli.py": "4a51e4c3f670d86ff712710beeca1ff1c779362c",
+    "tools/mallet_cli/experiment_ledger.py": "64c3deaec7c284952281286f0ff16a825339e3ee",
+    "tools/mallet_cli/issue_validator.py": "c26774ba7978ad8d5a042b00d909af0758f38b15",
+    "tools/mallet_cli/next_action.py": "4ea0b896947959fbcee0c4101d5a1e3d005d0b98"
+  },
+  "findings_summary": "Shipped Control Plane v2: path_policies overlays, 5 strategy profiles, risk envelope, explain provenance, issue/experiment enforcement, anti-drift auto-ratchet, and override-only KeyError fix."
+}
