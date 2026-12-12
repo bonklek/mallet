@@ -299,13 +299,32 @@ def compute_next_action(
                 },
             }
 
+    scoped_paths = [p for p in (paths or []) if p.strip()]
+    status_cmd = f"mallet status{snap_flag}"
+    if scoped_paths:
+        stop_reason = (
+            f"All files in selected path(s) {', '.join(scoped_paths)} across lens(es) "
+            f"{', '.join(checked_lenses)} are up_to_date or covered by open PRs "
+            f"(repository-wide work may remain; '{status_cmd}' shows full-repository coverage)."
+        )
+    else:
+        stop_reason = (
+            f"All tracked files across lens(es) {', '.join(checked_lenses)} "
+            "are up_to_date or covered by open PRs."
+        )
     return {
         "action": "stop",
         "lens": primary_lens,
         "mode": mode,
-        "reason": f"All tracked files across lens(es) {', '.join(checked_lenses)} are up_to_date or covered by open PRs.",
+        "reason": stop_reason,
         "targets": [],
-        "recommended_command": f"mallet status{snap_flag}",
+        "recommended_command": status_cmd,
         "warnings": warnings,
-        "details": {"checked_lenses": checked_lenses, "summary": last_summary},
+        "details": {
+            "checked_lenses": checked_lenses,
+            "summary": last_summary,
+            "scoped_paths": scoped_paths,
+            "scope_complete_only": bool(scoped_paths),
+            "recommended_command_scope": "repository",
+        },
     }
