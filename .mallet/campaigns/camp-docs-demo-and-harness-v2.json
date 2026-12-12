@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "campaign_id": "camp-docs-demo-and-harness-v2",
+  "title": "Dogfood prose-audit on core docs + runnable prose-and-loc-demo + Control Plane v2 harness plumbing",
+  "area": "23 over-limit prose sentences in core docs + missing runnable demo for prose/LOC lenses + Control Plane v2 flags in generic loop adapter",
+  "north_star": "Cut over-limit sentences in docs/architecture.md & docs/audit-provenance.md from 23 to 0 with 100% meaning retention, ship runnable examples/prose-and-loc-demo, and wire --ambition/--strategy/--owner into run-mallet-loop.py",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "prose-audit",
+    "efficiency",
+    "architecture"
+  ],
+  "target_paths": [
+    "docs/architecture.md",
+    "docs/audit-provenance.md",
+    "examples/prose-and-loc-demo/",
+    "integrations/generic/run-mallet-loop.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Dogfood prose-audit on docs/architecture.md and docs/audit-provenance.md (23 -> 0 over-limit, 100% retention)",
+      "lens": "prose-audit",
+      "status": "done",
+      "verify_cmd": "python3 templates/lenses/prose_audit_oracle.py docs/architecture.md docs/audit-provenance.md --json && python3 -m unittest tests/test_docs_and_cli_parity.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Dogfooded prose-audit on docs/architecture.md (9->0 over-limit) and docs/audit-provenance.md (14->0 over-limit) with 100% meaning/negation retention.",
+      "created_at": "2026-12-12T23:55:47Z",
+      "updated_at": "2026-12-12T23:58:19Z"
+    },
+    {
+      "index": 1,
+      "title": "Build zero-dependency runnable examples/prose-and-loc-demo (anti-gaming demo) and update examples/README.md",
+      "lens": "efficiency",
+      "status": "done",
+      "verify_cmd": "examples/prose-and-loc-demo/run_demo.sh",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added 7th runnable sandbox examples/prose-and-loc-demo (anti-gaming prose + LOC checks) and wired into CI parallel demos.",
+      "created_at": "2026-12-12T23:55:47Z",
+      "updated_at": "2026-12-12T23:58:19Z"
+    },
+    {
+      "index": 2,
+      "title": "Wire --ambition, --strategy, and --owner into integrations/generic/run-mallet-loop.py and templates/loops/ralph-loop.sh",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": "python3 integrations/generic/run-mallet-loop.py --repo . --state-dir /tmp/mallet-loop-test --ambition high --strategy speed --dry-run && bash -n templates/loops/ralph-loop.sh",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Wired Control Plane v2 flags (--ambition, --strategy, repeatable --owner) into run-mallet-loop.py and ralph-loop.sh.",
+      "created_at": "2026-12-12T23:55:47Z",
+      "updated_at": "2026-12-12T23:58:19Z"
+    }
+  ],
+  "closed_at": "2026-12-12T23:58:20Z",
+  "close_reason": "All 3 milestones verified: 0 over-limit sentences in architecture/provenance docs, 7th demo passing in CI, and Control Plane v2 loop flags wired.",
+  "created_at": "2026-12-12T23:55:47Z",
+  "updated_at": "2026-12-12T23:58:20Z"
+}

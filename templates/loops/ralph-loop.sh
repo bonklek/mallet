@@ -7,6 +7,9 @@
 #   TARGET_REPO=/path/to/repo \
 #   LENS=bug-audit \
 #   MALLET_LENSES=bug-audit,security,reliability \
+#   MALLET_AMBITION=high \
+#   MALLET_STRATEGY=speed \
+#   MALLET_OWNER=@org/team \
 #   MAX_ITERATIONS=10 \
 #   MAX_CONSECUTIVE_FAILURES=3 \
 #   ./templates/loops/ralph-loop.sh
@@ -22,6 +25,9 @@ PATH_PREFIX="${MALLET_PATH_PREFIX:-}"
 FORGE_JSON="${MALLET_FORGE_JSON:-}"
 PRS_JSON="${MALLET_PRS_JSON:-}"
 LENSES="${MALLET_LENSES:-}"
+AMBITION="${MALLET_AMBITION:-}"
+STRATEGY="${MALLET_STRATEGY:-}"
+OWNER="${MALLET_OWNER:-}"
 AGENT_CMD="${AGENT_CMD:-}"
 
 if command -v mallet >/dev/null 2>&1; then
@@ -42,11 +48,27 @@ fi
 
 # Startup environment & repository readiness check
 echo "[ralph-loop] Running startup mallet doctor..."
-"${MALLET_CMD[@]}" doctor --repo "$TARGET_REPO" "${STATE_ARGS[@]}"
+"${MALLET_CMD[@]}" doctor --repo "$TARGET_REPO" ${STATE_ARGS[@]+"${STATE_ARGS[@]}"}
 
 EXTRA_NEXT_ARGS=()
 if [ -n "$LENSES" ]; then
   EXTRA_NEXT_ARGS+=(--lenses "$LENSES")
+fi
+if [ -n "$AMBITION" ]; then
+  EXTRA_NEXT_ARGS+=(--ambition "$AMBITION")
+fi
+if [ -n "$STRATEGY" ]; then
+  EXTRA_NEXT_ARGS+=(--strategy "$STRATEGY")
+fi
+if [ -n "$OWNER" ]; then
+  IFS=',' read -r -a _OWNERS <<< "$OWNER"
+  for _o in "${_OWNERS[@]}"; do
+    _o="${_o#"${_o%%[![:space:]]*}"}"
+    _o="${_o%"${_o##*[![:space:]]}"}"
+    if [ -n "$_o" ]; then
+      EXTRA_NEXT_ARGS+=(--owner "$_o")
+    fi
+  done
 fi
 if [ -n "$PATH_PREFIX" ]; then
   EXTRA_NEXT_ARGS+=(--path "$PATH_PREFIX")
@@ -62,9 +84,9 @@ consecutive_failures=0
 current_mode="$MODE"
 
 for ((iter = 1; iter <= MAX_ITERATIONS; iter++)); do
-  echo "=== [ralph-loop] Iteration $iter / $MAX_ITERATIONS (lens=$LENS, mode=$current_mode) ==="
+  echo "=== [ralph-loop] Iteration $iter / $MAX_ITERATIONS (lens=$LENS, mode=$current_mode, ambition=${AMBITION:-default}, strategy=${STRATEGY:-default}, owner=${OWNER:-all}) ==="
 
-  NEXT_JSON="$("${MALLET_CMD[@]}" next --lens "$LENS" --mode "$current_mode" --repo "$TARGET_REPO" "${STATE_ARGS[@]}" "${EXTRA_NEXT_ARGS[@]}" --format json)"
+  NEXT_JSON="$("${MALLET_CMD[@]}" next --lens "$LENS" --mode "$current_mode" --repo "$TARGET_REPO" ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} ${EXTRA_NEXT_ARGS[@]+"${EXTRA_NEXT_ARGS[@]}"} --format json)"
   ACTION="$(python3 -c 'import json,sys; print(json.loads(sys.stdin.read()).get("action", "stop"))' <<< "$NEXT_JSON")"
   echo "[ralph-loop] mallet next -> action=$ACTION"
 
@@ -117,11 +139,11 @@ for ((iter = 1; iter <= MAX_ITERATIONS; iter++)); do
     shopt -s nullglob
     for lockfile in "$STATE_ROOT/locks"/*.lock.json; do
       echo "[ralph-loop] Verifying lock: $lockfile"
-      "${MALLET_CMD[@]}" verify-lock check "$lockfile" --repo "$TARGET_REPO" "${STATE_ARGS[@]}"
+      "${MALLET_CMD[@]}" verify-lock check "$lockfile" --repo "$TARGET_REPO" ${STATE_ARGS[@]+"${STATE_ARGS[@]}"}
     done
     shopt -u nullglob
   fi
 
   # Print concise cross-lens health snapshot
-  "${MALLET_CMD[@]}" status --repo "$TARGET_REPO" "${STATE_ARGS[@]}"
+  "${MALLET_CMD[@]}" status --repo "$TARGET_REPO" ${STATE_ARGS[@]+"${STATE_ARGS[@]}"}
 done
