@@ -38,7 +38,7 @@ jobs:
           mallet --version
           mallet doctor --repo . --format json
 
-      - name: Run all 6 zero-dependency runnable demos (parallel)
+      - name: Run all 7 zero-dependency runnable demos (parallel)
         run: |
           set -euo pipefail
           pids=()
@@ -49,6 +49,7 @@ jobs:
             examples/math-proof-demo/run_demo.sh
             examples/multiplayer-swarm-demo/run_demo.sh
             examples/security-and-mutation-demo/run_demo.sh
+            examples/prose-and-loc-demo/run_demo.sh
           )
           for demo in "${demos[@]}"; do
             "$demo" > "/tmp/$(basename "$(dirname "$demo")").log" 2>&1 &
@@ -84,5 +85,5 @@ jobs:
             bash -n "$script"
             "$script" --repo . --state-dir /tmp/mallet-ci-dry-run --dry-run
           done
-          python3 integrations/generic/run-mallet-loop.py --repo . --state-dir /tmp/mallet-ci-py-loop --dry-run
+          python3 integrations/generic/run-mallet-loop.py --repo . --state-dir /tmp/mallet-ci-py-loop --ambition high --strategy speed --dry-run
           test -z "$(git status --porcelain)"
