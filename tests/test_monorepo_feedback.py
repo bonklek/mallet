@@ -465,6 +465,39 @@ class TestMonorepoFeedback(unittest.TestCase):
             self.assertEqual(dossier["summary"]["total_source_loc"], 0)
             self.assertEqual(dossier["summary"]["monolith_file_count"], 0)
 
+    def test_sha256_repo_symlink_blob_parity(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo_sha256"
+            repo.mkdir()
+            init_proc = subprocess.run(
+                ["git", "-C", str(repo), "init", "-q", "--object-format=sha256"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if init_proc.returncode != 0:
+                self.skipTest(f"git does not support --object-format=sha256: {init_proc.stderr.strip()}")
+
+            run_git(repo, "config", "user.email", "t@example.com")
+            run_git(repo, "config", "user.name", "T")
+
+            (repo / "source.txt").write_text("hello sha256 symlink\n", encoding="utf-8")
+            (repo / "alias.txt").symlink_to("source.txt")
+            (repo / "pending.txt").symlink_to("nonexistent.txt")
+
+            run_git(repo, "add", "source.txt", "alias.txt", "pending.txt")
+            run_git(repo, "commit", "-q", "-m", "add sha256 regular file, valid symlink, and dangling symlink")
+
+            sys.path.insert(0, str(REPO_ROOT / "tools"))
+            from mallet_cli import git_audit
+
+            head_blobs = git_audit.list_snapshot_blobs(repo, snapshot="head")
+            wt_blobs = git_audit.list_snapshot_blobs(repo, snapshot="worktree")
+            self.assertEqual(set(head_blobs.keys()), {"source.txt", "alias.txt", "pending.txt"})
+            self.assertEqual(head_blobs, wt_blobs)
+            for name, oid in wt_blobs.items():
+                self.assertEqual(len(oid), 64, f"Expected 64-char SHA-256 blob ID for {name}, got {oid!r}")
+
 
 if __name__ == "__main__":
     unittest.main()
