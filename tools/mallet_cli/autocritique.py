@@ -16,6 +16,7 @@ from typing import Any
 from .git_audit import (
     _extract_manifest_files,
     _matches_path_scope,
+    is_ignored,
     list_snapshot_blobs,
     load_ignore_patterns,
     resolve_repo_root,
@@ -257,14 +258,22 @@ def generate_autocritique_dossier(
     resolved_state = resolve_state_dir(root, state_dir)
     ignore_patterns = load_ignore_patterns(root, state_dir=resolved_state)
 
-    blobs = list_snapshot_blobs(
+    raw_blobs = list_snapshot_blobs(
         root,
         snapshot=snapshot,
         paths=paths,
         ignore_patterns=ignore_patterns,
     )
-    tracked_files = sorted(blobs.keys())
     scoped_paths = [p for p in (paths or []) if p.strip()]
+    # Filter out ignored files and out-of-scope tracked files (list_snapshot_blobs keeps all tracked
+    # files for rename detection in scan_repo, so the profiler must narrow its own inventory).
+    blobs = {
+        rel: sha
+        for rel, sha in raw_blobs.items()
+        if not is_ignored(rel, ignore_patterns)
+        and (not scoped_paths or _matches_path_scope(rel, scoped_paths))
+    }
+    tracked_files = sorted(blobs.keys())
     unmatched_paths = [
         p for p in scoped_paths if not any(_matches_path_scope(rel, [p]) for rel in tracked_files)
     ]

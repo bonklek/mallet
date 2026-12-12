@@ -128,6 +128,47 @@ class TestAutocritiqueDossier(unittest.TestCase):
         self.assertEqual(nxt_auth["details"]["scoped_paths"], ["packages/auth"])
         self.assertEqual(nxt_auth["details"]["strategic_dossier"]["top_subsystems"][0]["subsystem"], "packages/auth")
 
+    def test_scoped_autocritique_excludes_unrelated_tracked_files_in_head_and_worktree(self) -> None:
+        # Synthetic repo: small tracked src/a.ts + large unrelated monolith lib/b.ts
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            repo = Path(tmp.name) / "repo"
+            state = Path(tmp.name) / "state"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
+            (repo / "src").mkdir()
+            (repo / "lib").mkdir()
+            (repo / "src" / "a.ts").write_text("export const a = 1;\n", encoding="utf-8")
+            big_lib = "\n".join(f"export const libLine{i} = {i};" for i in range(600)) + "\n"
+            (repo / "lib" / "b.ts").write_text(big_lib, encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "init"], check=True)
+
+            common = ["--repo", str(repo), "--state-dir", str(state), "--format", "json"]
+            run_mallet("init", *common)
+
+            for snap in ("head", "worktree"):
+                dossier = json.loads(
+                    run_mallet("autocritique", "--snapshot", snap, "--path", "src", *common).stdout
+                )
+                self.assertEqual(dossier["summary"]["total_files"], 1)
+                self.assertEqual(dossier["summary"]["monolith_file_count"], 0)
+                self.assertEqual([s["subsystem"] for s in dossier["top_subsystems"]], ["src"])
+                self.assertNotIn("lib/b.ts", json.dumps(dossier))
+
+                nxt = json.loads(
+                    run_mallet("next", "--ambition", "high", "--snapshot", snap, "--path", "src", *common).stdout
+                )
+                self.assertEqual(nxt["action"], "run_autocritique")
+                embedded = nxt["details"]["strategic_dossier"]
+                self.assertEqual(embedded["summary"]["total_files"], 1)
+                self.assertEqual(embedded["summary"]["monolith_file_count"], 0)
+                self.assertNotIn("lib/b.ts", json.dumps(embedded))
+        finally:
+            tmp.cleanup()
+
 
 if __name__ == "__main__":
     unittest.main()
