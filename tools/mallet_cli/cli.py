@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .autocritique import generate_autocritique_dossier
 from .campaign import (
     VALID_BLAST_RADII,
     VALID_CAMPAIGN_STATUSES,
@@ -52,6 +53,44 @@ def _emit(data: dict[str, Any], fmt: str, text_renderer: Any) -> None:
         print(json.dumps(data, indent=2))
     else:
         print(text_renderer(data))
+
+
+def _render_autocritique_text(data: dict[str, Any]) -> str:
+    s = data["summary"]
+    st = data["stack"]
+    lines = [
+        f"Mallet Strategic Autocritique Dossier (repo={data['repo']}, snapshot={data['snapshot']})",
+        (
+            f"Summary: {s['total_files']} files, {s['total_source_loc']} source LOC, "
+            f"{s['subsystem_count']} subsystems, {s['monolith_file_count']} monoliths (>=500 LOC), "
+            f"{s['coupled_pair_count']} co-change pairs"
+        ),
+        f"Stack: languages={', '.join(st['languages']) or 'general'} | monorepo={st['monorepo']} | "
+        f"ci={st['has_ci']} | tests={st['has_tests']} | locks={st['verifier_lock_count']}",
+        f"Recommended lenses: {', '.join(st['recommended_lenses'])}",
+    ]
+    if data["top_subsystems"]:
+        lines.append("\nTop Subsystems by Leverage:")
+        for sub in data["top_subsystems"][:5]:
+            lines.append(
+                f"  - {sub['subsystem']} ({sub['file_count']} files, {sub['source_loc']} LOC, "
+                f"churn_90d={sub['churn_90d']}, monoliths={sub['monolith_count']}, score={sub['leverage_score']})"
+            )
+    if data["cochange_clusters"]:
+        lines.append("\nTop Co-Change Coupling Pairs:")
+        for pair in data["cochange_clusters"][:5]:
+            lines.append(
+                f"  - {pair['file_a']} <-> {pair['file_b']} "
+                f"({pair['shared_commits']} shared commits, jaccard={pair['jaccard']})"
+            )
+    if data["candidate_areas"]:
+        lines.append(f"\nCandidate Strategic AREAS ({len(data['candidate_areas'])}):")
+        for idx, area in enumerate(data["candidate_areas"], 1):
+            lines.append(f"  {idx}. [{area['impact_tier']}/{area['blast_radius']}] {area['title']}")
+            lines.append(f"     Evidence: {area['evidence']}")
+            lines.append(f"     North Star: {area['north_star']}")
+            lines.append(f"     Init Cmd: {area['suggested_campaign_cmd']}")
+    return "\n".join(lines)
 
 
 def _render_init_text(data: dict[str, Any]) -> str:
@@ -783,6 +822,30 @@ def build_parser() -> argparse.ArgumentParser:
     p_iss_create.add_argument("--state-dir", type=Path, default=None, help="External mallet state directory.")
     p_iss_create.add_argument("--format", choices=("json", "markdown"), default="json")
 
+    p_auto = subparsers.add_parser(
+        "autocritique",
+        help="Profile repository structure, hotspots, co-change coupling, and generate 3-5 strategic AREAS.",
+    )
+    p_auto.add_argument(
+        "--snapshot",
+        choices=VALID_SNAPSHOTS,
+        default="head",
+        help="Snapshot mode for file discovery: head (default) or worktree.",
+    )
+    p_auto.add_argument(
+        "--path",
+        action="append",
+        default=[],
+        help="Limit strategic dossier to a repo-relative path prefix or glob (repeatable).",
+    )
+    p_auto.add_argument(
+        "--max-areas",
+        type=int,
+        default=5,
+        help="Maximum candidate strategic AREAS to return (default: 5).",
+    )
+    _add_common_state_args(p_auto)
+
     return parser
 
 
@@ -808,6 +871,17 @@ def main(argv: list[str] | None = None) -> int:
             res = run_doctor(repo=args.repo, state_dir=state_dir)
             _emit(res, args.format, _render_doctor_text)
             return 0 if res["ok"] else 1
+
+        if args.command == "autocritique":
+            res = generate_autocritique_dossier(
+                repo=args.repo,
+                state_dir=state_dir,
+                snapshot=args.snapshot,
+                paths=args.path or None,
+                max_areas=args.max_areas,
+            )
+            _emit(res, args.format, _render_autocritique_text)
+            return 0
 
         if args.command == "audit-compact":
             res = compact_audits(

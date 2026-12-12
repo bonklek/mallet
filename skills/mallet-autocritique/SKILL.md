@@ -15,8 +15,9 @@ description: Zoom out to the repository and subsystem level to surface 3-5 high-
 
 ## 2. Pre-flight
 
-1. **Inspect cross-lens health, active campaigns, and existing shared research**:
+1. **Generate the automated strategic dossier and inspect cross-lens health, active campaigns, and existing shared research**:
    ```bash
+   python3 <mallet>/tools/mallet.py autocritique --repo <target>
    python3 <mallet>/tools/mallet.py status --repo <target>
    python3 <mallet>/tools/mallet.py research lookup "" --repo <target>
    python3 <mallet>/tools/mallet.py research lookup "" --dead-ends-only --repo <target>

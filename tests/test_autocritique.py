@@ -1,0 +1,133 @@
+"""Tests for `mallet autocritique` strategic repo profiler and high-ambition dossier integration."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+MALLET_BIN = REPO_ROOT / "tools" / "mallet.py"
+
+
+def run_mallet(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(MALLET_BIN), *args],
+        capture_output=True,
+        text=True,
+        check=check,
+    )
+
+
+class TestAutocritiqueDossier(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self._tmp.name) / "repo"
+        self.state = Path(self._tmp.name) / "state"
+        self.repo.mkdir()
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.email", "t@example.com"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.name", "T"], check=True)
+
+        # Synthetic monorepo with a monolith, co-changing pair, tests, and CI
+        (self.repo / "packages" / "auth").mkdir(parents=True)
+        (self.repo / "packages" / "billing").mkdir(parents=True)
+        (self.repo / ".github" / "workflows").mkdir(parents=True)
+
+        big_ts = "\n".join(f"export const line{i} = {i};" for i in range(560)) + "\n"
+        (self.repo / "packages" / "auth" / "engine.ts").write_text(big_ts, encoding="utf-8")
+        (self.repo / "packages" / "auth" / "types.ts").write_text("export type User = { id: string };\n", encoding="utf-8")
+        (self.repo / "packages" / "billing" / "invoice.ts").write_text("export const fee = 1;\n", encoding="utf-8")
+        (self.repo / ".github" / "workflows" / "ci.yml").write_text("name: CI\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.repo), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "init"], check=True)
+
+        # Create 2 co-change commits touching engine.ts + types.ts together
+        for step in (1, 2):
+            (self.repo / "packages" / "auth" / "engine.ts").write_text(
+                big_ts + f"// rev {step}\n", encoding="utf-8"
+            )
+            (self.repo / "packages" / "auth" / "types.ts").write_text(
+                f"export type User = {{ id: string; rev: {step} }};\n", encoding="utf-8"
+            )
+            subprocess.run(["git", "-C", str(self.repo), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", f"cochange {step}"], check=True)
+
+        self.common = ["--repo", str(self.repo), "--state-dir", str(self.state), "--format", "json"]
+        run_mallet("init", *self.common)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_autocritique_detects_stack_monoliths_cochange_and_areas(self) -> None:
+        res = json.loads(run_mallet("autocritique", *self.common).stdout)
+        self.assertIn("typescript", res["stack"]["languages"])
+        self.assertTrue(res["stack"]["monorepo"])
+        self.assertTrue(res["stack"]["has_ci"])
+        self.assertEqual(res["summary"]["monolith_file_count"], 1)
+        self.assertEqual(res["top_monoliths"][0]["path"], "packages/auth/engine.ts")
+        self.assertGreaterEqual(res["summary"]["coupled_pair_count"], 1)
+        top_pair = res["cochange_clusters"][0]
+        self.assertEqual(
+            {top_pair["file_a"], top_pair["file_b"]},
+            {"packages/auth/engine.ts", "packages/auth/types.ts"},
+        )
+        self.assertGreaterEqual(top_pair["shared_commits"], 2)
+        self.assertGreaterEqual(len(res["candidate_areas"]), 3)
+        for area in res["candidate_areas"]:
+            self.assertIn("mallet campaign init", area["suggested_campaign_cmd"])
+            self.assertIn(area["blast_radius"], ("repo", "subsystem"))
+            self.assertIn(area["impact_tier"], ("breakthrough", "major"))
+
+        # Text rendering also succeeds cleanly
+        txt = run_mallet("autocritique", "--repo", str(self.repo), "--state-dir", str(self.state)).stdout
+        self.assertIn("Mallet Strategic Autocritique Dossier", txt)
+        self.assertIn("Candidate Strategic AREAS", txt)
+
+    def test_next_high_ambition_embeds_dossier_and_respects_campaign_path_scope(self) -> None:
+        # 1. No active campaign -> run_autocritique embeds strategic_dossier
+        nxt = json.loads(run_mallet("next", "--ambition", "high", *self.common).stdout)
+        self.assertEqual(nxt["action"], "run_autocritique")
+        dossier = nxt["details"]["strategic_dossier"]
+        self.assertIn("typescript", dossier["stack"]["languages"])
+        self.assertGreaterEqual(len(dossier["candidate_areas"]), 1)
+
+        # 2. Initialize a campaign scoped strictly to packages/billing
+        run_mallet(
+            "campaign", "init",
+            "--campaign-id", "camp-billing",
+            "--title", "Billing Overhaul",
+            "--area", "Billing subsystem",
+            "--north-star", "Zero rounding bugs",
+            "--target-paths", "packages/billing",
+            *self.common,
+        )
+        run_mallet(
+            "campaign", "add-milestone",
+            "--campaign-id", "camp-billing",
+            "--title", "Add decimal ledger",
+            "--lens", "bug-audit",
+            *self.common,
+        )
+
+        # Calling next --ambition high scoped to packages/billing advances camp-billing
+        nxt_billing = json.loads(
+            run_mallet("next", "--ambition", "high", "--path", "packages/billing", *self.common).stdout
+        )
+        self.assertEqual(nxt_billing["action"], "advance_campaign")
+        self.assertEqual(nxt_billing["targets"], ["camp-billing"])
+
+        # Calling next --ambition high scoped to packages/auth does NOT get hijacked by camp-billing!
+        nxt_auth = json.loads(
+            run_mallet("next", "--ambition", "high", "--path", "packages/auth", *self.common).stdout
+        )
+        self.assertEqual(nxt_auth["action"], "run_autocritique")
+        self.assertEqual(nxt_auth["details"]["scoped_paths"], ["packages/auth"])
+        self.assertEqual(nxt_auth["details"]["strategic_dossier"]["top_subsystems"][0]["subsystem"], "packages/auth")
+
+
+if __name__ == "__main__":
+    unittest.main()
