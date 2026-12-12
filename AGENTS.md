@@ -4,7 +4,7 @@ Use this file as a **routing table**. Do not load every skill or doc upfront; re
 
 ## Non-Negotiable Invariants
 
-1. **Always check readiness, next action & incremental scope first**: Run `mallet doctor --repo <target>` when onboarding, start every fresh-context turn with `mallet next --ambition high --lenses <lenses> --repo <target>` (via `pip install -e <mallet>`, `uvx --from <mallet> mallet`, or `python3 <mallet>/tools/mallet.py`) or `mallet status --repo <target>`, run `scan --lens <lens> --repo <target>` before auditing files, and run `research lookup` before exploring a topic. Never re-audit unchanged files, retry logged `dead_ends[]`, or waste tokens on marginal micro-nits below `min_impact_tier`. Periodically compact long-running audit manifests with `mallet audit-compact --lens <lens>`.
+1. **Always check readiness, policy, next action & incremental scope first**: Run `mallet init --detect --repo <target>` and `mallet doctor --repo <target>` when onboarding, inspect active policy with `mallet ambition explain --repo <target>`, start every fresh-context turn with `mallet next --ambition high --repo <target>` (via `pip install -e <mallet>`, `uvx --from <mallet> mallet`, or `python3 <mallet>/tools/mallet.py`) or `mallet autocritique --repo <target>`, run `scan --lens <lens> --repo <target>` before auditing files, and run `research lookup` before exploring a topic. Never re-audit unchanged files, retry logged `dead_ends[]`, or waste tokens on marginal micro-nits below your active `ambition_policy` floor. Periodically compact long-running audit manifests with `mallet audit-compact --lens <lens>`.
 2. **Never edit locked verifiers**: For metric grinding, run `verify-lock check` before and after changes. Mutating the evaluator is an immediate failure.
 3. **One bounded task per fresh context**: Follow Ralph hygiene ([`docs/learnings/ralph-mode.md`](docs/learnings/ralph-mode.md)). Commit on verified win; revert on loss; log dead ends in `.mallet/research/`.
 4. **Always emit provenance**: Run `record-audit` and include the `Mallet-*` git trailers on every completed audit/PR commit ([`docs/audit-provenance.md`](docs/audit-provenance.md)).
@@ -41,6 +41,7 @@ Use this file as a **routing table**. Do not load every skill or doc upfront; re
 
 ## Deep Reference (Load Only When Needed)
 
+- Configuration & control-plane schema reference: [`docs/config-reference.md`](docs/config-reference.md)
 - System model, archetypes, and dual-mode state machine: [`docs/architecture.md`](docs/architecture.md)
 - Git trailers, `refs/notes/mallet`, and blob-SHA scanning: [`docs/audit-provenance.md`](docs/audit-provenance.md)
 - Research dedup format and dead-end schema: [`docs/remispec-research-format.md`](docs/remispec-research-format.md)
