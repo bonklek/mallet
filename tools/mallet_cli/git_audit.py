@@ -1302,11 +1302,27 @@ def record_audit(
     file_blobs: dict[str, str] = {}
     if resolved_snapshot == "head":
         snapshot_blobs = list_tracked_blobs(root, ref="HEAD")
+        missing_in_head = [p for p in resolved_paths if p not in snapshot_blobs]
+        if missing_in_head:
+            raise FileNotFoundError(
+                f"Audited file is not in HEAD (use --snapshot worktree for uncommitted files): {', '.join(missing_in_head)}"
+            )
+        # Fail closed if any target file has uncommitted working-tree edits (or was deleted on disk),
+        # so an uncommitted edit never silently counts as evidence about the committed HEAD blob.
+        deleted_on_disk = [p for p in resolved_paths if not (root / p).is_file()]
+        if deleted_on_disk:
+            raise ValueError(
+                f"Audited file has uncommitted deletion on disk in --snapshot head mode "
+                f"(commit changes or use --snapshot worktree): {', '.join(deleted_on_disk)}"
+            )
+        worktree_hashes = _batch_hash_object(root, resolved_paths)
+        dirty_files = [p for p in resolved_paths if worktree_hashes[p] != snapshot_blobs[p]]
+        if dirty_files:
+            raise ValueError(
+                f"Audited file has uncommitted edits in --snapshot head mode "
+                f"(commit changes first or use --snapshot worktree): {', '.join(dirty_files)}"
+            )
         for rel_path in resolved_paths:
-            if rel_path not in snapshot_blobs:
-                raise FileNotFoundError(
-                    f"Audited file is not in HEAD (use --snapshot worktree for uncommitted files): {rel_path}"
-                )
             file_blobs[rel_path] = snapshot_blobs[rel_path]
     else:
         for rel_path in resolved_paths:

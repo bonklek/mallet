@@ -67,25 +67,34 @@ class TestMonorepoFeedback(unittest.TestCase):
             (repo / "packages/web/src/app.ts").write_text("export const render = () => 'dirty';\n", encoding="utf-8")
             (repo / "packages/web/src/untracked.ts").write_text("export const x = 1;\n", encoding="utf-8")
 
-            # 1. Under --snapshot head: record-audit hashes HEAD blob (so HEAD scan sees it up_to_date!)
+            # 1. Under --snapshot head: uncommitted edits are REJECTED (never count as evidence about HEAD!)
+            dirty_head_proc = run_mallet(
+                "record-audit", "--lens", "bug-audit", "--snapshot", "head",
+                "--files", "packages/web/src/app.ts", "--run-id", "snap-head-dirty", *common,
+                check=False,
+            )
+            self.assertNotEqual(dirty_head_proc.returncode, 0)
+            self.assertIn("uncommitted edits", dirty_head_proc.stderr)
+
+            # Clean committed file succeeds under --snapshot head and is skipped by HEAD scan
             rec_head = json.loads(
                 run_mallet(
                     "record-audit", "--lens", "bug-audit", "--snapshot", "head",
-                    "--files", "packages/web/src/app.ts", "--run-id", "snap-head-1", *common,
+                    "--files", "packages/api/src/handler.ts", "--run-id", "snap-head-1", *common,
                 ).stdout
             )
             self.assertEqual(rec_head["snapshot"], "head")
             scan_head = json.loads(run_mallet("scan", "--lens", "bug-audit", "--snapshot", "head", *common).stdout)
-            self.assertNotIn("packages/web/src/app.ts", [f["path"] for f in scan_head["files"]])
+            self.assertNotIn("packages/api/src/handler.ts", [f["path"] for f in scan_head["files"]])
             self.assertNotIn("packages/web/src/untracked.ts", [f["path"] for f in scan_head["files"]])
 
-            # Under --snapshot worktree: dirty app.ts is modified_since_audit AND untracked.ts is never_audited!
+            # Under --snapshot worktree: dirty app.ts and untracked.ts are both never_audited before recording
             scan_wt = json.loads(run_mallet("scan", "--lens", "bug-audit", "--snapshot", "worktree", *common).stdout)
             wt_by_path = {f["path"]: f["status"] for f in scan_wt["files"]}
-            self.assertEqual(wt_by_path["packages/web/src/app.ts"], "modified_since_audit")
+            self.assertEqual(wt_by_path["packages/web/src/app.ts"], "never_audited")
             self.assertEqual(wt_by_path["packages/web/src/untracked.ts"], "never_audited")
 
-            # Recording with --snapshot worktree hashes on-disk dirty + untracked files -> worktree scan & status agree!
+            # Recording with --snapshot worktree hashes on-disk dirty + untracked files -> worktree scan, next & status agree!
             rec_wt = json.loads(
                 run_mallet(
                     "record-audit", "--lens", "bug-audit", "--snapshot", "worktree",
@@ -100,7 +109,13 @@ class TestMonorepoFeedback(unittest.TestCase):
 
             st_wt = json.loads(run_mallet("status", "--snapshot", "worktree", *common).stdout)
             self.assertEqual(st_wt["snapshot"], "worktree")
-            self.assertEqual(st_wt["audits"]["by_lens"]["bug-audit"]["up_to_date_files"], 2)
+            self.assertEqual(st_wt["audits"]["by_lens"]["bug-audit"]["up_to_date_files"], 3)
+
+            # A second edit in worktree mode immediately reopens the file as modified_since_audit
+            (repo / "packages/web/src/app.ts").write_text("export const render = () => 'dirty-v2';\n", encoding="utf-8")
+            scan_wt3 = json.loads(run_mallet("scan", "--lens", "bug-audit", "--snapshot", "worktree", *common).stdout)
+            wt3_by_path = {f["path"]: f["status"] for f in scan_wt3["files"]}
+            self.assertEqual(wt3_by_path["packages/web/src/app.ts"], "modified_since_audit")
 
     def test_portable_state_uri_across_two_checkouts_with_zero_home_path_in_trailers(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
