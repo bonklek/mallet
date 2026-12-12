@@ -6,6 +6,8 @@ import hashlib
 import json
 import os
 import statistics
+import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
@@ -455,6 +457,124 @@ def check_lock(
         "baseline_dirty_files": baseline_dirty_files,
         "checked_count": len(files_spec),
         "violations": violations,
+    }
+
+
+def _coerce_text(val: str | bytes | None) -> str:
+    if val is None:
+        return ""
+    if isinstance(val, bytes):
+        return val.decode("utf-8", errors="replace")
+    return val
+
+
+def run_locked_verifier(
+    lockfile: Path,
+    command: str | None = None,
+    repo: Path | None = None,
+    timeout: int = 300,
+    allow_missing_baseline: bool = False,
+) -> dict[str, Any]:
+    """Atomically gate verifier execution with pre-check, bounded run, and post-check."""
+    if timeout < 1:
+        raise ValueError("timeout must be >= 1 second.")
+
+    lock_path = lockfile.resolve()
+    if not lock_path.is_file():
+        raise FileNotFoundError(f"Lockfile not found: {lockfile}")
+
+    payload = json.loads(lock_path.read_text(encoding="utf-8"))
+    locked_cmd = str(payload.get("command") or "").strip()
+    cli_cmd = str(command or "").strip()
+
+    if locked_cmd and cli_cmd and cli_cmd != locked_cmd:
+        raise ValueError(
+            f"Cannot override locked verifier command {locked_cmd!r} with {cli_cmd!r}."
+        )
+    effective_cmd = locked_cmd or cli_cmd
+    if not effective_cmd:
+        raise ValueError("No verifier command found in lockfile and no --command was provided.")
+
+    if repo is not None:
+        run_cwd = resolve_repo_root(repo, require_git=False)
+    elif isinstance(payload.get("repo_root"), str) and payload["repo_root"]:
+        run_cwd = Path(payload["repo_root"]).resolve()
+    else:
+        run_cwd = lock_path.parent
+
+    pre_check = check_lock(
+        lock_path,
+        repo=repo,
+        allow_missing_baseline=allow_missing_baseline,
+    )
+    if not pre_check["ok"]:
+        return {
+            "ok": False,
+            "command": effective_cmd,
+            "pre_check": pre_check,
+            "exit_code": None,
+            "timed_out": False,
+            "post_check": None,
+            "stdout": "",
+            "stderr": "",
+            "duration_seconds": 0.0,
+            "reason": "Pre-execution verifier lock check failed; command was not executed.",
+        }
+
+    t0 = time.monotonic()
+    timed_out = False
+    try:
+        proc = subprocess.run(
+            effective_cmd,
+            shell=True,
+            cwd=str(run_cwd),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        exit_code: int | None = proc.returncode
+        stdout = proc.stdout or ""
+        stderr = proc.stderr or ""
+    except subprocess.TimeoutExpired as exc:
+        timed_out = True
+        exit_code = 124
+        stdout = _coerce_text(exc.stdout)
+        stderr = _coerce_text(exc.stderr)
+    duration_seconds = round(time.monotonic() - t0, 4)
+
+    post_check = check_lock(
+        lock_path,
+        repo=repo,
+        allow_missing_baseline=allow_missing_baseline,
+    )
+    ok = (
+        bool(pre_check["ok"])
+        and (exit_code == 0)
+        and (not timed_out)
+        and bool(post_check["ok"])
+    )
+
+    if not post_check["ok"]:
+        reason = "Post-execution verifier lock check failed (mid-run modification detected)."
+    elif timed_out:
+        reason = f"Verifier command timed out after {timeout}s."
+    elif exit_code != 0:
+        reason = f"Verifier command exited with non-zero code {exit_code}."
+    else:
+        reason = "Pre-check, verifier execution, and post-check all passed."
+
+    return {
+        "ok": ok,
+        "command": effective_cmd,
+        "pre_check": pre_check,
+        "exit_code": exit_code,
+        "timed_out": timed_out,
+        "post_check": post_check,
+        "stdout": stdout,
+        "stderr": stderr,
+        "duration_seconds": duration_seconds,
+        "reason": reason,
     }
 
 

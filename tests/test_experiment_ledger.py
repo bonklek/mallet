@@ -329,6 +329,44 @@ class TestExperimentLedger(unittest.TestCase):
         self.assertIn("vectorize inner loop", md)
         self.assertIn("fuse passes", md)
 
+    def test_compare_islands_maximize_and_minimize(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.experiment_ledger import (
+            compare_islands,
+            init_experiment,
+            record_experiment,
+        )
+
+        # Minimize experiment: lower score wins
+        init_experiment("diff-min", metric="latency_ms", direction="minimize", island="main", repo=self.repo)
+        record_experiment("diff-min", score=50.0, status="keep", island="main", hypothesis="base", repo=self.repo)
+        record_experiment("diff-min", score=30.0, status="keep", island="simd", hypothesis="avx2", repo=self.repo)
+
+        d_min = compare_islands("diff-min", "main", "simd", repo=self.repo)
+        self.assertTrue(d_min["ok"])
+        self.assertEqual(d_min["winner"], "simd")
+        self.assertEqual(d_min["delta"], -20.0)
+        self.assertEqual(d_min["winning_hypotheses"]["main"], "base")
+        self.assertEqual(d_min["winning_hypotheses"]["simd"], "avx2")
+        self.assertIn("main", d_min["winning_commits"])
+        self.assertIn("simd", d_min["winning_commits"])
+
+        # Maximize experiment: higher score wins
+        init_experiment("diff-max", metric="rps", direction="maximize", island="main", repo=self.repo)
+        record_experiment("diff-max", score=200.0, status="keep", island="main", hypothesis="pool", repo=self.repo)
+        record_experiment("diff-max", score=150.0, status="keep", island="alt", hypothesis="async", repo=self.repo)
+
+        d_max = compare_islands("diff-max", "main", "alt", repo=self.repo)
+        self.assertEqual(d_max["winner"], "main")
+        self.assertEqual(d_max["delta"], -50.0)
+
+        # Missing island raises ValueError
+        with self.assertRaises(ValueError):
+            compare_islands("diff-max", "main", "nonexistent", repo=self.repo)
+
 
 if __name__ == "__main__":
     unittest.main()

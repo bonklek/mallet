@@ -306,13 +306,29 @@ def _scan_existing_issues(
                 continue
             seen_files.add(cand_resolved)
             try:
-                _, fields = parse_issue_file(candidate)
+                fmt, container, claim, _ = _read_claim_and_scope(candidate)
+                if fmt == "json" and isinstance(container, dict):
+                    fields = _extract_from_json(container)
+                    raw_status = str(container.get("status") or fields.get("status") or "open").strip().lower()
+                    top_pr_url = str(container.get("pr_url") or "").strip() or None
+                elif fmt == "markdown" and isinstance(container, str):
+                    fields = _extract_from_markdown(container)
+                    raw_status = _extract_scalar_str(fields.get("status")).lower() or "open"
+                    top_pr_url = None
+                else:
+                    _, fields = parse_issue_file(candidate)
+                    raw_status = "open"
+                    top_pr_url = None
             except Exception:
                 continue
 
             other_fp = _extract_scalar_str(fields.get("fingerprint"))
             if fingerprint and other_fp and other_fp.lower() == fingerprint.lower():
                 duplicates.append(str(candidate))
+                continue
+
+            queue_state = _classify_queue_state(raw_status, claim, top_pr_url=top_pr_url)
+            if queue_state in ("closed", "pr_linked"):
                 continue
 
             other_lens = _extract_scalar_str(fields.get("lens")).lower()
@@ -337,6 +353,20 @@ def _scan_existing_issues(
             other_fp = _extract_scalar_str(fields.get("fingerprint"))
             if fingerprint and other_fp and other_fp.lower() == fingerprint.lower():
                 duplicates.append(ref)
+                continue
+            forge_claim: dict[str, Any] | None = item.get("claim") if isinstance(item.get("claim"), dict) else None
+            if forge_claim is None and item.get("body"):
+                m = _MD_CLAIM_RE.search(str(item["body"]))
+                if m:
+                    try:
+                        parsed = json.loads(m.group(1))
+                        if isinstance(parsed, dict):
+                            forge_claim = parsed
+                    except json.JSONDecodeError:
+                        forge_claim = None
+            forge_status = str(item.get("state") or item.get("status") or "open").strip().lower()
+            forge_pr_url = str(item.get("pr_url") or "").strip() or None
+            if _classify_queue_state(forge_status, forge_claim, top_pr_url=forge_pr_url) in ("closed", "pr_linked"):
                 continue
             other_lens = _extract_scalar_str(fields.get("lens")).lower()
             other_scope = _extract_scope_files(fields.get("scope"))
@@ -981,6 +1011,7 @@ def create_issue(
     state_dir: Path | None = None,
     forge_json: Path | None = None,
     prs_json: Path | None = None,
+    ignore_budget: bool = False,
 ) -> dict[str, Any]:
     """Deterministically scaffold a schema-valid issue with duplicate/overlap protection."""
     norm_lens = lens.strip()
@@ -1027,6 +1058,25 @@ def create_issue(
         target_path = (resolved_state / "issues" / f"{fingerprint}{ext}").resolve()
 
     with state_lock(resolved_state, "issues"):
+        if not ignore_budget:
+            budget = check_issue_budget(
+                repo=root,
+                state_dir=resolved_state,
+                forge_json=forge_json,
+            )
+            if not budget["ok"]:
+                return {
+                    "ok": False,
+                    "status": "ISSUE_CAP_REACHED",
+                    "fingerprint": fingerprint,
+                    "path": str(target_path),
+                    "budget": budget,
+                    "errors": [
+                        f"ISSUE_CAP_REACHED: {budget['open_count']}/{budget['max_open']} open issues. "
+                        "Close/link existing issues or pass --ignore-budget to override."
+                    ],
+                }
+
         search_dirs = [resolved_state / "issues"]
         if target_path.parent not in search_dirs:
             search_dirs.append(target_path.parent)

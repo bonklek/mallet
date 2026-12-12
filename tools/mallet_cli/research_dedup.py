@@ -6,6 +6,7 @@ import datetime as dt
 import difflib
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -15,11 +16,29 @@ from .git_audit import (
     _display_path,
     _match_pattern,
     atomic_write_json,
+    load_ignore_patterns,
     resolve_repo_root,
     resolve_state_dir,
     run_git,
     state_lock,
     utc_now_iso,
+)
+
+_PRUNE_DIRS = frozenset(
+    {
+        ".git",
+        ".mallet",
+        "node_modules",
+        ".venv",
+        "venv",
+        "target",
+        "vendor",
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        "dist",
+        "build",
+    }
 )
 
 _ID_PART_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -171,6 +190,7 @@ def lookup_research(
     list_all: bool = False,
     domain: str | None = None,
     status: str | None = None,
+    dead_ends_only: bool = False,
 ) -> dict[str, Any]:
     root = resolve_repo_root(repo, require_git=False)
     entries = load_all_entries(root, state_dir=state_dir)
@@ -196,6 +216,14 @@ def lookup_research(
         if filter_status is not None and entry_status != filter_status:
             continue
 
+        active_dead_ends = [
+            de
+            for de in entry.get("dead_ends", [])
+            if isinstance(de, dict) and str(de.get("status", "active")).strip().lower() == "active"
+        ]
+        if dead_ends_only and not active_dead_ends:
+            continue
+
         aliases = [str(a).strip().lower() for a in entry.get("aliases", []) if str(a).strip()]
         title = str(entry.get("title", ""))
         summary = str(entry.get("summary", ""))
@@ -204,23 +232,31 @@ def lookup_research(
         if wildcard_mode:
             if q_tags and not (q_tags & entry_tags):
                 continue
-            matches.append(
-                {
-                    "id": entry.get("id"),
-                    "domain": entry_domain,
-                    "title": title,
-                    "status": entry_status,
-                    "score": 1.0,
-                    "matched_on": ["all"],
-                    "aliases": aliases,
-                    "applicability_tags": entry.get("applicability_tags", []),
-                    "evidence_count": len(entry.get("evidence", [])),
-                    "dead_ends_count": len(entry.get("dead_ends", [])),
-                    "summary": summary,
-                    "updated_at": entry.get("updated_at", ""),
-                    "path": _display_path(path, root),
-                }
-            )
+            item: dict[str, Any] = {
+                "id": entry.get("id"),
+                "domain": entry_domain,
+                "title": title,
+                "status": entry_status,
+                "score": 1.0,
+                "matched_on": ["all"],
+                "aliases": aliases,
+                "applicability_tags": entry.get("applicability_tags", []),
+                "evidence_count": len(entry.get("evidence", [])),
+                "dead_ends_count": len(entry.get("dead_ends", [])),
+                "summary": summary,
+                "updated_at": entry.get("updated_at", ""),
+                "path": _display_path(path, root),
+            }
+            if dead_ends_only:
+                item["active_dead_ends"] = [
+                    {
+                        "approach": de.get("approach", ""),
+                        "reason": de.get("reason", ""),
+                        "tested_at_commit": de.get("tested_at_commit", ""),
+                    }
+                    for de in active_dead_ends
+                ]
+            matches.append(item)
             continue
 
         entry_tokens = tokenize(_entry_text_blob(entry))
@@ -257,23 +293,31 @@ def lookup_research(
                 matched_on.append("tags")
 
         if score > 0:
-            matches.append(
-                {
-                    "id": entry.get("id"),
-                    "domain": entry_domain,
-                    "title": title,
-                    "status": entry_status,
-                    "score": round(score, 4),
-                    "matched_on": matched_on,
-                    "aliases": aliases,
-                    "applicability_tags": entry.get("applicability_tags", []),
-                    "evidence_count": len(entry.get("evidence", [])),
-                    "dead_ends_count": len(entry.get("dead_ends", [])),
-                    "summary": summary,
-                    "updated_at": entry.get("updated_at", ""),
-                    "path": _display_path(path, root),
-                }
-            )
+            item = {
+                "id": entry.get("id"),
+                "domain": entry_domain,
+                "title": title,
+                "status": entry_status,
+                "score": round(score, 4),
+                "matched_on": matched_on,
+                "aliases": aliases,
+                "applicability_tags": entry.get("applicability_tags", []),
+                "evidence_count": len(entry.get("evidence", [])),
+                "dead_ends_count": len(entry.get("dead_ends", [])),
+                "summary": summary,
+                "updated_at": entry.get("updated_at", ""),
+                "path": _display_path(path, root),
+            }
+            if dead_ends_only:
+                item["active_dead_ends"] = [
+                    {
+                        "approach": de.get("approach", ""),
+                        "reason": de.get("reason", ""),
+                        "tested_at_commit": de.get("tested_at_commit", ""),
+                    }
+                    for de in active_dead_ends
+                ]
+            matches.append(item)
 
     if wildcard_mode:
         matches.sort(key=lambda item: (item.get("updated_at", ""), item["id"]), reverse=True)
@@ -286,7 +330,11 @@ def lookup_research(
     return {
         "repo": str(root),
         "query": query,
-        "filters": {"domain": filter_domain, "status": filter_status},
+        "filters": {
+            "domain": filter_domain,
+            "status": filter_status,
+            "dead_ends_only": dead_ends_only,
+        },
         "total_entries": len(entries),
         "match_count": len(matches),
         "matches": matches,
@@ -368,11 +416,71 @@ def _build_invalidated_when(
     return obj
 
 
-def _snapshot_watched_file_hashes(repo: Path, watch_files: list[str] | None) -> dict[str, str]:
+def _enumerate_non_ignored_files(repo: Path, state_dir: Path | None = None) -> list[str]:
+    """Enumerate git-tracked + non-ignored untracked files, filtered by .mallet/config.json ignore_patterns."""
+    ignore_patterns = load_ignore_patterns(repo, state_dir=state_dir)
+    is_git = run_git(repo, ["rev-parse", "--is-inside-work-tree"], check=False).returncode == 0
+    candidates: set[str] = set()
+
+    if is_git:
+        tracked = run_git(repo, ["ls-files"], check=False)
+        if tracked.returncode == 0:
+            for ln in tracked.stdout.splitlines():
+                if ln.strip():
+                    candidates.add(ln.strip())
+        untracked = run_git(repo, ["ls-files", "--others", "--exclude-standard"], check=False)
+        if untracked.returncode == 0:
+            for ln in untracked.stdout.splitlines():
+                if ln.strip():
+                    candidates.add(ln.strip())
+    else:
+        for dirpath, dirnames, filenames in os.walk(repo):
+            dirnames[:] = sorted(d for d in dirnames if d not in _PRUNE_DIRS)
+            for fname in filenames:
+                full = Path(dirpath) / fname
+                try:
+                    candidates.add(full.relative_to(repo).as_posix())
+                except ValueError:
+                    continue
+
+    result: list[str] = []
+    for rel in sorted(candidates):
+        parts = Path(rel).parts
+        if any(p in _PRUNE_DIRS for p in parts[:-1]):
+            continue
+        if any(_match_pattern(rel, ig) for ig in ignore_patterns):
+            continue
+        if (repo / rel).is_file():
+            result.append(rel)
+    return result
+
+
+def _expand_watched_glob(
+    repo: Path,
+    pattern: str,
+    *,
+    state_dir: Path | None = None,
+    candidate_files: list[str] | None = None,
+) -> list[str]:
+    norm = pattern.strip()
+    while norm.startswith("./"):
+        norm = norm[2:]
+    if not norm:
+        return []
+    files = candidate_files if candidate_files is not None else _enumerate_non_ignored_files(repo, state_dir=state_dir)
+    return [rel for rel in files if _match_pattern(rel, norm)]
+
+
+def _snapshot_watched_file_hashes(
+    repo: Path,
+    watch_files: list[str] | None,
+    state_dir: Path | None = None,
+) -> dict[str, str]:
     """Snapshot current SHA-256 (or 'missing') of each watched file for shallow-clone-resilient invalidation."""
     if not watch_files:
         return {}
     snapshots: dict[str, str] = {}
+    candidate_files: list[str] | None = None
     for raw in watch_files:
         norm = raw.strip()
         while norm.startswith("./"):
@@ -380,14 +488,12 @@ def _snapshot_watched_file_hashes(repo: Path, watch_files: list[str] | None) -> 
         if not norm:
             continue
         if any(ch in norm for ch in "*?["):
-            for p in sorted(repo.glob(norm)):
-                if not p.is_file():
-                    continue
-                try:
-                    rel = p.relative_to(repo).as_posix()
-                except ValueError:
-                    continue
-                snapshots[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
+            if candidate_files is None:
+                candidate_files = _enumerate_non_ignored_files(repo, state_dir=state_dir)
+            for rel in _expand_watched_glob(repo, norm, state_dir=state_dir, candidate_files=candidate_files):
+                target = repo / rel
+                if target.is_file():
+                    snapshots[rel] = hashlib.sha256(target.read_bytes()).hexdigest()
         else:
             target = repo / norm
             if target.is_file():
@@ -497,7 +603,9 @@ def add_research_entry(
                         "status": dead_end_status,
                     }
                     if watch_files:
-                        de_item["watched_file_hashes"] = _snapshot_watched_file_hashes(root, watch_files)
+                        de_item["watched_file_hashes"] = _snapshot_watched_file_hashes(
+                            root, watch_files, state_dir=resolved_state
+                        )
                     if commit_sha:
                         de_item["commit_sha"] = commit_sha
                     if lens:
@@ -559,7 +667,9 @@ def add_research_entry(
                 "status": dead_end_status,
             }
             if watch_files:
-                de_item["watched_file_hashes"] = _snapshot_watched_file_hashes(root, watch_files)
+                de_item["watched_file_hashes"] = _snapshot_watched_file_hashes(
+                    root, watch_files, state_dir=resolved_state
+                )
             if commit_sha:
                 de_item["commit_sha"] = commit_sha
             if lens:
@@ -670,6 +780,7 @@ def check_stale_dead_ends(
     now = dt.datetime.now(dt.timezone.utc)
     commit_reachable_cache: dict[str, bool] = {}
     diff_cache: dict[str, list[str]] = {}
+    candidate_files_cache: list[str] | None = None
     stale_items: list[dict[str, Any]] = []
 
     for path, entry in entries:
@@ -708,20 +819,18 @@ def check_stale_dead_ends(
                     if current_sha != str(expected_sha):
                         changed_matches.append(norm_rel)
 
-                # Re-expand any glob patterns in files_changed to catch newly added files
+                # Re-expand any glob patterns in files_changed (respecting ignores) to catch newly added files
                 for w in watched:
                     norm_w = w.strip()
                     while norm_w.startswith("./"):
                         norm_w = norm_w[2:]
                     if not norm_w or not any(ch in norm_w for ch in "*?["):
                         continue
-                    for p in sorted(root.glob(norm_w)):
-                        if not p.is_file():
-                            continue
-                        try:
-                            rel = p.relative_to(root).as_posix()
-                        except ValueError:
-                            continue
+                    if candidate_files_cache is None:
+                        candidate_files_cache = _enumerate_non_ignored_files(root, state_dir=state_dir)
+                    for rel in _expand_watched_glob(
+                        root, norm_w, state_dir=state_dir, candidate_files=candidate_files_cache
+                    ):
                         if rel not in norm_watched_hashes:
                             changed_matches.append(rel)
 

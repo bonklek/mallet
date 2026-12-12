@@ -523,6 +523,53 @@ class TestGitAuditProvenance(unittest.TestCase):
         self.assertEqual([(f["path"], f["status"]) for f in scan_v2["files"]], [("src/auth.py", "stale_lens_version")])
         self.assertEqual(scan_v2["summary"]["up_to_date"], 1)
 
+    def test_audit_compact_preserves_newer_lower_version_blob_and_distinct_timestamps(self) -> None:
+        run_mallet("init", "--repo", str(self.repo))
+        # 1. Older v2 audit on src/auth.py (blob A) and src/billing.py
+        rec_v2 = json.loads(
+            run_mallet(
+                "record-audit", "--lens", "bug-audit", "--lens-version", "2",
+                "--files", "src/auth.py", "src/billing.py", "--run-id", "older-v2",
+                "--repo", str(self.repo), "--format", "json",
+            ).stdout
+        )
+        m_v2 = self.repo / rec_v2["manifest_path"]
+        d_v2 = json.loads(m_v2.read_text(encoding="utf-8"))
+        d_v2["created_at"] = "2026-01-01T00:00:00Z"
+        m_v2.write_text(json.dumps(d_v2, indent=2), encoding="utf-8")
+
+        # 2. Modify src/auth.py (blob B) and commit, then record NEWER v1 audit on blob B
+        (self.repo / "src" / "auth.py").write_text("def login(): return 'v2_blob'\n", encoding="utf-8")
+        run_git(self.repo, "add", "src/auth.py")
+        run_git(self.repo, "commit", "-q", "-m", "update auth to blob B")
+        blob_b = run_git(self.repo, "hash-object", "src/auth.py")
+
+        rec_v1 = json.loads(
+            run_mallet(
+                "record-audit", "--lens", "bug-audit", "--lens-version", "1",
+                "--files", "src/auth.py", "--run-id", "newer-v1",
+                "--repo", str(self.repo), "--format", "json",
+            ).stdout
+        )
+        m_v1 = self.repo / rec_v1["manifest_path"]
+        d_v1 = json.loads(m_v1.read_text(encoding="utf-8"))
+        d_v1["created_at"] = "2026-06-01T00:00:00Z"
+        m_v1.write_text(json.dumps(d_v1, indent=2), encoding="utf-8")
+
+        # 3. Compact: newer v1 blob B MUST win over older v2 blob A, and buckets preserve distinct timestamps
+        comp = json.loads(
+            run_mallet("audit-compact", "--lens", "bug-audit", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        self.assertTrue(comp["compacted"])
+        self.assertEqual(len(comp["output_manifests"]), 2)
+
+        emitted = [json.loads((self.repo / p).read_text(encoding="utf-8")) for p in comp["output_manifests"]]
+        by_lv = {doc["lens_version"]: doc for doc in emitted}
+        self.assertEqual(by_lv[1]["files"]["src/auth.py"], blob_b)
+        self.assertNotIn("src/auth.py", by_lv[2]["files"])
+        self.assertEqual(by_lv[1]["created_at"], "2026-06-01T00:00:00Z")
+        self.assertEqual(by_lv[2]["created_at"], "2026-01-01T00:00:00Z")
+
 
 if __name__ == "__main__":
     unittest.main()

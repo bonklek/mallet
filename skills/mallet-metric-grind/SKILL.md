@@ -55,8 +55,11 @@ Follow the strict **commit-on-win / reset-on-loss** loop with fresh context per 
 1. **Inspect profiler / error breakdown** from the current best commit to identify where metric points are being lost.
 2. **Form one falsifiable hypothesis** (one focused change per iteration so wins/losses are attributable).
 3. **Implement the patch** touching only mutable target files (never locked verifier or oracle files).
-4. **Verify lock integrity + run locked `verifier.sh` (interleaved A/B) + correctness oracle**:
-   - Confirm `verify-lock check` exits `0`.
+4. **Run the locked verifier atomically (`verify-lock run`) + interleaved A/B statistical gate + correctness oracle**:
+   - Execute the locked evaluator via `verify-lock run` (runs `check_lock` BEFORE execution, executes the locked command with a timeout, and runs `check_lock` AFTER execution to close the TOCTOU gap):
+     ```bash
+     python3 <mallet>/tools/mallet.py verify-lock run .mallet/locks/<run-id>.lock.json --timeout 300 --repo <target>
+     ```
    - Confirm correctness oracle passes 100% (no reward hacking, no skipped edge cases, no test overfitting).
    - **Interleaved A/B Benchmark Discipline**: To eliminate thermal throttling and background-load drift, collect at least 5 interleaved baseline/candidate runs (`A, B, A, B, ...`) into JSON sample files and compare via the statistical gate:
      ```bash
@@ -82,7 +85,10 @@ Follow the strict **commit-on-win / reset-on-loss** loop with fresh context per 
    - **Loss, Noise, or Crash**: Immediately `git checkout -- .` / `git reset --hard` to clean state, record `--status revert` (or `crash`) in `mallet experiment record`, and log the failed idea in `.mallet/research/` (`dead_ends[]`) with the commit/attempt summary and failure reason.
 6. **3-Tier Plateau Escalation** (driven deterministically by `mallet experiment status --run-id <run-id>` when `plateau_triggered: true`):
    - **Tier 1 (`tier1_prior_art`)**: Run [`mallet-prior-art`](../mallet-prior-art/SKILL.md) to discover fundamentally new algorithms or representations.
-   - **Tier 2 (`tier2_island_branch`)**: Fork an isolated island branch (MAP-Elites / OpenEvolve style) and pass `--island <branch-name>` + `--parent-iteration <N>` to `mallet experiment record` to track independent island lineage.
+   - **Tier 2 (`tier2_island_branch`)**: Fork an isolated island branch (MAP-Elites / OpenEvolve style) and pass `--island <branch-name>` + `--parent-iteration <N>` to `mallet experiment record` to track independent island lineage. Compare competing islands directly with:
+     ```bash
+     python3 <mallet>/tools/mallet.py experiment diff --run-id <run-id> --island-a main --island-b <branch-name> --repo <target>
+     ```
    - **Tier 3 (`tier3_stop_and_log`)**: When budget ends or all island hypotheses stall, log all dead ends in `.mallet/research/` and stop cleanly.
 
 ## 4. Verification Gate

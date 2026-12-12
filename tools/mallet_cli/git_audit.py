@@ -1179,48 +1179,53 @@ def compact_audits(
                 "pruned_deleted_count": 0,
             }
 
-        # Partition manifests by lens_version so lower-version files are NEVER inflated to higher lens_version
-        by_version: dict[int, list[tuple[Path, dict[str, Any]]]] = {}
-        for item in matched:
-            lv = _parse_lens_version(item[1].get("lens_version", 1))
-            by_version.setdefault(lv, []).append(item)
+        # Sort oldest -> newest so the most recent audit per path always wins (never drop a newer lower-version blob audit)
+        matched.sort(key=lambda item: (str(item[1].get("created_at", "")), _parse_lens_version(item[1].get("lens_version", 1)), str(item[1].get("run_id", ""))))
+
+        latest_per_path: dict[str, dict[str, Any]] = {}
+        for _, data in matched:
+            lv = _parse_lens_version(data.get("lens_version", 1))
+            created = str(data.get("created_at", ""))
+            st = "subsystem" if data.get("scope_type") == "subsystem" else "file"
+            md = data.get("mode") if isinstance(data.get("mode"), str) and data["mode"] in ("pr", "issue", "hybrid", "note") else "pr"
+            for fpath, sha in _extract_manifest_files(data).items():
+                prev = latest_per_path.get(fpath)
+                if prev is None or (created, lv) >= (prev["created_at"], prev["lens_version"]):
+                    latest_per_path[fpath] = {
+                        "blob_sha": sha,
+                        "lens_version": lv,
+                        "created_at": created,
+                        "scope_type": st,
+                        "mode": md,
+                    }
 
         head_proc = run_git(root, ["rev-parse", "HEAD"], check=False)
         head_commit = head_proc.stdout.strip() if head_proc.returncode == 0 else ""
         date_prefix = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d")
 
-        higher_version_paths: set[str] = set()
+        # Group each path into the lens_version bucket of its most recent audit
+        by_version: dict[int, dict[str, dict[str, Any]]] = {}
         pruned_deleted_count = 0
+        for fpath, info in latest_per_path.items():
+            if head_blobs is not None and fpath not in head_blobs:
+                pruned_deleted_count += 1
+                continue
+            by_version.setdefault(info["lens_version"], {})[fpath] = info
+
         output_specs: list[tuple[Path, dict[str, Any]]] = []
         total_files = 0
-        max_lv = max(by_version.keys())
+        max_lv = max(by_version.keys()) if by_version else 1
 
         for lv in sorted(by_version.keys(), reverse=True):
-            bucket = by_version[lv]
-            bucket.sort(key=lambda it: (str(it[1].get("created_at", "")), str(it[1].get("run_id", ""))))
-            merged_files: dict[str, str] = {}
-            scope_type = "file"
-            mode = "pr"
-            for _, data in bucket:
-                merged_files.update(_extract_manifest_files(data))
-                if data.get("scope_type") == "subsystem":
-                    scope_type = "subsystem"
-                if isinstance(data.get("mode"), str) and data["mode"] in ("pr", "issue", "hybrid", "note"):
-                    mode = data["mode"]
-
-            # Drop files already superseded in a higher lens_version bucket
-            filtered: dict[str, str] = {}
-            for fpath, sha in merged_files.items():
-                if fpath in higher_version_paths:
-                    continue
-                if head_blobs is not None and fpath not in head_blobs:
-                    pruned_deleted_count += 1
-                    continue
-                filtered[fpath] = sha
-
-            higher_version_paths.update(filtered.keys())
-            if not filtered:
+            bucket_paths = by_version[lv]
+            if not bucket_paths:
                 continue
+            filtered = {fpath: info["blob_sha"] for fpath, info in sorted(bucket_paths.items())}
+            bucket_created_at = max((info["created_at"] for info in bucket_paths.values() if info["created_at"]), default=utc_now_iso())
+            scope_type = "subsystem" if any(info["scope_type"] == "subsystem" for info in bucket_paths.values()) else "file"
+            # Pick mode from the newest entry in this bucket
+            newest_info = max(bucket_paths.values(), key=lambda i: i["created_at"])
+            mode = newest_info["mode"]
 
             total_files += len(filtered)
             compact_run_id = validate_run_id(
@@ -1234,9 +1239,9 @@ def compact_audits(
                 "lens_version": lv,
                 "scope_type": scope_type,
                 "mode": mode,
-                "created_at": utc_now_iso(),
+                "created_at": bucket_created_at,
                 "head_commit": head_commit,
-                "files": dict(sorted(filtered.items())),
+                "files": filtered,
             }
             output_specs.append((out_path, consolidated))
 

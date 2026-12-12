@@ -410,6 +410,112 @@ class TestIssueCollab(unittest.TestCase):
         val_md = validate_issue(Path(created_md["abs_path"]), repo=self.repo)
         self.assertTrue(val_md["valid"], f"Expected valid markdown issue, got errors: {val_md['errors']}")
 
+    def test_closed_and_pr_linked_issues_do_not_block_new_semantic_overlap(self) -> None:
+        # 1. Create open bug-audit issue on src/auth.py
+        iss1 = create_issue(
+            lens="bug-audit",
+            title="Fix empty password bug",
+            scope=["src/auth.py"],
+            evidence="Empty password accepted",
+            acceptance_criteria="Reject empty password",
+            verification_command="pytest",
+            repo=self.repo,
+        )
+        self.assertTrue(iss1["ok"])
+
+        # While iss1 is open, a second bug-audit issue on src/auth.py is blocked by semantic overlap
+        blocked = create_issue(
+            lens="bug-audit",
+            title="Fix token expiry rounding",
+            scope=["src/auth.py"],
+            evidence="Off-by-one second",
+            acceptance_criteria="Use >= comparison",
+            verification_command="pytest",
+            repo=self.repo,
+        )
+        self.assertFalse(blocked["ok"])
+        self.assertEqual(blocked["status"], "DUPLICATE_OR_OVERLAP")
+
+        # Release iss1 with a pr_url -> now iss2 on src/auth.py is allowed!
+        claim_issue(Path(iss1["abs_path"]), worker="worker-1", repo=self.repo)
+        release_issue(
+            Path(iss1["abs_path"]),
+            worker="worker-1",
+            pr_url="https://github.com/org/repo/pull/99",
+            repo=self.repo,
+        )
+
+        iss2 = create_issue(
+            lens="bug-audit",
+            title="Fix token expiry rounding",
+            scope=["src/auth.py"],
+            evidence="Off-by-one second",
+            acceptance_criteria="Use >= comparison",
+            verification_command="pytest",
+            repo=self.repo,
+        )
+        self.assertTrue(iss2["ok"], f"Expected pr_linked issue not to block new issue: {iss2}")
+        self.assertTrue(validate_issue(Path(iss2["abs_path"]), repo=self.repo)["valid"])
+
+        # Mark iss2 as closed -> iss3 on src/auth.py is also allowed!
+        iss2_path = Path(iss2["abs_path"])
+        doc2 = json.loads(iss2_path.read_text(encoding="utf-8"))
+        doc2["status"] = "closed"
+        iss2_path.write_text(json.dumps(doc2, indent=2), encoding="utf-8")
+
+        iss3 = create_issue(
+            lens="bug-audit",
+            title="Fix unicode username normalization",
+            scope=["src/auth.py"],
+            evidence="NFKC mismatch",
+            acceptance_criteria="Normalize usernames",
+            verification_command="pytest",
+            repo=self.repo,
+        )
+        self.assertTrue(iss3["ok"], f"Expected closed issue not to block new issue: {iss3}")
+        self.assertTrue(validate_issue(Path(iss3["abs_path"]), repo=self.repo)["valid"])
+
+    def test_create_issue_enforces_budget_cap_unless_ignored(self) -> None:
+        cfg_path = self.repo / ".mallet" / "config.json"
+        cfg_path.write_text(json.dumps({"max_open_issues": 1}), encoding="utf-8")
+
+        r1 = create_issue(
+            lens="bug-audit",
+            title="First issue",
+            scope=["src/one.py"],
+            evidence="Bug 1",
+            acceptance_criteria="Fix 1",
+            verification_command="pytest",
+            repo=self.repo,
+        )
+        self.assertTrue(r1["ok"])
+
+        # Second issue hits ISSUE_CAP_REACHED
+        r2 = create_issue(
+            lens="bug-audit",
+            title="Second issue",
+            scope=["src/two.py"],
+            evidence="Bug 2",
+            acceptance_criteria="Fix 2",
+            verification_command="pytest",
+            repo=self.repo,
+        )
+        self.assertFalse(r2["ok"])
+        self.assertEqual(r2["status"], "ISSUE_CAP_REACHED")
+
+        # Explicit override via ignore_budget=True succeeds
+        r3 = create_issue(
+            lens="bug-audit",
+            title="Second issue",
+            scope=["src/two.py"],
+            evidence="Bug 2",
+            acceptance_criteria="Fix 2",
+            verification_command="pytest",
+            repo=self.repo,
+            ignore_budget=True,
+        )
+        self.assertTrue(r3["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

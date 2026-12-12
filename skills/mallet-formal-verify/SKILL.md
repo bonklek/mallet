@@ -109,18 +109,20 @@ Before declaring success, you **MUST** pass the Anti-Vacuity Gate:
    ```bash
    python3 <mallet>/tools/mallet.py verify-lock check .mallet/locks/<run-id>.lock.json --repo .
    ```
-2. **Run the automated Stage 4 Anti-Vacuity Mutation Gate** using [templates/formal-verify/mutation_gate.py](../../templates/formal-verify/mutation_gate.py) (verifies baseline passes, injects at least one **`code-level`** fault from `spec-plan.md`, requires the verifier to FAIL, always restores the original bytes in `finally:`, and re-verifies clean pass):
+2. **Run the automated Stage 4 Anti-Vacuity Mutation Gate** using [templates/formal-verify/mutation_gate.py](../../templates/formal-verify/mutation_gate.py) (verifies baseline passes, injects at least one **`code-level`** fault from `spec-plan.md`, optionally verifies the mutated file still compiles/parses via `--syntax-check-cmd`, requires the verifier to FAIL without timing out and optionally match `--expect-fail-regex` for the targeted invariant, always restores the original bytes in `finally:`, and re-verifies clean pass):
    ```bash
    python3 <mallet>/templates/formal-verify/mutation_gate.py \
      --target <production-file> \
      --search "<exact-clean-line>" \
      --replace "<fault-injected-line>" \
+     --syntax-check-cmd "<compile-or-parse-check>" \
+     --expect-fail-regex "<TargetInvariantName>" \
      --verifier-cmd "<exact-verifier-command>"
    ```
    *(Or pass `--mutant-cmd "<script>"` for multi-line / structural faults.)*
    - Deliberately mutate **actual production code** (e.g., off-by-one balance credit, dropped lock guard, skipped bounds check in the target `.rs`/`.c`/`.go`/`.py` file verified by Kani/Verus/Dafny or bridged to the TLA+/Lean model via a conformance/trace check) — do **NOT** rely solely on abstract-model-only mutations.
    - If verifying an abstract protocol model (TLA+/Lean) without direct code extraction, mutate the production implementation and confirm your trace-validation / conformance test catches the divergence against the verified spec.
-3. **Require `STAGE4_PASS` (exit 0):** If `mutation_gate.py` exits non-zero with `VACUOUS_SPEC_MUTANT_SURVIVED` or `MUTATION_NOOP`, your specification is vacuous or over-constrained — **do not merge**; fix the spec and re-run Stage 4.
+3. **Require `STAGE4_PASS` (exit 0):** Timeouts (`MUTANT_TIMEOUT`), broken syntax (`MUTANT_INVALID_SYNTAX`), unmatched failure messages (`MUTANT_UNEXPECTED_ERROR`), no-ops (`MUTATION_NOOP`), and surviving mutants (`VACUOUS_SPEC_MUTANT_SURVIVED`) all fail non-zero — **do not merge**; fix the mutant or spec and re-run Stage 4.
 
 ---
 

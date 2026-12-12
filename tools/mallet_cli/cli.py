@@ -224,6 +224,21 @@ def _render_lock_compare_text(data: dict[str, Any]) -> str:
     return f"{data['verdict']}: {data['reason']}"
 
 
+def _render_lock_run_text(data: dict[str, Any]) -> str:
+    status = "PASS" if data.get("ok") else "FAIL"
+    return (
+        f"Locked verifier {status}: exit_code={data.get('exit_code')}, "
+        f"timed_out={data.get('timed_out')}, duration={data.get('duration_seconds')}s"
+    )
+
+
+def _render_experiment_diff_text(data: dict[str, Any]) -> str:
+    return (
+        f"Experiment {data.get('run_id')} ({data.get('metric')} {data.get('direction')}): "
+        f"winner={data.get('winner')}, delta={data.get('delta')}"
+    )
+
+
 def _render_issue_validate_text(data: dict[str, Any]) -> str:
     if data["valid"]:
         return f"VALID ({data['format']}): {data['path']} (fingerprint={data['fingerprint']})"
@@ -426,6 +441,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_res_lookup.add_argument("--tags", nargs="*", default=None, help="Optional applicability tags to match.")
     p_res_lookup.add_argument("--domain", default=None, help="Optional domain filter.")
     p_res_lookup.add_argument("--status", choices=VALID_STATUSES, default=None, help="Optional status filter.")
+    p_res_lookup.add_argument("--dead-ends-only", action="store_true", help="Return only entries with >= 1 active dead_end.")
     p_res_lookup.add_argument("--limit", type=int, default=10)
     _add_common_state_args(p_res_lookup)
 
@@ -501,6 +517,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_vl_cmp.add_argument("--direction", choices=("minimize", "maximize"), default=None)
     p_vl_cmp.add_argument("--format", choices=("text", "json"), default="text")
 
+    p_vl_run = vl_sub.add_parser("run", help="Atomically run pre-check, locked verifier command, and post-check.")
+    p_vl_run.add_argument("lockfile", type=Path, help="Path to lockfile JSON.")
+    p_vl_run.add_argument("--command", dest="verifier_command", default=None, help="Command (only used if lockfile has no stored command).")
+    p_vl_run.add_argument("--timeout", type=int, default=300, help="Execution timeout in seconds (default: 300).")
+    p_vl_run.add_argument("--allow-missing-baseline", action="store_true")
+    p_vl_run.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
+    p_vl_run.add_argument("--format", choices=("text", "json"), default="text")
+
     # mallet experiment
     p_exp = subparsers.add_parser("experiment", help="Manage persistent Ralph-mode experiment and island ledgers.")
     exp_sub = p_exp.add_subparsers(dest="exp_cmd", required=True)
@@ -544,6 +568,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp_sum.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
     p_exp_sum.add_argument("--state-dir", type=Path, default=None, help="External mallet state directory.")
     p_exp_sum.add_argument("--format", choices=("markdown", "text", "json"), default="markdown")
+
+    p_exp_diff = exp_sub.add_parser("diff", help="Compare two islands within an experiment ledger.")
+    p_exp_diff.add_argument("--run-id", required=True, help="Experiment run ID.")
+    p_exp_diff.add_argument("--island-a", required=True, help="First island name.")
+    p_exp_diff.add_argument("--island-b", required=True, help="Second island name.")
+    _add_common_state_args(p_exp_diff)
 
     # mallet issue
     p_iss = subparsers.add_parser("issue", help="Validate issues, check budgets, and manage multiplayer claim leases.")
@@ -593,6 +623,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_iss_create.add_argument("--evidence-type", default="repro_test")
     p_iss_create.add_argument("--out-of-scope", default=None, help="Explicit out-of-scope note.")
     p_iss_create.add_argument("--output", type=Path, default=None, help="Explicit output file path.")
+    p_iss_create.add_argument("--ignore-budget", action="store_true", help="Bypass max_open_issues budget cap.")
     p_iss_create.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
     p_iss_create.add_argument("--state-dir", type=Path, default=None, help="External mallet state directory.")
     p_iss_create.add_argument("--format", choices=("json", "markdown"), default="json")
@@ -704,6 +735,8 @@ def main(argv: list[str] | None = None) -> int:
                     kwargs["domain"] = args.domain
                 if args.status is not None:
                     kwargs["status"] = args.status
+                if args.dead_ends_only:
+                    kwargs["dead_ends_only"] = True
                 res = lookup_research(**kwargs)
                 _emit(res, args.format, _render_research_lookup_text)
                 return 0
@@ -803,6 +836,19 @@ def main(argv: list[str] | None = None) -> int:
                 _emit(res, args.format, _render_lock_compare_text)
                 return 0 if res["ok"] else 2
 
+            if args.lock_cmd == "run":
+                from .verifier_guard import run_locked_verifier
+
+                res = run_locked_verifier(
+                    lockfile=args.lockfile,
+                    command=args.verifier_command,
+                    repo=args.repo,
+                    timeout=args.timeout,
+                    allow_missing_baseline=args.allow_missing_baseline,
+                )
+                _emit(res, args.format, _render_lock_run_text)
+                return 0 if res.get("ok") else 2
+
         if args.command == "experiment":
             if args.exp_cmd == "init":
                 res = init_experiment(
@@ -887,6 +933,19 @@ def main(argv: list[str] | None = None) -> int:
                     print(res.get("markdown", ""))
                 return 0
 
+            if args.exp_cmd == "diff":
+                from .experiment_ledger import compare_islands
+
+                res = compare_islands(
+                    run_id=args.run_id,
+                    island_a=args.island_a,
+                    island_b=args.island_b,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_experiment_diff_text)
+                return 0
+
         if args.command == "issue":
             if args.issue_cmd == "validate":
                 res = validate_issue(
@@ -951,21 +1010,24 @@ def main(argv: list[str] | None = None) -> int:
             if args.issue_cmd == "create":
                 from .issue_validator import create_issue
 
-                res = create_issue(
-                    lens=args.lens,
-                    title=args.title,
-                    scope=args.scope,
-                    evidence=args.evidence,
-                    acceptance_criteria=args.acceptance,
-                    verification_command=args.verify_cmd,
-                    priority=args.priority,
-                    evidence_type=args.evidence_type,
-                    out_of_scope=args.out_of_scope,
-                    output=args.output,
-                    fmt=args.format,
-                    repo=args.repo,
-                    state_dir=state_dir,
-                )
+                create_kwargs: dict[str, Any] = {
+                    "lens": args.lens,
+                    "title": args.title,
+                    "scope": args.scope,
+                    "evidence": args.evidence,
+                    "acceptance_criteria": args.acceptance,
+                    "verification_command": args.verify_cmd,
+                    "priority": args.priority,
+                    "evidence_type": args.evidence_type,
+                    "out_of_scope": args.out_of_scope,
+                    "output": args.output,
+                    "fmt": args.format,
+                    "repo": args.repo,
+                    "state_dir": state_dir,
+                }
+                if args.ignore_budget:
+                    create_kwargs["ignore_budget"] = True
+                res = create_issue(**create_kwargs)
                 print(json.dumps(res, indent=2))
                 return 0 if res.get("ok", True) else 2
 

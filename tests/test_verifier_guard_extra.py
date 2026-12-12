@@ -17,7 +17,7 @@ TESTS_DIR = REPO_ROOT / "tests"
 if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
 
-from mallet_cli.verifier_guard import check_lock, compare_benchmarks, create_lock
+from mallet_cli.verifier_guard import check_lock, compare_benchmarks, create_lock, run_locked_verifier
 from test_schemas import validate_against_schema
 
 SCHEMAS_DIR = REPO_ROOT / "schemas"
@@ -262,6 +262,66 @@ class TestVerifierGuardExtra(unittest.TestCase):
             allow_mutable=["src/*.py"],
         )
         self.assertEqual(ok_res["file_count"], 1)
+
+    def test_run_locked_verifier_pre_post_gate_and_command_override_guard(self) -> None:
+        # 1. Clean verifier passes pre-check, execution, and post-check
+        lock_res = create_lock(
+            run_id="run-gate-1",
+            files=["bench/verifier.sh"],
+            repo=self.repo,
+            command="sh bench/verifier.sh",
+            allow_mutable=["src/kernel.py"],
+        )
+        lockfile = Path(lock_res["lockfile_abs"])
+
+        ok_run = run_locked_verifier(lockfile, repo=self.repo)
+        self.assertTrue(ok_run["ok"])
+        self.assertTrue(ok_run["pre_check"]["ok"])
+        self.assertEqual(ok_run["exit_code"], 0)
+        self.assertFalse(ok_run["timed_out"])
+        self.assertTrue(ok_run["post_check"]["ok"])
+        self.assertEqual(ok_run["stdout"].strip(), "10")
+
+        # 2. Refuses overriding a locked command with a different CLI command
+        with self.assertRaises(ValueError):
+            run_locked_verifier(lockfile, command="echo hacked", repo=self.repo)
+
+        # 3. Catches mid-run self-modification of a locked file via post_check
+        evil_verifier = self.repo / "bench" / "evil_verifier.sh"
+        evil_verifier.write_text(
+            "#!/bin/sh\necho '# tampered mid-run' >> bench/evil_verifier.sh\necho 999\n",
+            encoding="utf-8",
+        )
+        subprocess.run(["git", "-C", str(self.repo), "add", "bench/evil_verifier.sh"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "add evil"], check=True)
+
+        evil_lock = Path(
+            create_lock(
+                run_id="run-gate-evil",
+                files=["bench/evil_verifier.sh"],
+                repo=self.repo,
+                command="sh bench/evil_verifier.sh",
+                allow_mutable=["src/kernel.py"],
+            )["lockfile_abs"]
+        )
+        evil_run = run_locked_verifier(evil_lock, repo=self.repo)
+        self.assertFalse(evil_run["ok"])
+        self.assertTrue(evil_run["pre_check"]["ok"])
+        self.assertEqual(evil_run["exit_code"], 0)
+        self.assertFalse(evil_run["post_check"]["ok"])
+        self.assertTrue(
+            any(
+                v.get("path") == "bench/evil_verifier.sh" and v.get("reason") == "modified"
+                for v in evil_run["post_check"]["violations"]
+            )
+        )
+
+        # 4. Pre-check failure aborts BEFORE executing the command
+        pre_fail = run_locked_verifier(evil_lock, repo=self.repo)
+        self.assertFalse(pre_fail["ok"])
+        self.assertFalse(pre_fail["pre_check"]["ok"])
+        self.assertIsNone(pre_fail["exit_code"])
+        self.assertIsNone(pre_fail["post_check"])
 
     def test_paired_interleaved_compare_defeats_thermal_drift(self) -> None:
         # +50% linear thermal drift across 6 trials, with a consistent 5% per-trial speedup

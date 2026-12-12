@@ -484,6 +484,80 @@ class TestResearchDedup(unittest.TestCase):
         self.assertEqual(item["severity"], "high")
         self.assertIn("src/auth/new_handler.py", item["changed_files"])
 
+    def test_glob_expansion_respects_ignores_for_node_modules_and_venv(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+        from mallet_cli.research_dedup import add_research_entry, check_stale_dead_ends
+
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.email", "t@example.com"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.name", "T"], check=True)
+        (self.repo / "src").mkdir()
+        (self.repo / "src" / "app.py").write_text("X = 1\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.repo), "add", "src/app.py"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "init"], check=True)
+
+        add_research_entry(
+            entry_id="perf/recursive-glob-watch",
+            repo=self.repo,
+            title="Recursive python watch",
+            dead_end="Global monkeypatch",
+            dead_end_reason="Broke imports",
+            watch_files=["**/*.py"],
+        )
+
+        # Adding files under ignored directories must NOT trigger watched_files_changed
+        (self.repo / "node_modules" / "pkg").mkdir(parents=True)
+        (self.repo / "node_modules" / "pkg" / "a.py").write_text("print(1)\n", encoding="utf-8")
+        (self.repo / ".venv" / "lib").mkdir(parents=True)
+        (self.repo / ".venv" / "lib" / "b.py").write_text("print(2)\n", encoding="utf-8")
+
+        clean = check_stale_dead_ends(repo=self.repo, max_age_days=90)
+        self.assertTrue(clean["ok"], f"Expected ignored dirs not to invalidate: {clean}")
+        self.assertEqual(clean["stale_count"], 0)
+
+        # Adding a real source file DOES trigger watched_files_changed
+        (self.repo / "src" / "new_mod.py").write_text("Y = 2\n", encoding="utf-8")
+        stale = check_stale_dead_ends(repo=self.repo, max_age_days=90)
+        self.assertFalse(stale["ok"])
+        self.assertEqual(stale["stale_dead_ends"][0]["changed_files"], ["src/new_mod.py"])
+
+    def test_lookup_research_dead_ends_only_filter(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+        from mallet_cli.research_dedup import add_research_entry, lookup_research
+
+        add_research_entry(
+            entry_id="caching/no-dead-ends",
+            repo=self.repo,
+            title="Clean caching finding",
+            summary="Works great",
+        )
+        add_research_entry(
+            entry_id="caching/active-dead-end",
+            repo=self.repo,
+            title="Active dead end finding",
+            dead_end="Unbounded dict cache",
+            dead_end_reason="OOMs after 1h",
+            dead_end_status="active",
+        )
+        add_research_entry(
+            entry_id="caching/revisited-dead-end",
+            repo=self.repo,
+            title="Revisited dead end finding",
+            dead_end="Fixed-size ring buffer",
+            dead_end_reason="Too small before refactor",
+            dead_end_status="revisited",
+        )
+
+        res = lookup_research("", repo=self.repo, dead_ends_only=True)
+        self.assertEqual(res["match_count"], 1)
+        self.assertEqual(res["matches"][0]["id"], "caching/active-dead-end")
+        self.assertEqual(len(res["matches"][0]["active_dead_ends"]), 1)
+        self.assertEqual(res["matches"][0]["active_dead_ends"][0]["approach"], "Unbounded dict cache")
+
 
 if __name__ == "__main__":
     unittest.main()

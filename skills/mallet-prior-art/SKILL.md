@@ -14,9 +14,10 @@ description: Survey external algorithms, RFCs, papers, and production patterns t
 
 ## 2. Pre-flight
 
-1. **Search existing `.mallet/research/` and check for stale dead ends first** to avoid duplicating an existing topic or overlooking a dead end whose invalidation condition was triggered (filter large registries with `--domain` and `--status`):
+1. **Search existing `.mallet/research/` and check for stale dead ends first** to avoid duplicating an existing topic or overlooking a dead end whose invalidation condition was triggered (filter large registries with `--domain`, `--status`, or `--dead-ends-only`):
    ```bash
    python3 <mallet>/tools/mallet.py research lookup "<topic-keywords>" --domain <domain> --status active --repo <target>
+   python3 <mallet>/tools/mallet.py research lookup "" --dead-ends-only --repo <target>
    python3 <mallet>/tools/mallet.py research check-stale --max-age-days 90 --repo <target>
    ```
 2. **Optional incremental scan** if conducting a codebase-wide prior-art audit against current specs/standards:

@@ -517,3 +517,83 @@ def summarize_experiment(
         "winning_iterations": winning_iterations,
         "markdown": markdown,
     }
+
+
+def _best_hypothesis_for_island(
+    iterations: list[dict[str, Any]], island_name: str, best_iter: int | None
+) -> str | None:
+    if best_iter is not None:
+        for it in iterations:
+            if it.get("iteration") == best_iter and it.get("island") == island_name:
+                return it.get("hypothesis")
+    return None
+
+
+def compare_islands(
+    run_id: str,
+    island_a: str,
+    island_b: str,
+    repo: Path | None = None,
+    state_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Compare two islands in an experiment ledger and return delta, winner, and winning lineage."""
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    path = _ledger_path(root, run_id, state_dir=resolved_state)
+    if not path.is_file():
+        raise FileNotFoundError(f"Experiment ledger not found for run_id '{run_id}': {path}")
+
+    ledger = json.loads(path.read_text(encoding="utf-8"))
+    islands = ledger.get("islands", {})
+    if island_a not in islands:
+        raise ValueError(
+            f"Island '{island_a}' not found in experiment '{run_id}'. Available: {sorted(islands)}"
+        )
+    if island_b not in islands:
+        raise ValueError(
+            f"Island '{island_b}' not found in experiment '{run_id}'. Available: {sorted(islands)}"
+        )
+
+    direction = str(ledger.get("direction", "maximize"))
+    iterations = list(ledger.get("iterations", []))
+    data_a = islands[island_a]
+    data_b = islands[island_b]
+    score_a = data_a.get("best_score")
+    score_b = data_b.get("best_score")
+
+    if score_a is None and score_b is None:
+        delta: float | None = None
+        winner = "tie"
+    elif score_a is None:
+        delta = None
+        winner = island_b
+    elif score_b is None:
+        delta = None
+        winner = island_a
+    else:
+        delta = round(float(score_b) - float(score_a), 6)
+        if float(score_a) == float(score_b):
+            winner = "tie"
+        elif direction == "maximize":
+            winner = island_a if float(score_a) > float(score_b) else island_b
+        else:
+            winner = island_a if float(score_a) < float(score_b) else island_b
+
+    return {
+        "ok": True,
+        "run_id": ledger["run_id"],
+        "metric": ledger["metric"],
+        "direction": direction,
+        "island_a": {"name": island_a, **data_a},
+        "island_b": {"name": island_b, **data_b},
+        "delta": delta,
+        "winner": winner,
+        "winning_commits": {
+            island_a: data_a.get("best_commit"),
+            island_b: data_b.get("best_commit"),
+        },
+        "winning_hypotheses": {
+            island_a: _best_hypothesis_for_island(iterations, island_a, data_a.get("best_iteration")),
+            island_b: _best_hypothesis_for_island(iterations, island_b, data_b.get("best_iteration")),
+        },
+    }
