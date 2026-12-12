@@ -323,6 +323,73 @@ class TestVerifierGuardExtra(unittest.TestCase):
         self.assertIsNone(pre_fail["exit_code"])
         self.assertIsNone(pre_fail["post_check"])
 
+    def test_unicode_space_filenames_and_extra_args_and_ephemeral_cache_exclusion(self) -> None:
+        # Commit UTF-8 and space-containing filenames
+        cafe = self.repo / "src" / "café.py"
+        spaced = self.repo / "src" / "my module.py"
+        cafe.write_text("x = 1\n", encoding="utf-8")
+        spaced.write_text("y = 2\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.repo), "add", "src/café.py", "src/my module.py"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "utf8 and space files"], check=True)
+
+        # Pre-existing dirty UTF-8 file captured accurately by -z
+        cafe.write_text("x = 10\n", encoding="utf-8")
+
+        # Verifier script that accepts --out <path> and creates __pycache__/mod.pyc
+        arg_verifier = self.repo / "bench" / "arg_verifier.py"
+        arg_verifier.write_text(
+            "import pathlib, sys\n"
+            "out = sys.argv[sys.argv.index('--out') + 1]\n"
+            "pathlib.Path(out).write_text('ok', encoding='utf-8')\n"
+            "cache = pathlib.Path('src/__pycache__')\n"
+            "cache.mkdir(parents=True, exist_ok=True)\n"
+            "(cache / 'mod.pyc').write_bytes(b'fake-pyc')\n"
+            "print('RAN', out)\n",
+            encoding="utf-8",
+        )
+        subprocess.run(["git", "-C", str(self.repo), "add", "bench/arg_verifier.py"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "add arg verifier"], check=True)
+
+        lock_res = create_lock(
+            run_id="utf8-args-1",
+            files=["bench/arg_verifier.py"],
+            repo=self.repo,
+            command=f"{sys.executable} bench/arg_verifier.py",
+            allow_mutable=["src/my module.py"],
+        )
+        self.assertIn("src/café.py", lock_res["baseline_dirty_files"])
+        self.assertIn("src/café.py", lock_res["baseline_dirty_hashes"])
+        lockfile = Path(lock_res["lockfile_abs"])
+
+        # Allowed space-containing file passes check_lock
+        spaced.write_text("y = 42\n", encoding="utf-8")
+        self.assertTrue(check_lock(lockfile, repo=self.repo)["ok"])
+
+        # run_locked_verifier passes shell-quoted extra_args and ignores __pycache__/mod.pyc
+        with tempfile.TemporaryDirectory() as out_dir:
+            out_path = Path(out_dir) / "result with space.json"
+            run_res = run_locked_verifier(
+                lockfile,
+                repo=self.repo,
+                extra_args=["--out", str(out_path)],
+            )
+            self.assertTrue(run_res["ok"], f"Unexpected failure: {run_res}")
+            self.assertTrue(out_path.is_file())
+            self.assertEqual(out_path.read_text(encoding="utf-8"), "ok")
+            self.assertTrue((self.repo / "src" / "__pycache__" / "mod.pyc").is_file())
+
+        # Post-lock modification of pre-existing dirty UTF-8 file MUST be caught
+        cafe.write_text("x = 999\n", encoding="utf-8")
+        tampered = check_lock(lockfile, repo=self.repo)
+        self.assertFalse(tampered["ok"])
+        self.assertTrue(
+            any(
+                v.get("path") == "src/café.py" and v.get("reason") == "baseline_dirty_file_modified"
+                for v in tampered["violations"]
+            ),
+            f"Expected UTF-8 baseline_dirty_file_modified, got: {tampered['violations']}",
+        )
+
     def test_paired_interleaved_compare_defeats_thermal_drift(self) -> None:
         # +50% linear thermal drift across 6 trials, with a consistent 5% per-trial speedup
         base_samples = [100.0, 110.0, 120.0, 130.0, 140.0, 150.0]

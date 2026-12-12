@@ -558,6 +558,64 @@ class TestResearchDedup(unittest.TestCase):
         self.assertEqual(len(res["matches"][0]["active_dead_ends"]), 1)
         self.assertEqual(res["matches"][0]["active_dead_ends"][0]["approach"], "Unbounded dict cache")
 
+    def test_unicode_and_space_filenames_in_watched_globs_and_legacy_diff(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+        from mallet_cli.research_dedup import add_research_entry, check_stale_dead_ends
+
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.email", "t@example.com"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.name", "T"], check=True)
+        (self.repo / "src").mkdir()
+        (self.repo / "src" / "café.py").write_text("X = 1\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.repo), "add", "src/café.py"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "init unicode"], check=True)
+
+        # 1. Hash-tracked dead end watching src/*.py
+        res = add_research_entry(
+            entry_id="i18n/unicode-watch",
+            repo=self.repo,
+            title="Unicode and space path watch",
+            dead_end="ASCII-only parser",
+            dead_end_reason="Failed on accented filenames",
+            watch_files=["src/*.py"],
+        )
+        de = res["entry"]["dead_ends"][0]
+        self.assertIn("src/café.py", de["watched_file_hashes"])
+
+        # 2. Legacy dead end (no watched_file_hashes) to exercise git diff --name-only -z
+        res_legacy = add_research_entry(
+            entry_id="i18n/legacy-diff",
+            repo=self.repo,
+            title="Legacy git diff unicode watch",
+            dead_end="Line-split diff",
+            dead_end_reason="Quoted paths broke match",
+            watch_files=["src/*.py"],
+        )
+        legacy_path = self.repo / res_legacy["path"]
+        legacy_doc = json.loads(legacy_path.read_text(encoding="utf-8"))
+        legacy_doc["dead_ends"][0].pop("watched_file_hashes", None)
+        legacy_path.write_text(json.dumps(legacy_doc, indent=2), encoding="utf-8")
+
+        # Clean initially
+        self.assertTrue(check_stale_dead_ends(repo=self.repo, max_age_days=90)["ok"])
+
+        # Modify src/café.py and add src/my file.py, commit both
+        (self.repo / "src" / "café.py").write_text("X = 2\n", encoding="utf-8")
+        (self.repo / "src" / "my file.py").write_text("Y = 1\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.repo), "add", "src/café.py", "src/my file.py"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "modify unicode and add space"], check=True)
+
+        stale = check_stale_dead_ends(repo=self.repo, max_age_days=90)
+        self.assertFalse(stale["ok"])
+        self.assertEqual(stale["high_severity_count"], 2)
+        by_id = {item["id"]: item for item in stale["stale_dead_ends"]}
+        self.assertEqual(by_id["i18n/unicode-watch"]["severity"], "high")
+        self.assertEqual(by_id["i18n/unicode-watch"]["changed_files"], ["src/café.py", "src/my file.py"])
+        self.assertEqual(by_id["i18n/legacy-diff"]["severity"], "high")
+        self.assertEqual(by_id["i18n/legacy-diff"]["changed_files"], ["src/café.py", "src/my file.py"])
+
 
 if __name__ == "__main__":
     unittest.main()

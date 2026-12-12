@@ -12,6 +12,7 @@ REPO_DIR="$TMP_ROOT/repo"
 STATE_DIR="$TMP_ROOT/mallet-state"
 RUN_ID="grind-demo"
 LOCKFILE="$STATE_DIR/locks/${RUN_ID}.lock.json"
+SAMPLES_JSON="$TMP_ROOT/samples.json"
 BASELINE_JSON="$TMP_ROOT/baseline.json"
 CANDIDATE_JSON="$TMP_ROOT/candidate.json"
 
@@ -32,7 +33,7 @@ python3 "$MALLET_CLI" init --repo "$REPO_DIR" --state-dir "$STATE_DIR"
 echo "==> 2. mallet verify-lock create (lock verifier.sh & bench.py; allow only src/*.py)"
 python3 "$MALLET_CLI" verify-lock create \
   --run-id "$RUN_ID" \
-  --command "./verifier.sh" \
+  --command "./verifier.sh --runs 5 --out $SAMPLES_JSON" \
   --metric-direction minimize \
   --allow-mutable "src/*.py" \
   --min-runs 5 \
@@ -55,8 +56,9 @@ python3 "$MALLET_CLI" experiment init \
   --repo "$REPO_DIR" \
   --state-dir "$STATE_DIR"
 
-echo "==> 5. Running immutable verifier on baseline"
-"$REPO_DIR/verifier.sh" --runs 5 --out "$BASELINE_JSON"
+echo "==> 5. Running immutable verifier atomically on baseline via mallet verify-lock run"
+python3 "$MALLET_CLI" verify-lock run "$LOCKFILE" --repo "$REPO_DIR"
+cp "$SAMPLES_JSON" "$BASELINE_JSON"
 BASELINE_MEDIAN="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["median_ms"])' "$BASELINE_JSON")"
 
 echo "==> 6. Recording baseline in experiment ledger (median=${BASELINE_MEDIAN} ms)"
@@ -119,13 +121,9 @@ PYEOF
 git -C "$REPO_DIR" add src/indexer.py
 git -C "$REPO_DIR" commit -q -m "Optimize search_corpus with inverted index"
 
-echo "==> 8. mallet verify-lock check (post-edit integrity & mutable allowlist check)"
-python3 "$MALLET_CLI" verify-lock check "$LOCKFILE" \
-  --repo "$REPO_DIR" \
-  --state-dir "$STATE_DIR"
-
-echo "==> 9. Running immutable verifier on candidate"
-"$REPO_DIR/verifier.sh" --runs 5 --out "$CANDIDATE_JSON"
+echo "==> 8. Running immutable verifier atomically on candidate via mallet verify-lock run (pre/post lock + mutable allowlist check)"
+python3 "$MALLET_CLI" verify-lock run "$LOCKFILE" --repo "$REPO_DIR"
+cp "$SAMPLES_JSON" "$CANDIDATE_JSON"
 CANDIDATE_MEDIAN="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["median_ms"])' "$CANDIDATE_JSON")"
 
 echo "==> 10. mallet verify-lock compare (median+MAD+IQR statistical verdict)"
@@ -145,11 +143,17 @@ python3 "$MALLET_CLI" experiment record \
   --repo "$REPO_DIR" \
   --state-dir "$STATE_DIR"
 
-echo "==> 12. mallet experiment status"
+echo "==> 12. mallet experiment status & PR-ready markdown summary"
 python3 "$MALLET_CLI" experiment status \
   --run-id "$RUN_ID" \
   --repo "$REPO_DIR" \
   --state-dir "$STATE_DIR"
+
+python3 "$MALLET_CLI" experiment summary \
+  --run-id "$RUN_ID" \
+  --repo "$REPO_DIR" \
+  --state-dir "$STATE_DIR" \
+  --format markdown
 
 echo "==> Verifying zero-pollution: target repo working tree must be clean"
 DIRTY="$(git -C "$REPO_DIR" status --porcelain)"

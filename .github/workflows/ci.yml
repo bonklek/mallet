@@ -1,0 +1,66 @@
+name: Mallet CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - name: Checkout mallet (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run unit, schema contract, and E2E lifecycle tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Verify PEP 621 packaging and console entrypoint
+        run: |
+          set -euo pipefail
+          python3 -m pip install --no-build-isolation --no-deps -e .
+          mallet --version
+          mallet doctor --repo . --format json
+
+      - name: Run all 5 zero-dependency runnable demos
+        run: |
+          set -euo pipefail
+          for demo in \
+            examples/audit-demo/run_demo.sh \
+            examples/metric-grind-demo/run_demo.sh \
+            examples/formal-verify-demo/run_demo.sh \
+            examples/math-proof-demo/run_demo.sh \
+            examples/multiplayer-swarm-demo/run_demo.sh; do
+            echo "=== Running $demo ==="
+            "$demo"
+          done
+          test -z "$(git status --porcelain)"
+
+      - name: Syntax-check all shell scripts and dry-run integration adapters
+        run: |
+          set -euo pipefail
+          bash -n templates/loops/ralph-loop.sh
+          bash -n templates/ci/pre-push-mallet.sh
+          for script in \
+            integrations/claude-code/run-mallet-ralph.sh \
+            integrations/gemini-cli/run-mallet-ralph.sh \
+            integrations/codex/run-mallet-astra.sh \
+            integrations/swarm/dispatch-workers.sh; do
+            echo "=== Checking $script ==="
+            bash -n "$script"
+            "$script" --repo . --state-dir /tmp/mallet-ci-dry-run --dry-run
+          done
+          test -z "$(git status --porcelain)"

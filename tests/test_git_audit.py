@@ -570,6 +570,31 @@ class TestGitAuditProvenance(unittest.TestCase):
         self.assertEqual(by_lv[1]["created_at"], "2026-06-01T00:00:00Z")
         self.assertEqual(by_lv[2]["created_at"], "2026-01-01T00:00:00Z")
 
+    def test_utf8_and_space_filename_churn_and_scan(self) -> None:
+        run_mallet("init", "--repo", str(self.repo))
+        utf8_file = self.repo / "src" / "café.py"
+        space_file = self.repo / "src" / "my module.py"
+        utf8_file.write_text("x = 1\n", encoding="utf-8")
+        space_file.write_text("y = 1\n", encoding="utf-8")
+        run_git(self.repo, "add", "src/café.py", "src/my module.py")
+        run_git(self.repo, "commit", "-q", "-m", "add unicode and space files")
+
+        # Give src/café.py 3 more commits of churn so churn_90d=4 matches unquoted path!
+        for i in range(3):
+            utf8_file.write_text(f"x = {i + 2}\n", encoding="utf-8")
+            run_git(self.repo, "add", "src/café.py")
+            run_git(self.repo, "commit", "-q", "-m", f"churn cafe {i}")
+
+        scan = json.loads(
+            run_mallet("scan", "--lens", "bug-audit", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        by_path = {f["path"]: f for f in scan["files"]}
+        self.assertIn("src/café.py", by_path)
+        self.assertIn("src/my module.py", by_path)
+        self.assertIn("churn_90d=4", by_path["src/café.py"]["priority_reason"])
+        self.assertIn("churn_90d=1", by_path["src/my module.py"]["priority_reason"])
+        self.assertEqual(scan["files"][0]["path"], "src/café.py")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -423,16 +423,16 @@ def _enumerate_non_ignored_files(repo: Path, state_dir: Path | None = None) -> l
     candidates: set[str] = set()
 
     if is_git:
-        tracked = run_git(repo, ["ls-files"], check=False)
+        tracked = run_git(repo, ["ls-files", "-z"], check=False)
         if tracked.returncode == 0:
-            for ln in tracked.stdout.splitlines():
-                if ln.strip():
-                    candidates.add(ln.strip())
-        untracked = run_git(repo, ["ls-files", "--others", "--exclude-standard"], check=False)
+            for item in tracked.stdout.split("\0"):
+                if item:
+                    candidates.add(item)
+        untracked = run_git(repo, ["ls-files", "--others", "--exclude-standard", "-z"], check=False)
         if untracked.returncode == 0:
-            for ln in untracked.stdout.splitlines():
-                if ln.strip():
-                    candidates.add(ln.strip())
+            for item in untracked.stdout.split("\0"):
+                if item:
+                    candidates.add(item)
     else:
         for dirpath, dirnames, filenames in os.walk(repo):
             dirnames[:] = sorted(d for d in dirnames if d not in _PRUNE_DIRS)
@@ -846,9 +846,9 @@ def check_stale_dead_ends(
                     reasons.append("commit_unreachable")
                 else:
                     if tested_commit not in diff_cache:
-                        proc = run_git(root, ["diff", "--name-only", f"{tested_commit}..HEAD"], check=False)
+                        proc = run_git(root, ["diff", "--name-only", "-z", f"{tested_commit}..HEAD"], check=False)
                         diff_cache[tested_commit] = (
-                            [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+                            [item for item in proc.stdout.split("\0") if item]
                             if proc.returncode == 0
                             else []
                         )

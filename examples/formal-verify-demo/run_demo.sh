@@ -4,6 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 MALLET_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 MALLET_CLI="$MALLET_ROOT/tools/mallet.py"
+MUTATION_GATE="$MALLET_ROOT/templates/formal-verify/mutation_gate.py"
 
 TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/mallet-formal-verify-demo.XXXXXX")"
 trap 'rm -rf "$TMP_ROOT"' EXIT
@@ -44,35 +45,21 @@ python3 "$MALLET_CLI" verify-lock check "$LOCKFILE" \
   --repo "$REPO_DIR" \
   --state-dir "$STATE_DIR"
 
-echo "==> 5. Running bounded exhaustive invariant checker on clean src/escrow.py"
-python3 "$REPO_DIR/specs/check_invariants.py"
+echo "==> 5. Stage 4 anti-vacuity mutation gate (mutation_gate.py: clean -> syntax check -> fault injection -> ConservationOfFunds violation -> restore)"
+python3 "$MUTATION_GATE" \
+  --target "$REPO_DIR/src/escrow.py" \
+  --search $'        seller_bal=state.seller_bal + payout,\n        escrow_bal=0,' \
+  --replace $'        seller_bal=state.seller_bal + payout,\n        escrow_bal=state.escrow_bal,  # INJECTED FAULT: forgot to zero escrow_bal' \
+  --count 1 \
+  --syntax-check-cmd "python3 -m py_compile src/escrow.py" \
+  --verifier-cmd "python3 specs/check_invariants.py" \
+  --expect-fail-regex "ConservationOfFunds" \
+  --cwd "$REPO_DIR"
 
-echo "==> 6. Stage 4 code-level fault injection (inject double-payout bug in src/escrow.py)"
-python3 - "$REPO_DIR/src/escrow.py" <<'PYEOF'
-import sys
-from pathlib import Path
-
-p = Path(sys.argv[1])
-text = p.read_text(encoding="utf-8")
-target = '        status="RELEASED",\n        buyer_bal=state.buyer_bal,\n        seller_bal=state.seller_bal + payout,\n        escrow_bal=0,'
-mutated = '        status="RELEASED",\n        buyer_bal=state.buyer_bal,\n        seller_bal=state.seller_bal + payout,\n        escrow_bal=state.escrow_bal,  # INJECTED FAULT: forgot to zero escrow_bal'
-assert target in text, "Expected target snippet not found in escrow.py"
-p.write_text(text.replace(target, mutated, 1), encoding="utf-8")
-PYEOF
-
-echo "==>    Running invariant checker against mutated src/escrow.py (must fail with counterexample)"
-if python3 "$REPO_DIR/specs/check_invariants.py"; then
-  echo "ERROR: Stage 4 fault injection was NOT caught by check_invariants.py!" >&2
-  exit 1
-fi
-echo "OK: Stage 4 fault injection caught by invariant checker (non-vacuous verification proven)."
-
-echo "==> 7. Restoring clean src/escrow.py and re-verifying lock + invariants"
-git -C "$REPO_DIR" checkout -- src/escrow.py
+echo "==> 6. Re-verifying lock integrity after Stage 4 mutation gate restore"
 python3 "$MALLET_CLI" verify-lock check "$LOCKFILE" \
   --repo "$REPO_DIR" \
   --state-dir "$STATE_DIR"
-python3 "$REPO_DIR/specs/check_invariants.py"
 
 echo "==> 8. mallet record-audit --lens formal-verify"
 python3 "$MALLET_CLI" record-audit \

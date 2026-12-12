@@ -1,6 +1,6 @@
-# Learnings: Self-Dogfooding Report (Waves 1–8 Field Guide)
+# Learnings: Self-Dogfooding Report (Waves 1–9 Field Guide)
 
-During Waves 1–8 of building `mallet`, we pointed our own adversarial `autocritique` → `specifier` → builder → `verifier` loop directly at `mallet`'s codebase (`tools/mallet_cli/`, `schemas/`, `skills/`, `templates/`, `examples/`, `integrations/`). Every wave surfaced real, non-obvious failure modes that would have silently bitten autonomous swarms in messy monorepos, low-level systems repos, or math research repos.
+During Waves 1–9 of building `mallet`, we pointed our own adversarial `autocritique` → `specifier` → builder → `verifier` loop directly at `mallet`'s codebase (`tools/mallet_cli/`, `schemas/`, `skills/`, `templates/`, `examples/`, `integrations/`). Every wave surfaced real, non-obvious failure modes that would have silently bitten autonomous swarms in messy monorepos, low-level systems repos, or math research repos.
 
 This report serves as a **field guide for future target-repo swarms**: recognize these failure patterns early and rely on the concrete guardrails now built into `mallet`.
 
@@ -16,7 +16,7 @@ This report serves as a **field guide for future target-repo swarms**: recognize
 
 ---
 
-## Concrete Patterns Mallet Adopts (Wave 1–8 Field Catalog)
+## Concrete Patterns Mallet Adopts (Wave 1–9 Field Catalog)
 
 | Wave | Failure Mode Surfaced | Real-World Impact if Unfixed | Concrete Mallet Guardrail Shipped |
 | :--- | :--- | :--- | :--- |
@@ -46,6 +46,10 @@ This report serves as a **field guide for future target-repo swarms**: recognize
 | **Wave 8** | **`audit-compact` `lens_version` inflation & `mallet next` missing `--min-lens-version`** | Compacting mixed `v1` and `v2` manifests flattened all files up to `v2`, silently skipping files that still needed a `v2` re-audit; `mallet next` lacked `--min-lens-version`. | `compact_audits` partitions snapshots by `lens_version` (dropping lower-version entries only when superseded in a higher bucket) and adds `--prune-deleted`; `mallet next` forwards `--min-lens-version` to `scan_repo`. |
 | **Wave 8** | **Locked/mutable glob overlap & glob-addition dead-end blind spot** | `--allow-mutable` globs could accidentally overlap locked verifier files, and `dead_ends[].invalidated_when` missed newly added files matching watched globs. | `verify-lock create` rejects overlapping locked/mutable globs upfront, and `research check-stale` tracks glob membership changes alongside file hashes. |
 | **Wave 8** | **Hand-authored issue fingerprint drift & silent corrupt state files** | Agents hand-crafting issue JSON/Markdown produced inconsistent fingerprints; corrupted `.mallet/` JSON or malformed `config.json` types crashed downstream commands unpredictably. | `mallet issue create` computes deterministic fingerprints automatically, and `mallet doctor` validates `.mallet/config.json` types and scans all state JSONs (`corrupt_state_files[]`, failing `ok: false`). |
+| **Wave 9** | **TOCTOU gap between `verify-lock check` and running `verifier.sh`** | Separate check-then-run steps allowed a script or concurrent process to mutate locked files between check and execution. | Atomic `mallet verify-lock run` executes pre-check, verifier command, and post-check in a single fail-closed invocation. |
+| **Wave 9** | **`mutation_gate.py` false-positive `STAGE4_PASS` on syntax errors or timeouts** | A broken mutant that failed to parse or timed out exited non-zero and falsely passed the Stage 4 anti-vacuity gate without exercising the invariant. | `mutation_gate.py` adds `--syntax-check-cmd` and `--expect-fail-regex` so mutants only pass Stage 4 when they compile cleanly and trip the exact target invariant. |
+| **Wave 9** | **Closed/PR-linked issues blocking future bugs & `root.glob` monorepo crawl** | Resolved/PR-linked issues stayed in semantic `(lens, scope)` overlap checks, blocking new bugs on the same file; recursive `root.glob()` in `research check-stale` crawled `node_modules/`/`.venv/`. | `issue_validator.py` excludes closed/resolved/PR-linked issues from overlap checks and enforces `check_issue_budget` inside `create_issue`; `research_dedup.py` enumerates via `git ls-files` + ignore filters and adds `--dead-ends-only`. |
+| **Wave 9** | **`audit-compact` temporal inversion across `lens_version` buckets** | Compacting manifests across mixed `lens_version` buckets could let an older higher-version entry mask a newer audit of a modified file. | `compact_audits` preserves chronological recency across `lens_version` buckets, while `mallet experiment summary` and `compare-islands` expose clean cross-island reporting. |
 
 ---
 

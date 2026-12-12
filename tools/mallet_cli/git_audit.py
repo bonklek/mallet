@@ -790,20 +790,20 @@ def collect_audit_history(
 
 
 def compute_git_churn_90d(repo: Path) -> dict[str, int]:
-    """Count commits touching each file in the last 90 days; gracefully returns {} on shallow clones."""
+    """Count commits touching each file in the last 90 days using NUL-delimited -z output; returns {} on shallow clones."""
     shallow_proc = run_git(repo, ["rev-parse", "--is-shallow-repository"], check=False)
     if shallow_proc.returncode == 0 and shallow_proc.stdout.strip().lower() == "true":
         return {}
     proc = run_git(
         repo,
-        ["log", "--since=90 days ago", "--name-only", "--pretty=format:"],
+        ["-c", "core.quotePath=false", "log", "--since=90 days ago", "--name-only", "--pretty=format:", "-z"],
         check=False,
     )
     if proc.returncode != 0 or not proc.stdout:
         return {}
     counts: dict[str, int] = {}
-    for line in proc.stdout.splitlines():
-        path = line.strip()
+    for raw_entry in proc.stdout.split("\0"):
+        path = raw_entry.strip("\r\n")
         if path:
             counts[path] = counts.get(path, 0) + 1
     return counts

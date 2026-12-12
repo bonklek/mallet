@@ -520,6 +520,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_vl_run = vl_sub.add_parser("run", help="Atomically run pre-check, locked verifier command, and post-check.")
     p_vl_run.add_argument("lockfile", type=Path, help="Path to lockfile JSON.")
     p_vl_run.add_argument("--command", dest="verifier_command", default=None, help="Command (only used if lockfile has no stored command).")
+    p_vl_run.add_argument("--verifier-arg", dest="verifier_args", action="append", default=None, help="Safe runtime argument appended to the locked verifier command (repeatable).")
     p_vl_run.add_argument("--timeout", type=int, default=300, help="Execution timeout in seconds (default: 300).")
     p_vl_run.add_argument("--allow-missing-baseline", action="store_true")
     p_vl_run.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
@@ -839,13 +840,16 @@ def main(argv: list[str] | None = None) -> int:
             if args.lock_cmd == "run":
                 from .verifier_guard import run_locked_verifier
 
-                res = run_locked_verifier(
-                    lockfile=args.lockfile,
-                    command=args.verifier_command,
-                    repo=args.repo,
-                    timeout=args.timeout,
-                    allow_missing_baseline=args.allow_missing_baseline,
-                )
+                run_kwargs: dict[str, Any] = {
+                    "lockfile": args.lockfile,
+                    "command": args.verifier_command,
+                    "repo": args.repo,
+                    "timeout": args.timeout,
+                    "allow_missing_baseline": args.allow_missing_baseline,
+                }
+                if args.verifier_args:
+                    run_kwargs["extra_args"] = args.verifier_args
+                res = run_locked_verifier(**run_kwargs)
                 _emit(res, args.format, _render_lock_run_text)
                 return 0 if res.get("ok") else 2
 

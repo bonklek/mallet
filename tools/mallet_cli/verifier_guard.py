@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shlex
 import statistics
 import subprocess
 import time
@@ -40,6 +41,19 @@ _EXCLUDED_OVERRIDE_DIRS = frozenset({
     "target",
     "vendor",
 })
+_EPHEMERAL_CACHE_DIRS = frozenset({
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+})
+
+
+def _is_ephemeral_cache_path(path_part: str) -> bool:
+    norm = path_part.replace("\\", "/")
+    if norm.endswith(".pyc"):
+        return True
+    return any(part in _EPHEMERAL_CACHE_DIRS for part in Path(norm).parts)
 
 
 def _is_within_root(resolved: Path, root: Path) -> bool:
@@ -189,17 +203,21 @@ def create_lock(
 
 
 def _git_dirty_files(repo: Path) -> list[str]:
-    proc = run_git(repo, ["status", "--porcelain", "-uall"], check=False)
+    proc = run_git(repo, ["status", "--porcelain", "-z", "-uall"], check=False)
     if proc.returncode != 0 or not proc.stdout:
         return []
     dirty: list[str] = []
-    for raw_line in proc.stdout.splitlines():
-        if len(raw_line) < 4:
+    tokens = proc.stdout.split("\0")
+    i = 0
+    while i < len(tokens):
+        entry = tokens[i]
+        i += 1
+        if len(entry) < 4:
             continue
-        path_part = raw_line[3:].strip()
-        if " -> " in path_part:
-            path_part = path_part.split(" -> ", 1)[1].strip()
-        path_part = path_part.strip('"')
+        xy = entry[:2]
+        path_part = entry[3:]
+        if xy[0] in ("R", "C") or xy[1] in ("R", "C"):
+            i += 1  # Skip original source path in NUL-delimited rename/copy pair
         if path_part:
             dirty.append(path_part)
     return dirty
@@ -212,10 +230,10 @@ def _git_committed_changes_since(repo: Path, baseline_commit: str) -> tuple[bool
     verify = run_git(repo, ["rev-parse", "--verify", f"{baseline_commit}^{{commit}}"], check=False)
     if verify.returncode != 0:
         return False, []
-    proc = run_git(repo, ["diff", "--name-only", f"{baseline_commit}..HEAD"], check=False)
+    proc = run_git(repo, ["diff", "--name-only", "-z", f"{baseline_commit}..HEAD"], check=False)
     if proc.returncode != 0:
         return False, []
-    return True, [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    return True, [p for p in proc.stdout.split("\0") if p]
 
 
 def _is_override_path(path_part: str) -> bool:
@@ -243,6 +261,7 @@ def _find_env_override_files(repo: Path) -> list[str]:
             "status",
             "--porcelain",
             "--ignored=matching",
+            "-z",
             "--",
             ".env",
             ".env.*",
@@ -270,13 +289,19 @@ def _find_env_override_files(repo: Path) -> list[str]:
         check=False,
     )
     if proc.returncode == 0 and proc.stdout:
-        for raw_line in proc.stdout.splitlines():
-            if len(raw_line) < 4:
+        tokens = proc.stdout.split("\0")
+        i = 0
+        while i < len(tokens):
+            entry = tokens[i]
+            i += 1
+            if len(entry) < 4:
                 continue
-            status_code = raw_line[:2]
+            status_code = entry[:2]
+            path_part = entry[3:]
+            if status_code[0] in ("R", "C") or status_code[1] in ("R", "C"):
+                i += 1
             if status_code not in ("!!", "??"):
                 continue
-            path_part = raw_line[3:].strip().strip('"')
             if path_part.endswith("/"):
                 # Ignored directory (e.g. `.cargo/`); check known override files inside it.
                 dir_rel = path_part.rstrip("/")
@@ -422,6 +447,8 @@ def check_lock(
         for changed_path, reason in candidates:
             if changed_path == lock_rel or changed_path.startswith(".mallet/"):
                 continue
+            if reason == "outside_mutable_allowlist" and _is_ephemeral_cache_path(changed_path):
+                continue
             if changed_path in seen_violation_paths:
                 continue
             if not any(_match_pattern(changed_path, glob) for glob in allowed_globs):
@@ -474,6 +501,7 @@ def run_locked_verifier(
     repo: Path | None = None,
     timeout: int = 300,
     allow_missing_baseline: bool = False,
+    extra_args: list[str] | None = None,
 ) -> dict[str, Any]:
     """Atomically gate verifier execution with pre-check, bounded run, and post-check."""
     if timeout < 1:
@@ -494,6 +522,8 @@ def run_locked_verifier(
     effective_cmd = locked_cmd or cli_cmd
     if not effective_cmd:
         raise ValueError("No verifier command found in lockfile and no --command was provided.")
+    if extra_args:
+        effective_cmd = f"{effective_cmd} {shlex.join(str(a) for a in extra_args)}"
 
     if repo is not None:
         run_cwd = resolve_repo_root(repo, require_git=False)
