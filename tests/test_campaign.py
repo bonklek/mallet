@@ -141,6 +141,41 @@ class TestCampaignAndHighAmbition(unittest.TestCase):
         )
         self.assertNotEqual(bad_id.returncode, 0)
 
+    def test_high_ambition_path_selector_diagnostics(self) -> None:
+        # 1. All --path selectors unmatched under --ambition high + --snapshot worktree -> stop (not run_autocritique)
+        nxt_typo = json.loads(
+            run_mallet(
+                "next",
+                "--ambition", "high",
+                "--snapshot", "worktree",
+                "--path", "src/typo",
+                *self.common,
+            ).stdout
+        )
+        self.assertEqual(nxt_typo["action"], "stop")
+        self.assertIn("No files matched", nxt_typo["reason"])
+        self.assertEqual(nxt_typo["details"]["unmatched_paths"], ["src/typo"])
+        self.assertFalse(nxt_typo["details"]["scope_complete_only"])
+        self.assertEqual(nxt_typo["recommended_command"], "mallet status --snapshot worktree")
+        self.assertTrue(any("src/typo" in w for w in nxt_typo["warnings"]))
+
+        # 2. Mixed valid + typo paths -> run_autocritique still surfaces unmatched_paths warning & scopes --target-paths
+        nxt_mixed = json.loads(
+            run_mallet(
+                "next",
+                "--ambition", "high",
+                "--snapshot", "worktree",
+                "--path", "src/core.py",
+                "--path", "src/typo",
+                *self.common,
+            ).stdout
+        )
+        self.assertEqual(nxt_mixed["action"], "run_autocritique")
+        self.assertEqual(nxt_mixed["details"]["unmatched_paths"], ["src/typo"])
+        self.assertTrue(any("src/typo" in w for w in nxt_mixed["warnings"]))
+        self.assertIn("--target-paths src/core.py", nxt_mixed["recommended_command"])
+        self.assertNotIn("src/typo", nxt_mixed["recommended_command"])
+
 
 if __name__ == "__main__":
     unittest.main()
