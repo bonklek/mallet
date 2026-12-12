@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "run_id": "20261212-arch-ambition-policy",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-12T21:50:43Z",
+  "head_commit": "dff1a890e9f4002536bbd9dcd8bea9febe4a6985",
+  "files": {
+    "tests/test_ambition_policy.py": "dd58dfd676fc52bebd90fbdcf417b7e286cf75c8",
+    "tools/mallet_cli/ambition_policy.py": "fc46391c7829874f5ab1b2b0c2205421ab26c26d",
+    "tools/mallet_cli/autocritique.py": "8f8225fd8568df59530fba3db3a5da794d1123dc",
+    "tools/mallet_cli/campaign.py": "952991f5e2284e567b466da8765f83e1dbb0edf8",
+    "tools/mallet_cli/cli.py": "325309dbe268144b73b587a3a54abe808b4c0db7",
+    "tools/mallet_cli/next_action.py": "4e851ead347a21d58e9b9a4a3e8b5bd132a94cf2"
+  },
+  "findings_summary": "Shipped 4-tier mechanical ambition policy control plane (conservative|standard|high|moonshot) + mallet ambition show|set CLI and enforced gates across campaign, autocritique, and next."
+}
