@@ -9,9 +9,10 @@ from typing import Any
 
 from .ambition_policy import (
     VALID_AMBITIONS,
+    VALID_STRATEGIES,
+    explain_ambition_policy,
     meets_blast_radius_floor,
     meets_impact_floor,
-    resolve_ambition_policy,
 )
 from .autocritique import generate_autocritique_dossier
 from .campaign import list_campaigns
@@ -148,6 +149,7 @@ def compute_next_action(
     min_lens_version: int | None = None,
     snapshot: str | None = None,
     ambition: str | None = None,
+    strategy: str | None = None,
 ) -> dict[str, Any]:
     if mode not in VALID_NEXT_MODES:
         raise ValueError(f"Unsupported mode {mode!r}; expected one of {VALID_NEXT_MODES}")
@@ -155,7 +157,15 @@ def compute_next_action(
     root = resolve_repo_root(repo, require_git=True)
     resolved_state = resolve_state_dir(root, state_dir)
     cfg = load_config(root, state_dir=resolved_state)
-    policy = resolve_ambition_policy(cfg, cli_ambition=ambition)
+    scoped_paths_early = [p for p in (paths or []) if p.strip()]
+    explained = explain_ambition_policy(
+        cfg,
+        cli_ambition=ambition,
+        cli_strategy=strategy,
+        paths=scoped_paths_early or None,
+    )
+    policy = explained["effective_policy"]
+    matched_path_policy = explained["matched_path_policy"]
     resolved_ambition = policy["tier"]
     resolved_snapshot = resolve_snapshot(snapshot, cfg)
     resolved_min_lv = (
@@ -165,6 +175,8 @@ def compute_next_action(
     )
     if lens is None and not lenses and (
         not cfg.get("default_lenses")
+        or strategy is not None
+        or matched_path_policy is not None
         or (ambition is not None and resolved_ambition in ("conservative", "high", "moonshot"))
     ):
         lens_queue = list(policy["prioritize_lenses"])
@@ -357,8 +369,29 @@ def compute_next_action(
                     "details": {"claimable_count": len(selected_claimable), "top_issue": top},
                 }
 
-    # 3b. When ambition policy requires campaigns (`high` / `moonshot` / custom), zoom out to autocritique!
-    if policy["require_campaign"]:
+    # 3b. When ambition policy requires campaigns (`high` / `moonshot` / custom) OR anti-drift auto-ratchet triggers:
+    auto_ratchet_triggered = False
+    consecutive_file_audits = 0
+    max_inc = policy.get("max_consecutive_incremental")
+    if not policy["require_campaign"] and isinstance(max_inc, int) and max_inc > 0:
+        audits_dir = resolved_state / "audits"
+        if audits_dir.is_dir():
+            manifests = sorted(audits_dir.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+            for mf in manifests:
+                try:
+                    mdoc = json.loads(mf.read_text(encoding="utf-8"))
+                except Exception:
+                    continue
+                if isinstance(mdoc, dict) and mdoc.get("scope_type", "file") == "file":
+                    consecutive_file_audits += 1
+                else:
+                    break
+            if consecutive_file_audits >= max_inc and not list_campaigns(
+                repo=root, state_dir=resolved_state, status_filter="active"
+            ):
+                auto_ratchet_triggered = True
+
+    if policy["require_campaign"] or auto_ratchet_triggered:
         matched_scoped = [p for p in scoped_paths if p not in unmatched_paths]
         target_paths_flag = (
             " --target-paths " + " ".join(matched_scoped) if matched_scoped else ""
@@ -370,18 +403,27 @@ def compute_next_action(
             paths=matched_scoped or None,
             max_areas=3,
             ambition=resolved_ambition,
+            strategy=policy["strategy"],
+        )
+        reason_msg = (
+            f"Anti-drift auto-ratchet triggered ({consecutive_file_audits} consecutive file-level audits >= "
+            f"max_consecutive_incremental={max_inc}); zoom out to strategic autocritique (AREAS)."
+            if auto_ratchet_triggered
+            else (
+                f"Ambition policy (tier={resolved_ambition}, strategy={policy['strategy']}, "
+                f"min_impact={policy['min_impact_tier']}, min_blast_radius={policy['min_blast_radius']}) "
+                "requires a qualifying campaign or issue; run strategic autocritique (AREAS) and initialize a campaign."
+            )
         )
         return {
             "action": "run_autocritique",
             "lens": "autocritique",
             "mode": mode,
             "ambition": resolved_ambition,
+            "strategy": policy["strategy"],
+            "matched_path_policy": matched_path_policy,
             "ambition_policy": policy,
-            "reason": (
-                f"Ambition policy (tier={resolved_ambition}, min_impact={policy['min_impact_tier']}, "
-                f"min_blast_radius={policy['min_blast_radius']}) requires a qualifying campaign or issue; "
-                "run strategic autocritique (AREAS) and initialize a campaign instead of file-level nits."
-            ),
+            "reason": reason_msg,
             "targets": ["skills/mallet-autocritique/SKILL.md"],
             "recommended_command": (
                 "mallet campaign init --campaign-id <id> --title <title> --area <area> --north-star <metric>"
@@ -391,6 +433,9 @@ def compute_next_action(
             "details": {
                 "skill": "skills/mallet-autocritique/SKILL.md",
                 "campaign_skill": "skills/mallet-campaign/SKILL.md",
+                "auto_ratchet_triggered": auto_ratchet_triggered,
+                "consecutive_file_audits": consecutive_file_audits,
+                "matched_path_policy": matched_path_policy,
                 "scoped_paths": scoped_paths,
                 "unmatched_paths": unmatched_paths,
                 "strategic_dossier": {
