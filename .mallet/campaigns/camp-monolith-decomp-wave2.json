@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "campaign_id": "camp-monolith-decomp-wave2",
+  "title": "Decompose git_audit.py + Hardware Fingerprinting & Lean 4 Lemma DAG Scheduler",
+  "area": "git_audit.py monolith (1658 LOC) + benchmark hardware drift guard + Lean 4 sorry dependency scheduling",
+  "north_star": "Cut git_audit.py by >= 300 LOC via git_snapshot.py, ship hw_fingerprint.py, and ship Lean 4 lemma_dag_scheduler.py with 100% pass across >= 29 test modules",
+  "impact_tier": "breakthrough",
+  "blast_radius": "subsystem",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "efficiency",
+    "math-proof"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/git_audit.py",
+    "tools/mallet_cli/git_snapshot.py",
+    "tools/mallet_cli/hw_fingerprint.py",
+    "templates/math-proof/lemma_dag_scheduler.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Extract git_snapshot.py from git_audit.py (-300+ LOC, 100% re-export parity)",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_git_audit.py tests/test_monorepo_feedback.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Extracted low-level git/snapshot primitives into tools/mallet_cli/git_snapshot.py (git_audit.py 1658 -> 1258 LOC, -400 LOC, 23/23 pass)",
+      "created_at": "2026-12-12T23:21:42Z",
+      "updated_at": "2026-12-12T23:25:09Z"
+    },
+    {
+      "index": 1,
+      "title": "Build hardware fingerprint & benchmark drift comparator (tools/mallet_cli/hw_fingerprint.py + tests/test_hw_fingerprint.py)",
+      "lens": "efficiency",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_hw_fingerprint.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Shipped zero-dependency hardware fingerprint & benchmark drift comparator tools/mallet_cli/hw_fingerprint.py + tests/test_hw_fingerprint.py (3/3 pass)",
+      "created_at": "2026-12-12T23:21:43Z",
+      "updated_at": "2026-12-12T23:25:09Z"
+    },
+    {
+      "index": 2,
+      "title": "Build Lean 4 sorry lemma DAG scheduler (templates/math-proof/lemma_dag_scheduler.py + tests/test_lemma_dag_scheduler.py)",
+      "lens": "math-proof",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_lemma_dag_scheduler.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Shipped zero-dependency Lean 4 sorry lemma DAG scheduler templates/math-proof/lemma_dag_scheduler.py + tests/test_lemma_dag_scheduler.py (4/4 pass)",
+      "created_at": "2026-12-12T23:21:43Z",
+      "updated_at": "2026-12-12T23:25:09Z"
+    }
+  ],
+  "closed_at": "2026-12-12T23:25:09Z",
+  "close_reason": "All 3 parallel milestones complete: 29/29 test modules pass in 21.8s.",
+  "created_at": "2026-12-12T23:21:42Z",
+  "updated_at": "2026-12-12T23:25:09Z"
+}
