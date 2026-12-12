@@ -235,12 +235,38 @@ def _extract_anchor_tokens(text: str) -> set[str]:
 
 
 def _extract_negated_modals(text: str) -> Counter[str]:
-    """Count case-insensitive negated modal/requirement phrases in prose outside fenced code blocks."""
+    """Count case-insensitive negated modal/requirement phrases in prose outside fenced code blocks.
+
+    Joins soft line breaks within contiguous prose paragraphs while preserving paragraph
+    boundaries (blank lines) and fenced code block boundaries.
+    """
     prose_lines, _ = _strip_frontmatter_and_fences(text)
+    paragraphs: list[str] = []
+    buf: list[str] = []
+    prev_lineno: int | None = None
+
+    for lineno, raw_line in prose_lines:
+        stripped = raw_line.strip()
+        if not stripped:
+            if buf:
+                paragraphs.append(" ".join(buf))
+                buf = []
+            prev_lineno = None
+            continue
+        if prev_lineno is not None and lineno != prev_lineno + 1:
+            # Fenced code block or frontmatter gap separated these lines
+            if buf:
+                paragraphs.append(" ".join(buf))
+                buf = []
+        buf.append(stripped)
+        prev_lineno = lineno
+    if buf:
+        paragraphs.append(" ".join(buf))
+
     counts: Counter[str] = Counter()
-    for _, raw_line in prose_lines:
-        no_code_line = _INLINE_CODE_RE.sub(" ", raw_line)
-        for m in _NEGATED_MODAL_RE.finditer(no_code_line):
+    for para in paragraphs:
+        no_code_para = _INLINE_CODE_RE.sub(" ", para)
+        for m in _NEGATED_MODAL_RE.finditer(no_code_para):
             phrase = " ".join(m.group(0).lower().split())
             counts[phrase] += 1
     return counts

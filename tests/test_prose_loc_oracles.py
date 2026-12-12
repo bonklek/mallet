@@ -225,6 +225,28 @@ class TestProseAndLocOracles(unittest.TestCase):
         self.assertFalse(data["comparison"]["ok"])
         self.assertEqual(data["comparison"]["verdict"], "TEST_COUNT_DROPPED")
 
+    def test_prose_oracle_soft_wrap_negation_and_paragraph_boundaries(self) -> None:
+        # Soft-wrapped Markdown paragraph (`must\nnot`) caught in both directions
+        wrapped = "Operators must\nnot run before review.\n"
+        unwrapped_pos = "Operators must run before review.\n"
+
+        wrap_rm = prose_audit_oracle.check_meaning_preservation(wrapped, unwrapped_pos)
+        self.assertFalse(wrap_rm["preserved"])
+        self.assertEqual(wrap_rm["removed_negations"], ["must not"])
+
+        wrap_add = prose_audit_oracle.check_meaning_preservation(unwrapped_pos, wrapped)
+        self.assertFalse(wrap_add["preserved"])
+        self.assertEqual(wrap_add["added_negations"], ["must not"])
+
+        # Blank-line paragraph break and fenced code gap stay separate
+        split_para = "Operators must\n\nnot run before review.\n"
+        para_check = prose_audit_oracle.check_meaning_preservation(split_para, unwrapped_pos)
+        self.assertEqual(para_check["removed_negations"], [])
+
+        fenced_gap = "Operators must\n```\ncode\n```\nnot run before review.\n"
+        fence_check = prose_audit_oracle.check_meaning_preservation(fenced_gap, unwrapped_pos)
+        self.assertEqual(fence_check["removed_negations"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
