@@ -9,11 +9,13 @@ from typing import Any
 
 from .experiment_ledger import list_experiments
 from .git_audit import (
+    _all_contract_patterns,
     _matches_path_scope,
     _parse_lens_version,
     compute_git_churn_90d,
     list_snapshot_blobs,
     load_config,
+    load_ignore_patterns,
     resolve_repo_root,
     resolve_snapshot,
     resolve_state_dir,
@@ -252,7 +254,13 @@ def compute_next_action(
     # 5. Scan across lens rotation queue (compute blobs + 90d churn ONCE across all lenses)
     checked_lenses: list[str] = []
     last_summary: dict[str, Any] = {}
-    shared_blobs = list_snapshot_blobs(root, snapshot=resolved_snapshot)
+    shared_blobs = list_snapshot_blobs(
+        root,
+        snapshot=resolved_snapshot,
+        paths=paths,
+        ignore_patterns=load_ignore_patterns(root, state_dir=resolved_state),
+        contract_patterns=_all_contract_patterns(cfg),
+    )
     shared_churn = compute_git_churn_90d(root)
     for candidate_lens in lens_queue:
         checked_lenses.append(candidate_lens)

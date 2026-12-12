@@ -402,57 +402,129 @@ def resolve_snapshot(snapshot: str | None, cfg: dict[str, Any] | None = None) ->
     return norm
 
 
-def _batch_hash_object(repo: Path, rel_paths: list[str]) -> dict[str, str]:
-    """Compute git blob SHAs for repo-relative on-disk files in a single subprocess."""
+def _batch_hash_object(
+    repo: Path,
+    rel_paths: list[str],
+    *,
+    allow_vanished: bool = False,
+) -> dict[str, str]:
+    """Compute git blob SHAs for repo-relative on-disk files in a single subprocess.
+
+    When allow_vanished=True, files that disappear from disk between inventory and
+    hashing are dropped and the batch is retried (up to 3 attempts), while genuine
+    read failures on still-existing files raise GitError immediately.
+    """
     if not rel_paths:
         return {}
-    file_blobs: dict[str, str] = {}
     if any("\n" in p or "\r" in p for p in rel_paths):
+        file_blobs: dict[str, str] = {}
         for rel_path in rel_paths:
-            blob_proc = run_git(repo, ["hash-object", str(repo / rel_path)], check=True)
+            if allow_vanished and not (repo / rel_path).is_file():
+                continue
+            try:
+                blob_proc = run_git(repo, ["hash-object", str(repo / rel_path)], check=True)
+            except GitError:
+                if allow_vanished and not (repo / rel_path).is_file():
+                    continue
+                raise
             file_blobs[rel_path] = blob_proc.stdout.strip()
         return file_blobs
 
-    stdin_text = "\n".join(rel_paths) + "\n"
-    proc = subprocess.run(
-        ["git", "-C", str(repo), "hash-object", "--stdin-paths"],
-        input=stdin_text,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    if proc.returncode != 0:
-        raise GitError(f"git hash-object --stdin-paths failed: {proc.stderr.strip()}")
-    shas = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-    if len(shas) != len(rel_paths):
-        raise GitError(
-            f"git hash-object --stdin-paths returned {len(shas)} SHAs for {len(rel_paths)} files"
+    remaining = list(rel_paths)
+    for _attempt in range(3):
+        if not remaining:
+            return {}
+        stdin_text = "\n".join(remaining) + "\n"
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "hash-object", "--stdin-paths"],
+            input=stdin_text,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
-    for rel_path, sha in zip(rel_paths, shas):
-        file_blobs[rel_path] = sha
-    return file_blobs
+        if proc.returncode == 0:
+            shas = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+            if len(shas) != len(remaining):
+                raise GitError(
+                    f"git hash-object --stdin-paths returned {len(shas)} SHAs for {len(remaining)} files"
+                )
+            return dict(zip(remaining, shas))
+
+        if allow_vanished:
+            still_present = [p for p in remaining if (repo / p).is_file()]
+            if len(still_present) < len(remaining):
+                remaining = still_present
+                continue
+
+        raise GitError(f"git hash-object --stdin-paths failed: {proc.stderr.strip()}")
+
+    raise GitError("git hash-object --stdin-paths failed after retries due to concurrent filesystem changes")
 
 
-def list_snapshot_blobs(repo: Path, snapshot: str = "head") -> dict[str, str]:
-    """Return {repo_rel_path: blob_sha} for either HEAD or the current on-disk worktree."""
+def _all_contract_patterns(cfg: dict[str, Any], lens: str | None = None) -> list[str]:
+    """Return declared contract path/glob patterns from config (optionally filtered by lens)."""
+    raw = cfg.get("contract_dependencies")
+    if not isinstance(raw, list):
+        return []
+    patterns: list[str] = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        if lens is not None:
+            raw_lenses = entry.get("lenses")
+            if isinstance(raw_lenses, list) and raw_lenses and lens not in raw_lenses:
+                continue
+        for c in entry.get("contracts") or []:
+            if isinstance(c, str) and c.strip():
+                patterns.append(c.strip())
+    return patterns
+
+
+def list_snapshot_blobs(
+    repo: Path,
+    snapshot: str = "head",
+    *,
+    paths: list[str] | None = None,
+    ignore_patterns: list[str] | None = None,
+    contract_patterns: list[str] | None = None,
+) -> dict[str, str]:
+    """Return {repo_rel_path: blob_sha} for either HEAD or the current on-disk worktree.
+
+    In worktree mode, ignore_patterns are excluded before hashing, and when paths is
+    provided, untracked files outside paths (and outside declared contract_patterns)
+    are skipped before hashing so transient files outside the scan scope never break
+    worktree scans while preserving tracked rename detection and contract invalidation.
+    """
     resolved = resolve_snapshot(snapshot)
     if resolved == "head":
         return list_tracked_blobs(repo, ref="HEAD")
 
-    # worktree: tracked + non-ignored untracked files that exist on disk
+    scoped_paths = [p for p in (paths or []) if p.strip()]
+    ign = [p for p in (ignore_patterns or []) if p]
+    c_pats = [p for p in (contract_patterns or []) if p]
+
     seen: dict[str, None] = {}
-    for git_args in (
-        ["ls-files", "-z"],
-        ["ls-files", "--others", "--exclude-standard", "-z"],
+    for is_untracked, git_args in (
+        (False, ["ls-files", "-z"]),
+        (True, ["ls-files", "--others", "--exclude-standard", "-z"]),
     ):
         proc = run_git(repo, git_args, check=False)
         if proc.returncode != 0 or not proc.stdout:
             continue
         for entry in proc.stdout.split("\0"):
-            if entry and (repo / entry).is_file():
+            if not entry:
+                continue
+            if ign and any(_match_pattern(entry, pat) for pat in ign):
+                continue
+            if is_untracked and scoped_paths:
+                in_scope = _matches_path_scope(entry, scoped_paths)
+                in_contracts = bool(c_pats) and any(_match_pattern(entry, cp) for cp in c_pats)
+                if not in_scope and not in_contracts:
+                    continue
+            if (repo / entry).is_file():
                 seen[entry] = None
-    return _batch_hash_object(repo, sorted(seen.keys()))
+    return _batch_hash_object(repo, sorted(seen.keys()), allow_vanished=True)
 
 
 def _portable_manifest_ref(manifest_abs: Path, root: Path, state_dir: Path) -> str:
@@ -1056,14 +1128,20 @@ def scan_repo(
     resolved_state = resolve_state_dir(root, state_dir)
     cfg = load_config(root, state_dir=resolved_state)
     resolved_snapshot = resolve_snapshot(snapshot, cfg)
-    all_blobs = (
-        precomputed_blobs
-        if precomputed_blobs is not None
-        else list_snapshot_blobs(root, snapshot=resolved_snapshot)
-    )
     patterns = load_ignore_patterns(root, state_dir=resolved_state)
     priority_paths = [str(p) for p in cfg.get("priority_paths", []) if p]
     contract_rules = _applicable_contract_rules(cfg, lens)
+    all_blobs = (
+        precomputed_blobs
+        if precomputed_blobs is not None
+        else list_snapshot_blobs(
+            root,
+            snapshot=resolved_snapshot,
+            paths=paths,
+            ignore_patterns=patterns,
+            contract_patterns=_all_contract_patterns(cfg, lens=lens),
+        )
+    )
     churn_map = precomputed_churn if precomputed_churn is not None else compute_git_churn_90d(root)
 
     audited_by_path, audited_by_blob, prior_runs = collect_audit_history(
