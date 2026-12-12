@@ -1,0 +1,178 @@
+"""Tests for prose_audit_oracle.py and loc_reduction_oracle.py."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+LENSES_DIR = REPO_ROOT / "templates" / "lenses"
+if str(LENSES_DIR) not in sys.path:
+    sys.path.insert(0, str(LENSES_DIR))
+
+import loc_reduction_oracle
+import prose_audit_oracle
+
+
+class TestProseAndLocOracles(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_prose_oracle_unweighted_metrics_and_fence_validation(self) -> None:
+        md = (
+            "# Spec\n\n"
+            "This sentence is basically very long and obviously keeps going on and on "
+            "with extra filler words so that it easily exceeds the twenty eight word limit "
+            "and triggers an over-limit sentence warning.\n\n"
+            "You should probably run `mallet doctor` before editing.\n\n"
+            "```python\n"
+            "# Code inside fences should basically be ignored and could maybe have long lines\n"
+            "x = 1\n"
+            "```\n"
+        )
+        metrics = prose_audit_oracle.analyze_prose_text(md, max_sentence_words=28)
+        self.assertEqual(metrics["sentence_count"], 2)
+        self.assertEqual(metrics["over_limit_sentence_count"], 1)
+        self.assertEqual(metrics["over_limit_sentences"][0]["line"], 3)
+        self.assertEqual(metrics["hedge_hit_count"], 2)  # basically, obviously (fence ignored)
+        self.assertEqual(metrics["ambiguous_modal_count"], 1)  # should probably (fence ignored)
+        self.assertEqual(metrics["unbalanced_code_fences"], 0)
+
+        # Unbalanced code fence is detected
+        unbalanced = prose_audit_oracle.analyze_prose_text("Intro.\n\n```bash\necho hi\n")
+        self.assertEqual(unbalanced["unbalanced_code_fences"], 1)
+
+    def test_prose_oracle_meaning_preservation_pass_and_fail_cli(self) -> None:
+        before_text = (
+            "Workers MUST run `mallet verify-lock check` and NEVER skip the 50ms timeout "
+            "documented at https://example.org/spec.\n"
+        )
+        # Rewritten for clarity while retaining all technical tokens & normative keywords
+        good_after = (
+            "Before merging, workers MUST execute `mallet verify-lock check`.\n"
+            "They MUST NEVER bypass the 50ms timeout (see https://example.org/spec).\n"
+        )
+        good_res = prose_audit_oracle.check_meaning_preservation(before_text, good_after)
+        self.assertTrue(good_res["preserved"])
+        self.assertEqual(good_res["retention_ratio"], 1.0)
+        self.assertEqual(good_res["dropped_tokens"], [])
+
+        # Gaming attempt: drops NEVER, 50ms, and command token
+        bad_after = "Workers run checks and follow the timeout policy.\n"
+        bad_res = prose_audit_oracle.check_meaning_preservation(before_text, bad_after)
+        self.assertFalse(bad_res["preserved"])
+        self.assertIn("NEVER", bad_res["dropped_tokens"])
+        self.assertIn("50ms", bad_res["dropped_tokens"])
+        self.assertIn("`mallet verify-lock check`", bad_res["dropped_tokens"])
+
+        # CLI --json --before exits 0 on preserved, 1 on dropped constraints
+        before_path = self.root / "before.md"
+        good_path = self.root / "good.md"
+        bad_path = self.root / "bad.md"
+        before_path.write_text(before_text, encoding="utf-8")
+        good_path.write_text(good_after, encoding="utf-8")
+        bad_path.write_text(bad_after, encoding="utf-8")
+
+        p_good = subprocess.run(
+            [
+                sys.executable,
+                str(LENSES_DIR / "prose_audit_oracle.py"),
+                str(good_path),
+                "--before",
+                str(before_path),
+                "--json",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(p_good.returncode, 0, p_good.stderr)
+        self.assertTrue(json.loads(p_good.stdout)["meaning_preservation"]["preserved"])
+
+        p_bad = subprocess.run(
+            [
+                sys.executable,
+                str(LENSES_DIR / "prose_audit_oracle.py"),
+                str(bad_path),
+                "--before",
+                str(before_path),
+                "--json",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(p_bad.returncode, 1)
+        self.assertFalse(json.loads(p_bad.stdout)["meaning_preservation"]["preserved"])
+
+    def test_loc_oracle_metrics_duplicates_and_fail_closed_test_count_drop(self) -> None:
+        src_dir = self.root / "src"
+        src_dir.mkdir()
+        dup_block = (
+            "def helper(x):\n"
+            "    y = x + 1\n"
+            "    z = y * 2\n"
+            "    return z - 3\n"
+        )
+        (src_dir / "a.py").write_text(
+            "# comment line\n\n" + dup_block + "\ndef test_one():\n    assert helper(1) == 1\n",
+            encoding="utf-8",
+        )
+        (src_dir / "b.py").write_text(
+            dup_block + "\ndef test_two():\n    assert helper(2) == 3\n",
+            encoding="utf-8",
+        )
+
+        before = loc_reduction_oracle.analyze_loc([src_dir])
+        self.assertEqual(before["file_count"], 2)
+        self.assertEqual(before["source_loc"], 12)
+        self.assertEqual(before["max_file_loc"], 6)
+        self.assertEqual(before["duplicate_block_lines"], 4)
+        self.assertEqual(before["test_case_count"], 2)
+
+        # Collapse duplicate block while keeping both tests -> LOC_REDUCED, ok=True
+        (src_dir / "b.py").write_text(
+            "from a import helper\ndef test_two():\n    assert helper(2) == 3\n",
+            encoding="utf-8",
+        )
+        after_good = loc_reduction_oracle.analyze_loc([src_dir])
+        cmp_good = loc_reduction_oracle.compare_loc_snapshots(before, after_good)
+        self.assertTrue(cmp_good["ok"])
+        self.assertEqual(cmp_good["verdict"], "LOC_REDUCED")
+        self.assertLess(cmp_good["source_loc_delta"], 0)
+        self.assertEqual(cmp_good["duplicate_block_lines_delta"], -4)
+        self.assertEqual(cmp_good["test_case_delta"], 0)
+
+        # Gaming attempt: delete a test to reduce LOC -> fail closed TEST_COUNT_DROPPED
+        (src_dir / "b.py").write_text("from a import helper\n", encoding="utf-8")
+        before_json = self.root / "before.json"
+        before_json.write_text(json.dumps(before), encoding="utf-8")
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(LENSES_DIR / "loc_reduction_oracle.py"),
+                str(src_dir),
+                "--before-json",
+                str(before_json),
+                "--json",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 1)
+        data = json.loads(proc.stdout)
+        self.assertFalse(data["comparison"]["ok"])
+        self.assertEqual(data["comparison"]["verdict"], "TEST_COUNT_DROPPED")
+
+
+if __name__ == "__main__":
+    unittest.main()
