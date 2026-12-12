@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -42,17 +43,27 @@ def run_doctor(
         }
     )
 
-    # 2. Git CLI availability
-    target = (repo or Path.cwd()).resolve()
-    git_ver = run_git(target, ["--version"], check=False)
-    git_ok = git_ver.returncode == 0
+    # 2. Git CLI availability (invoke without -C so a missing --repo path doesn't misreport git_cli)
+    try:
+        git_ver = subprocess.run(
+            ["git", "--version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        git_ok = git_ver.returncode == 0
+        git_detail = git_ver.stdout.strip() if git_ok else (git_ver.stderr.strip() or "git not found")
+    except OSError as exc:
+        git_ok = False
+        git_detail = str(exc)
     if not git_ok:
         overall_ok = False
     checks.append(
         {
             "name": "git_cli",
             "ok": git_ok,
-            "detail": git_ver.stdout.strip() if git_ok else (git_ver.stderr.strip() or "git not found"),
+            "detail": git_detail,
         }
     )
 

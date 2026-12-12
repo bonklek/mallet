@@ -26,32 +26,28 @@ from typing import Any
 
 STANDARD_AXIOMS = frozenset({"propext", "Classical.choice", "Quot.sound"})
 
-# Matches: `'Foo.bar' depends on axioms: [propext, Classical.choice, Quot.sound]`
-_DEPENDS_RE = re.compile(
-    r"^'(?P<name>[^']+)'\s+depends on axioms:\s*\[(?P<axioms>[^\]]*)\]\s*$"
-)
-# Matches: `'Foo.bar' does not depend on any axioms`
-_NO_AXIOMS_RE = re.compile(
-    r"^'(?P<name>[^']+)'\s+does not depend on any axioms\s*$"
+# Matches optional `<file>:<line>:<col>: info:` / `info: <file>:<line>:<col>:` prefixes
+# and supports both single-line and wrapped multi-line `[...]` axiom lists.
+_PREFIX = r"(?:^|\n)[ \t]*(?:(?:info:[ \t]*)?(?:[^\n:]+:\d+:\d+:[ \t]*)?(?:info:[ \t]*)?)?"
+_AXIOM_ENTRY_RE = re.compile(
+    _PREFIX
+    + r"'(?P<name>[^'\n]+)'[ \t]+"
+    + r"(?:depends on axioms:[ \t]*\[(?P<axioms>[^\]]*)\]|(?P<none>does not depend on any axioms))",
+    re.DOTALL,
 )
 
 
 def parse_print_axioms(text: str) -> list[dict[str, Any]]:
     """Extract all `#print axioms` theorem reports from Lean output."""
     reports: list[dict[str, Any]] = []
-    for raw_line in text.splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        m_dep = _DEPENDS_RE.match(line)
-        if m_dep:
-            raw_axioms = m_dep.group("axioms").strip()
+    for match in _AXIOM_ENTRY_RE.finditer(text):
+        name = match.group("name").strip()
+        if match.group("none") is not None:
+            reports.append({"theorem": name, "axioms": []})
+        else:
+            raw_axioms = (match.group("axioms") or "").strip()
             axioms = [a.strip() for a in raw_axioms.split(",") if a.strip()] if raw_axioms else []
-            reports.append({"theorem": m_dep.group("name"), "axioms": axioms})
-            continue
-        m_none = _NO_AXIOMS_RE.match(line)
-        if m_none:
-            reports.append({"theorem": m_none.group("name"), "axioms": []})
+            reports.append({"theorem": name, "axioms": axioms})
     return reports
 
 

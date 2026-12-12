@@ -448,6 +448,50 @@ class TestVerifierGuardExtra(unittest.TestCase):
         self.assertFalse(comp_res["ok"])
         self.assertEqual(comp_res["reason"], "compound_command_extra_args")
 
+    def test_bug_audit_repros_bool_nan_samples_prefix_boundary_and_missing_bin(self) -> None:
+        # Repro 1: _load_samples / compare_benchmarks must reject booleans and non-finite NaN/Inf
+        b_bool = self.repo / "b_bool.json"
+        c_ok = self.repo / "c_ok.json"
+        b_bool.write_text(json.dumps([True, False, True, False, True]), encoding="utf-8")
+        c_ok.write_text(json.dumps([1.0, 2.0, 3.0, 4.0, 5.0]), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            compare_benchmarks(b_bool, c_ok, min_runs=5)
+
+        b_nan = self.repo / "b_nan.json"
+        b_nan.write_text("[100.0, NaN, 100.0, 100.0, 100.0]", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            compare_benchmarks(b_nan, c_ok, min_runs=5)
+
+        # Repro 2: allowed_arg_prefixes=["--out"] must NOT allow unrelated flag "--output-evil=1"
+        optin_lock = Path(
+            create_lock(
+                run_id="prefix-boundary-1",
+                files=["bench/verifier.sh"],
+                repo=self.repo,
+                command="sh bench/verifier.sh",
+                allow_extra_args=True,
+                allowed_arg_prefixes=["--out"],
+            )["lockfile_abs"]
+        )
+        prefix_bypass = run_locked_verifier(optin_lock, repo=self.repo, extra_args=["--output-evil=1"])
+        self.assertFalse(prefix_bypass["ok"])
+        self.assertEqual(prefix_bypass["reason"], "disallowed_verifier_arg")
+
+        # Repro 3: run_locked_verifier with extra_args and nonexistent binary returns structured result (no crash)
+        missing_bin_lock = Path(
+            create_lock(
+                run_id="missing-bin-1",
+                files=["bench/verifier.sh"],
+                repo=self.repo,
+                command="mallet_definitely_nonexistent_binary_xyz",
+                allow_extra_args=True,
+            )["lockfile_abs"]
+        )
+        res_missing = run_locked_verifier(missing_bin_lock, repo=self.repo, extra_args=["--flag"])
+        self.assertFalse(res_missing["ok"])
+        self.assertEqual(res_missing["exit_code"], 127)
+        self.assertIsNotNone(res_missing["post_check"])
+
     def test_paired_interleaved_compare_defeats_thermal_drift(self) -> None:
         # +50% linear thermal drift across 6 trials, with a consistent 5% per-trial speedup
         base_samples = [100.0, 110.0, 120.0, 130.0, 140.0, 150.0]

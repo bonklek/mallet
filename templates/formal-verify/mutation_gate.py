@@ -99,6 +99,7 @@ def run_mutation_gate(
             }
 
     original_bytes = target.read_bytes()
+    original_mode = target.stat().st_mode
     original_sha = _sha256(original_bytes)
 
     # 1. Baseline verification (must PASS)
@@ -133,23 +134,34 @@ def run_mutation_gate(
             if m_rc != 0 or m_to:
                 errors.append(f"mutant command failed with exit code {m_rc}: {_tail(m_err or m_out)}")
             else:
-                mutated_bytes = target.read_bytes()
-                if _sha256(mutated_bytes) == original_sha:
-                    errors.append("mutant command produced no byte change in target (no-op mutation)")
+                if not target.is_file():
+                    errors.append("mutant command deleted or replaced target file (no valid mutated file)")
                 else:
-                    mutation_applied = True
+                    try:
+                        mutated_bytes = target.read_bytes()
+                    except OSError as exc:
+                        errors.append(f"failed to read mutated target file: {exc}")
+                    else:
+                        if _sha256(mutated_bytes) == original_sha:
+                            errors.append("mutant command produced no byte change in target (no-op mutation)")
+                        else:
+                            mutation_applied = True
         else:
             assert search is not None and replace is not None
-            text = original_bytes.decode("utf-8")
-            if search not in text:
-                errors.append("search pattern not found in target file (no-op mutation)")
+            try:
+                text = original_bytes.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                errors.append(f"target file is not valid UTF-8 for --search/--replace: {exc}")
             else:
-                mutated_text = text.replace(search, replace, count)
-                if mutated_text == text:
-                    errors.append("search/replace produced no change in target file (no-op mutation)")
+                if search not in text:
+                    errors.append("search pattern not found in target file (no-op mutation)")
                 else:
-                    target.write_text(mutated_text, encoding="utf-8")
-                    mutation_applied = True
+                    mutated_text = text.replace(search, replace, count)
+                    if mutated_text == text:
+                        errors.append("search/replace produced no change in target file (no-op mutation)")
+                    else:
+                        target.write_text(mutated_text, encoding="utf-8")
+                        mutation_applied = True
 
         if mutation_applied and syntax_check_cmd is not None:
             s_rc, s_out, s_err, s_to = _run_shell(syntax_check_cmd, cwd=cwd, timeout=timeout)
@@ -165,6 +177,10 @@ def run_mutation_gate(
             mut_rc, mut_out, mut_err, mut_timed_out = _run_shell(verifier_cmd, cwd=cwd, timeout=timeout)
     finally:
         target.write_bytes(original_bytes)
+        try:
+            target.chmod(original_mode)
+        except OSError:
+            pass
         restored_cleanly = _sha256(target.read_bytes()) == original_sha
 
     if not restored_cleanly:

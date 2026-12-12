@@ -620,6 +620,37 @@ class TestGitAuditProvenance(unittest.TestCase):
         self.assertEqual(scan["summary"]["up_to_date"], 25)
         self.assertEqual(scan["files"], [])
 
+    def test_same_second_higher_lens_version_wins_over_alphabetically_later_v1_run_id(self) -> None:
+        run_mallet("init", "--repo", str(self.repo))
+        # Record v2 with run_id 'aaa-v2' and v1 with run_id 'zzz-v1' at the exact same created_at timestamp
+        rec_v2 = json.loads(
+            run_mallet(
+                "record-audit", "--lens", "bug-audit", "--lens-version", "2",
+                "--files", "src/auth.py", "--run-id", "aaa-v2", "--repo", str(self.repo), "--format", "json",
+            ).stdout
+        )
+        rec_v1 = json.loads(
+            run_mallet(
+                "record-audit", "--lens", "bug-audit", "--lens-version", "1",
+                "--files", "src/auth.py", "--run-id", "zzz-v1", "--repo", str(self.repo), "--format", "json",
+            ).stdout
+        )
+        ts = "2026-07-01T12:00:00Z"
+        for p in (self.repo / rec_v2["manifest_path"], self.repo / rec_v1["manifest_path"]):
+            doc = json.loads(p.read_text(encoding="utf-8"))
+            doc["created_at"] = ts
+            p.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+
+        scan = json.loads(
+            run_mallet(
+                "scan", "--lens", "bug-audit", "--min-lens-version", "2",
+                "--history-depth", "0", "--repo", str(self.repo), "--format", "json",
+            ).stdout
+        )
+        # src/auth.py was audited at v2 in that same second -> MUST be up_to_date, NOT stale_lens_version!
+        self.assertNotIn("src/auth.py", [f["path"] for f in scan["files"]])
+        self.assertEqual(scan["summary"]["up_to_date"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,6 +9,7 @@ from typing import Any
 from .experiment_ledger import list_experiments
 from .git_audit import (
     _extract_manifest_files,
+    _parse_lens_version,
     batch_read_git_blobs,
     is_ignored,
     list_tracked_blobs,
@@ -60,7 +61,13 @@ def _load_all_manifests(repo: Path, state_dir: Path) -> list[dict[str, Any]]:
                     found.setdefault(key, data)
 
     manifests = list(found.values())
-    manifests.sort(key=lambda m: (str(m.get("created_at", "")), str(m.get("run_id", ""))))
+    manifests.sort(
+        key=lambda m: (
+            str(m.get("created_at", "")),
+            _parse_lens_version(m.get("lens_version", 1)),
+            str(m.get("run_id", "")),
+        )
+    )
     return manifests
 
 
@@ -69,6 +76,7 @@ def collect_status(
     state_dir: Path | None = None,
     max_age_days: int = 90,
     forge_json: Path | None = None,
+    precomputed_stale: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
@@ -130,7 +138,11 @@ def collect_status(
         for de in e.get("dead_ends", [])
         if isinstance(de, dict) and de.get("status", "active") == "active"
     )
-    stale_report = check_stale_dead_ends(repo=root, max_age_days=max_age_days, state_dir=resolved_state)
+    stale_report = (
+        precomputed_stale
+        if precomputed_stale is not None
+        else check_stale_dead_ends(repo=root, max_age_days=max_age_days, state_dir=resolved_state)
+    )
 
     # 3. Active verifier locks
     locks_dir = resolved_state / "locks"

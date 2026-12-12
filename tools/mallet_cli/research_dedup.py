@@ -16,6 +16,7 @@ from .git_audit import (
     _display_path,
     _match_pattern,
     atomic_write_json,
+    ensure_contained_path,
     load_ignore_patterns,
     resolve_repo_root,
     resolve_state_dir,
@@ -495,7 +496,7 @@ def _snapshot_watched_file_hashes(
                 if target.is_file():
                     snapshots[rel] = hashlib.sha256(target.read_bytes()).hexdigest()
         else:
-            target = repo / norm
+            target = ensure_contained_path(repo, repo / norm)
             if target.is_file():
                 snapshots[norm] = hashlib.sha256(target.read_bytes()).hexdigest()
             else:
@@ -723,6 +724,14 @@ def check_research_file(
     except json.JSONDecodeError as exc:
         return {"ok": False, "path": str(target), "errors": [f"Invalid JSON: {exc}"], "similar_entries": []}
 
+    if not isinstance(data, dict):
+        return {
+            "ok": False,
+            "path": str(target),
+            "errors": ["Research JSON must be a top-level object."],
+            "similar_entries": [],
+        }
+
     required = ["id", "title", "status", "summary", "applicability_tags", "evidence", "dead_ends"]
     for key in required:
         if key not in data:
@@ -810,7 +819,11 @@ def check_stale_dead_ends(
                     while norm_rel.startswith("./"):
                         norm_rel = norm_rel[2:]
                     norm_watched_hashes[norm_rel] = str(expected_sha)
-                    target = root / norm_rel
+                    try:
+                        target = ensure_contained_path(root, root / norm_rel)
+                    except ValueError:
+                        reasons.append(f"path_outside_repo({norm_rel})")
+                        continue
                     current_sha = (
                         hashlib.sha256(target.read_bytes()).hexdigest()
                         if target.is_file()

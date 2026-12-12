@@ -322,5 +322,6 @@ def _unwrap_pr_list(raw: Any) -> list[dict[str, Any]]:
 
 
 def normalize_open_prs(raw: Any) -> list[dict[str, Any]]:
-    """Auto-detect and normalize an open PR/MR snapshot from GitHub or GitLab."""
-    return [normalize_open_pr(item) for item in _unwrap_pr_list(raw)]
+    """Auto-detect and normalize an open PR/MR snapshot from GitHub or GitLab (excluding closed/merged)."""
+    normalized = [normalize_open_pr(item) for item in _unwrap_pr_list(raw)]
+    return [pr for pr in normalized if pr.get("state") != "CLOSED"]

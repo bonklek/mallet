@@ -367,6 +367,25 @@ class TestExperimentLedger(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare_islands("diff-max", "main", "nonexistent", repo=self.repo)
 
+    def test_bug_audit_repros_bool_score_and_whitespace_island(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.experiment_ledger import init_experiment, record_experiment
+
+        init_experiment("repro-exp", metric="score", direction="maximize", island="main", repo=self.repo)
+
+        # Repro 1: bool score must be rejected (in Python isinstance(True, int) is True!)
+        with self.assertRaises(ValueError):
+            record_experiment("repro-exp", score=True, status="keep", repo=self.repo)  # type: ignore[arg-type]
+
+        # Repro 2: whitespace-only island="   " must fall back to default_island ("main"), NOT create "" island
+        res = record_experiment("repro-exp", score=12.0, status="keep", island="   ", repo=self.repo)
+        self.assertEqual(res["iteration"]["island"], "main")
+        self.assertNotIn("", res["islands"])
+        self.assertIn("main", res["islands"])
+
 
 if __name__ == "__main__":
     unittest.main()

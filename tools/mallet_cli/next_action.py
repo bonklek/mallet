@@ -11,6 +11,8 @@ from .experiment_ledger import list_experiments
 from .git_audit import (
     _matches_path_scope,
     _parse_lens_version,
+    compute_git_churn_90d,
+    list_tracked_blobs,
     load_config,
     resolve_repo_root,
     resolve_state_dir,
@@ -242,9 +244,11 @@ def compute_next_action(
             "details": budget,
         }
 
-    # 5. Scan across lens rotation queue until an actionable lens is found
+    # 5. Scan across lens rotation queue (compute blobs + 90d churn ONCE across all lenses)
     checked_lenses: list[str] = []
     last_summary: dict[str, Any] = {}
+    shared_blobs = list_tracked_blobs(root, ref="HEAD")
+    shared_churn = compute_git_churn_90d(root)
     for candidate_lens in lens_queue:
         checked_lenses.append(candidate_lens)
         scan = scan_repo(
@@ -253,6 +257,8 @@ def compute_next_action(
             paths=paths,
             min_lens_version=resolved_min_lv,
             state_dir=resolved_state,
+            precomputed_blobs=shared_blobs,
+            precomputed_churn=shared_churn,
         )
         last_summary = scan["summary"]
         candidates = [item for item in scan["files"] if item["path"] not in open_pr_files]

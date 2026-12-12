@@ -147,6 +147,29 @@ class TestBenchmarkHarness(unittest.TestCase):
                 repo=self.repo,
             )
 
+    def test_bug_audit_repros_same_output_path_and_nan_effect(self) -> None:
+        # Repro 1: baseline_out and candidate_out pointing to the same file must raise ValueError
+        same_out = self.repo / "same.json"
+        with self.assertRaises(ValueError):
+            run_interleaved_bench(
+                f"{sys.executable} -c 'pass'",
+                f"{sys.executable} -c 'pass'",
+                runs=5,
+                baseline_out=same_out,
+                candidate_out=same_out,
+                repo=self.repo,
+            )
+
+        # Repro 2: non-finite min_effect_pct (NaN/Inf) must raise ValueError
+        with self.assertRaises(ValueError):
+            run_interleaved_bench(
+                f"{sys.executable} -c 'pass'",
+                f"{sys.executable} -c 'pass'",
+                runs=5,
+                min_effect_pct=float("nan"),
+                repo=self.repo,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

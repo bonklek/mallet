@@ -24,22 +24,23 @@ def generate_report(
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
 
+    stale_report = check_stale_dead_ends(
+        repo=root,
+        max_age_days=max_age_days,
+        state_dir=resolved_state,
+    )
     status_data = collect_status(
         repo=root,
         state_dir=resolved_state,
         max_age_days=max_age_days,
         forge_json=forge_json,
+        precomputed_stale=stale_report,
     )
     issue_queue = list_issues(
         repo=root,
         state_dir=resolved_state,
         forge_json=forge_json,
         prs_json=prs_json,
-    )
-    stale_report = check_stale_dead_ends(
-        repo=root,
-        max_age_days=max_age_days,
-        state_dir=resolved_state,
     )
     dead_end_lookup = lookup_research(
         "",

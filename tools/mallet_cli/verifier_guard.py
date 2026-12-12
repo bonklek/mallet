@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import shlex
 import statistics
@@ -506,6 +507,14 @@ def _coerce_text(val: str | bytes | None) -> str:
 _COMPOUND_SHELL_TOKENS = ("&&", "||", ";", "|", "\n", "`", "$(")
 
 
+def _matches_arg_prefix(arg: str, prefix: str) -> bool:
+    if arg == prefix:
+        return True
+    if prefix.endswith(("=", "-")):
+        return arg.startswith(prefix)
+    return arg.startswith(prefix + "=")
+
+
 def run_locked_verifier(
     lockfile: Path,
     command: str | None = None,
@@ -570,7 +579,7 @@ def run_locked_verifier(
         if isinstance(allowed_prefixes, list):
             for arg in extra_args_list:
                 if arg.startswith("-") and not any(
-                    arg.startswith(str(pref)) for pref in allowed_prefixes
+                    _matches_arg_prefix(arg, str(pref)) for pref in allowed_prefixes
                 ):
                     return {
                         "ok": False,
@@ -645,6 +654,10 @@ def run_locked_verifier(
         exit_code = 124
         stdout = _coerce_text(exc.stdout)
         stderr = _coerce_text(exc.stderr)
+    except OSError as exc:
+        exit_code = 127
+        stdout = ""
+        stderr = str(exc)
     duration_seconds = round(time.monotonic() - t0, 4)
 
     post_check = check_lock(
@@ -694,8 +707,13 @@ def _load_samples(path: Path) -> tuple[list[float], str | None, bool]:
         samples = raw.get("samples") if "samples" in raw else raw.get("values")
     else:
         samples = None
-    if not isinstance(samples, list) or not all(isinstance(x, (int, float)) for x in samples):
-        raise ValueError(f"Expected a JSON list of numbers or object with 'samples'/'values' in {path}")
+    if not isinstance(samples, list) or not all(
+        isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(float(x))
+        for x in samples
+    ):
+        raise ValueError(
+            f"Expected a JSON list of finite numbers or object with 'samples'/'values' in {path}"
+        )
     return [float(x) for x in samples], direction, interleaved
 
 

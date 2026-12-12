@@ -126,6 +126,15 @@ class TestDoctor(unittest.TestCase):
             self.assertFalse({c["name"]: c["ok"] for c in sdata["checks"]}["state_json_integrity"])
             self.assertEqual(len(sdata["corrupt_state_files"]), 1)
 
+    def test_doctor_nonexistent_repo_reports_git_cli_ok_and_git_repo_failed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            missing_repo = Path(tmp) / "does_not_exist"
+            proc = run_mallet("doctor", "--repo", str(missing_repo), "--format", "json", check=False)
+            data = json.loads(proc.stdout)
+            checks = {c["name"]: c["ok"] for c in data["checks"]}
+            self.assertTrue(checks["git_cli"], "git_cli must not fail just because --repo does not exist")
+            self.assertFalse(checks["git_repo"])
+
 
 if __name__ == "__main__":
     unittest.main()

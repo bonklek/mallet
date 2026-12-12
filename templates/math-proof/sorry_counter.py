@@ -26,9 +26,12 @@ import sys
 from pathlib import Path
 from typing import Any
 
-_SORRY_RE = re.compile(r"\bsorry\b")
-_ADMIT_RE = re.compile(r"\badmit\b")
-_AXIOM_RE = re.compile(r"^\s*(?:(?:private|protected|noncomputable|unsafe)\s+)*axiom\b", re.MULTILINE)
+_SORRY_RE = re.compile(r"(?<![\w.'])\bsorry\b(?!')")
+_ADMIT_RE = re.compile(r"(?<![\w.'])\badmit\b(?!')")
+_AXIOM_RE = re.compile(
+    r"^\s*(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable|unsafe|local|scoped)\s+)*axiom\b",
+    re.MULTILINE,
+)
 
 
 def strip_lean_comments_and_strings(source: str) -> str:
@@ -67,6 +70,17 @@ def strip_lean_comments_and_strings(source: str) -> str:
             while i < n and source[i] != "\n":
                 i += 1
             continue
+
+        # Character literal `'c'` or `'\''` or `'\"'` (only when not a prime on an identifier)
+        if ch == "'" and (i == 0 or not (source[i - 1].isalnum() or source[i - 1] in "_'")):
+            if i + 2 < n and source[i + 1] != "\\" and source[i + 1] != "\n" and source[i + 2] == "'":
+                out.append("''")
+                i += 3
+                continue
+            if i + 3 < n and source[i + 1] == "\\" and source[i + 3] == "'":
+                out.append("''")
+                i += 4
+                continue
 
         # String literal `"..."`
         if ch == '"':

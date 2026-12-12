@@ -70,6 +70,28 @@ class TestSorryCounter(unittest.TestCase):
             self.assertEqual(score_proc.returncode, 0)
             self.assertEqual(score_proc.stdout.strip(), "2")
 
+    def test_char_literal_quote_attribute_axiom_and_primed_identifiers(self) -> None:
+        """Repro: char literal '\"' must not swallow file; @[simp]/local axiom caught; sorry'/Foo.sorry ignored."""
+        lean_src = (
+            "def quoteChar : Char := '\"'\n"
+            "def sorry' : Nat := 1\n"
+            "def useField (x : Nat) : Nat := Foo.sorry\n"
+            "@[simp] axiom sneaky_attr_axiom : False\n"
+            "local axiom sneaky_local_axiom : False\n"
+            "theorem real_hole : True := by\n"
+            "  sorry\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "EdgeCases.lean"
+            p.write_text(lean_src, encoding="utf-8")
+
+            proc = _run_py(SORRY_COUNTER, ["--fail-on-nonzero", str(p)])
+            self.assertEqual(proc.returncode, 1)
+            data = json.loads(proc.stdout)
+            self.assertEqual(data["total_sorry"], 1, data)
+            self.assertEqual(data["total_axioms"], 2, data)
+            self.assertFalse(data["clean"])
+
 
 class TestAxiomCheck(unittest.TestCase):
     def test_accepts_standard_and_zero_axioms(self) -> None:
@@ -124,6 +146,34 @@ class TestAxiomCheck(unittest.TestCase):
         self.assertEqual(proc_missing.returncode, 1)
         data_missing = json.loads(proc_missing.stdout)
         self.assertFalse(data_missing["ok"])
+
+    def test_parses_lean_cli_info_prefix_and_multiline_axiom_lists(self) -> None:
+        """Repro: real `lean` CLI output includes `file:line:col: info:` prefixes and wrapped axiom lists."""
+        clean_cli = (
+            "Proof.lean:42:0: info: 'MalletMathProof.main_theorem' depends on axioms: [propext,\n"
+            " Classical.choice,\n"
+            " Quot.sound]\n"
+            "info: Proof.lean:45:0: 'MalletMathProof.trivial' does not depend on any axioms\n"
+        )
+        proc = _run_py(
+            AXIOM_CHECK,
+            ["--theorem", "MalletMathProof.main_theorem", "--theorem", "MalletMathProof.trivial"],
+            stdin=clean_cli,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        data = json.loads(proc.stdout)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["theorems_checked"], 2)
+
+        bad_cli = (
+            "Proof.lean:99:0: info: 'MalletMathProof.broken' depends on axioms: [propext,\n"
+            " sorryAx]\n"
+        )
+        proc_bad = _run_py(AXIOM_CHECK, [], stdin=bad_cli)
+        self.assertEqual(proc_bad.returncode, 1, proc_bad.stdout)
+        data_bad = json.loads(proc_bad.stdout)
+        self.assertFalse(data_bad["ok"])
+        self.assertIn("sorryAx", data_bad["forbidden_axioms"])
 
 
 class TestFalsifyStarter(unittest.TestCase):
@@ -291,6 +341,28 @@ class TestMutationGate(unittest.TestCase):
             self.assertEqual(proc_noop.returncode, 1)
             data_noop = json.loads(proc_noop.stdout)
             self.assertEqual(data_noop["verdict"], "MUTATION_NOOP")
+            self.assertEqual(hashlib.sha256(target.read_bytes()).hexdigest(), orig_sha)
+
+    def test_mutant_cmd_deleting_target_restores_cleanly_with_json(self) -> None:
+        """Repro: --mutant-cmd deleting target must restore file and emit JSON rather than crashing."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            target, orig_sha = self._make_sample_project(root)
+            proc = _run_py(
+                MUTATION_GATE,
+                [
+                    "--target", str(target),
+                    "--mutant-cmd", f"{sys.executable} -c \"import pathlib; pathlib.Path('ledger.py').unlink()\"",
+                    "--verifier-cmd", f"{sys.executable} check_inv.py",
+                    "--cwd", str(root),
+                ],
+            )
+            self.assertEqual(proc.returncode, 1)
+            data = json.loads(proc.stdout)
+            self.assertFalse(data["ok"])
+            self.assertEqual(data["verdict"], "MUTATION_NOOP")
+            self.assertTrue(data["restored_cleanly"])
+            self.assertTrue(target.is_file())
             self.assertEqual(hashlib.sha256(target.read_bytes()).hexdigest(), orig_sha)
 
 

@@ -537,7 +537,7 @@ def _write_claim(target: Path, fmt: str, container: Any, new_claim: dict[str, An
         return
     block = f"<!-- mallet-claim: {json.dumps(new_claim, sort_keys=True)} -->"
     if _MD_CLAIM_RE.search(container):
-        updated = _MD_CLAIM_RE.sub(block, container, count=1)
+        updated = _MD_CLAIM_RE.sub(lambda _m: block, container, count=1)
     else:
         sep = "\n" if container.endswith("\n") else "\n\n"
         updated = f"{container}{sep}{block}\n"
@@ -568,6 +568,35 @@ def claim_issue(
 
     with state_lock(resolved_state, "issues"):
         fmt, container, existing_claim, scope_files = _read_claim_and_scope(target)
+
+        if fmt == "json" and isinstance(container, dict):
+            raw_status = str(container.get("status") or "open").strip().lower()
+            top_pr_url = str(container.get("pr_url") or "").strip() or None
+        elif fmt == "markdown" and isinstance(container, str):
+            md_fields = _extract_from_markdown(container)
+            raw_status = _extract_scalar_str(md_fields.get("status")).lower() or "open"
+            top_pr_url = None
+        else:
+            raw_status = "open"
+            top_pr_url = None
+
+        current_state = _classify_queue_state(raw_status, existing_claim, top_pr_url=top_pr_url)
+        if current_state == "closed":
+            return {
+                "ok": False,
+                "status": "ISSUE_CLOSED",
+                "path": str(target),
+                "worker": norm_worker,
+                "claim": existing_claim,
+            }
+        if current_state == "pr_linked":
+            return {
+                "ok": False,
+                "status": "ALREADY_PR_LINKED",
+                "path": str(target),
+                "worker": norm_worker,
+                "claim": existing_claim,
+            }
 
         pr_collisions = _find_pr_collisions(scope_files, prs_json)
         if pr_collisions:

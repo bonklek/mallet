@@ -306,6 +306,37 @@ class TestForgeSync(unittest.TestCase):
         self.assertFalse(claimed["ok"])
         self.assertEqual(claimed["status"], "OPEN_PR_COLLISION")
 
+    def test_normalize_open_prs_excludes_closed_and_merged_prs(self) -> None:
+        mixed_prs = [
+            {
+                "number": 10,
+                "title": "Already merged PR",
+                "headRefName": "feat/old",
+                "url": "https://github.com/org/repo/pull/10",
+                "state": "MERGED",
+                "files": [{"path": "src/shared.py"}],
+            },
+            {
+                "iid": 11,
+                "title": "Closed GitLab MR",
+                "source_branch": "feat/abandoned",
+                "web_url": "https://gitlab.example.com/org/repo/-/merge_requests/11",
+                "state": "closed",
+                "changes": [{"new_path": "src/shared.py", "old_path": "src/shared.py"}],
+            },
+            {
+                "number": 12,
+                "title": "Active open PR",
+                "headRefName": "feat/live",
+                "url": "https://github.com/org/repo/pull/12",
+                "state": "OPEN",
+                "files": [{"path": "src/other.py"}],
+            },
+        ]
+        open_prs = normalize_open_prs(mixed_prs)
+        self.assertEqual(len(open_prs), 1)
+        self.assertEqual(open_prs[0]["number"], 12)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -516,6 +516,46 @@ class TestIssueCollab(unittest.TestCase):
         )
         self.assertTrue(r3["ok"])
 
+    def test_claim_issue_rejects_closed_and_pr_linked_without_wiping_pr_url(self) -> None:
+        # 1. Closed issue cannot be claimed
+        closed_iss = _make_json_issue(
+            self.issues_dir / "closed-claim.json",
+            fingerprint="fp-closed-claim-01",
+            status="closed",
+        )
+        res_closed = claim_issue(closed_iss, worker="worker-1", repo=self.repo)
+        self.assertFalse(res_closed["ok"])
+        self.assertEqual(res_closed["status"], "ISSUE_CLOSED")
+
+        # 2. PR-linked issue cannot be re-claimed and must NOT wipe pr_url
+        linked_iss = _make_json_issue(
+            self.issues_dir / "linked-claim.json",
+            fingerprint="fp-linked-claim-01",
+        )
+        claim_issue(linked_iss, worker="worker-1", repo=self.repo)
+        release_issue(
+            linked_iss,
+            worker="worker-1",
+            pr_url="https://github.com/org/repo/pull/777",
+            repo=self.repo,
+        )
+        res_linked = claim_issue(linked_iss, worker="worker-2", repo=self.repo)
+        self.assertFalse(res_linked["ok"])
+        self.assertEqual(res_linked["status"], "ALREADY_PR_LINKED")
+        persisted = json.loads(linked_iss.read_text(encoding="utf-8"))
+        self.assertEqual(persisted["claim"]["pr_url"], "https://github.com/org/repo/pull/777")
+
+    def test_markdown_claim_update_handles_unicode_worker_without_regex_escape_crash(self) -> None:
+        md_iss = _make_md_issue(self.issues_dir / "unicode-claim.md", fingerprint="fp-md-unicode-01")
+        # First claim writes <!-- mallet-claim: ... -->
+        c1 = claim_issue(md_iss, worker="café-worker", repo=self.repo)
+        self.assertTrue(c1["ok"])
+        # Second claim updates existing block via re.sub (json.dumps emits \u00e9 which crashed re.sub!)
+        c2 = claim_issue(md_iss, worker="café-worker", repo=self.repo)
+        self.assertTrue(c2["ok"])
+        r1 = release_issue(md_iss, worker="café-worker", pr_url="https://example.com/pr/1", repo=self.repo)
+        self.assertTrue(r1["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

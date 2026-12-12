@@ -174,7 +174,11 @@ def record_experiment(
 ) -> dict[str, Any]:
     if status not in VALID_ITERATION_STATUSES:
         raise ValueError(f"status must be one of {VALID_ITERATION_STATUSES}, got {status!r}")
-    if not isinstance(score, (int, float)) or not math.isfinite(float(score)):
+    if (
+        isinstance(score, bool)
+        or not isinstance(score, (int, float))
+        or not math.isfinite(float(score))
+    ):
         raise ValueError(f"score must be a finite number, got {score!r}")
     score = float(score)
 
@@ -195,7 +199,11 @@ def record_experiment(
             )
         direction = ledger["direction"]
         threshold = int(ledger.get("plateau_threshold", 5))
-        resolved_island = (island or ledger.get("default_island") or "main").strip()
+        resolved_island = (
+            (island.strip() if isinstance(island, str) else "")
+            or str(ledger.get("default_island") or "").strip()
+            or "main"
+        )
 
         resolved_commit = commit_sha
         if resolved_commit is None:

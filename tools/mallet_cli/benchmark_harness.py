@@ -103,12 +103,30 @@ def run_interleaved_bench(
         raise ValueError(f"direction must be one of {VALID_DIRECTIONS}, got {direction!r}")
     if timeout < 1:
         raise ValueError("timeout must be >= 1 second.")
-    if min_effect_pct < 0:
-        raise ValueError("min_effect_pct must be >= 0.")
+    if (
+        isinstance(min_effect_pct, bool)
+        or not isinstance(min_effect_pct, (int, float))
+        or not math.isfinite(float(min_effect_pct))
+        or float(min_effect_pct) < 0
+    ):
+        raise ValueError("min_effect_pct must be a finite number >= 0.")
     if warmup < 0:
         raise ValueError("warmup must be >= 0.")
 
     cwd = resolve_repo_root(repo, require_git=False)
+
+    b_out_abs: Path | None = None
+    c_out_abs: Path | None = None
+    if baseline_out is not None:
+        b_out_abs = (
+            baseline_out if baseline_out.is_absolute() else (cwd / baseline_out)
+        ).resolve()
+    if candidate_out is not None:
+        c_out_abs = (
+            candidate_out if candidate_out.is_absolute() else (cwd / candidate_out)
+        ).resolve()
+    if b_out_abs is not None and c_out_abs is not None and b_out_abs == c_out_abs:
+        raise ValueError("baseline_out and candidate_out must be distinct paths.")
 
     # Optional interleaved warmup trials (discarded from statistical samples)
     for _ in range(warmup):
@@ -149,15 +167,9 @@ def run_interleaved_bench(
         "samples": candidate_samples,
     }
 
-    b_out_abs: Path | None = None
-    c_out_abs: Path | None = None
-    if baseline_out is not None:
-        b_out_abs = baseline_out if baseline_out.is_absolute() else (cwd / baseline_out)
-        b_out_abs = b_out_abs.resolve()
+    if b_out_abs is not None:
         atomic_write_json(b_out_abs, baseline_payload)
-    if candidate_out is not None:
-        c_out_abs = candidate_out if candidate_out.is_absolute() else (cwd / candidate_out)
-        c_out_abs = c_out_abs.resolve()
+    if c_out_abs is not None:
         atomic_write_json(c_out_abs, candidate_payload)
 
     with tempfile.TemporaryDirectory() as tmp_dir:

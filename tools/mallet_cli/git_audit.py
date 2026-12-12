@@ -207,6 +207,8 @@ def run_git(repo: Path, args: list[str], check: bool = True) -> subprocess.Compl
 
 def resolve_repo_root(repo: Path | None = None, require_git: bool = True) -> Path:
     target = (repo or Path.cwd()).resolve()
+    if (target / ".git").exists():
+        return target
     proc = run_git(target, ["rev-parse", "--show-toplevel"], check=False)
     if proc.returncode == 0 and proc.stdout.strip():
         return Path(proc.stdout.strip()).resolve()
@@ -463,7 +465,11 @@ def _record_audit_entries(
             "created_at": created_at,
         }
         existing = audited_by_path.get(path)
-        if existing is None or (created_at and created_at > existing.get("created_at", "")):
+        if existing is None or (
+            created_at
+            and (created_at, lens_version)
+            > (existing.get("created_at", ""), _parse_lens_version(existing.get("lens_version", 1)))
+        ):
             audited_by_path[path] = entry
         blob_entries = audited_by_blob.setdefault(blob_sha, [])
         if not any(e["path"] == path for e in blob_entries):
@@ -564,7 +570,11 @@ def _collect_tree_state_manifests(
 
     ordered = list(found.values())
     ordered.sort(
-        key=lambda item: (str(item[1].get("created_at", "")), str(item[1].get("run_id", ""))),
+        key=lambda item: (
+            str(item[1].get("created_at", "")),
+            _parse_lens_version(item[1].get("lens_version", 1)),
+            str(item[1].get("run_id", "")),
+        ),
         reverse=True,
     )
     return ordered
@@ -861,14 +871,16 @@ def scan_repo(
     state_dir: Path | None = None,
     paths: list[str] | None = None,
     history_depth: int = 200,
+    precomputed_blobs: dict[str, str] | None = None,
+    precomputed_churn: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     root = resolve_repo_root(repo, require_git=True)
     resolved_state = resolve_state_dir(root, state_dir)
     cfg = load_config(root, state_dir=resolved_state)
-    all_blobs = list_tracked_blobs(root, ref="HEAD")
+    all_blobs = precomputed_blobs if precomputed_blobs is not None else list_tracked_blobs(root, ref="HEAD")
     patterns = load_ignore_patterns(root, state_dir=resolved_state)
     priority_paths = [str(p) for p in cfg.get("priority_paths", []) if p]
-    churn_map = compute_git_churn_90d(root)
+    churn_map = precomputed_churn if precomputed_churn is not None else compute_git_churn_90d(root)
 
     audited_by_path, audited_by_blob, prior_runs = collect_audit_history(
         root, lens=lens, state_dir=resolved_state, history_depth=history_depth

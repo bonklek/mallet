@@ -616,6 +616,58 @@ class TestResearchDedup(unittest.TestCase):
         self.assertEqual(by_id["i18n/legacy-diff"]["severity"], "high")
         self.assertEqual(by_id["i18n/legacy-diff"]["changed_files"], ["src/café.py", "src/my file.py"])
 
+    def test_security_watch_files_rejects_path_traversal_and_malformed_research_json(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+        from mallet_cli.research_dedup import (
+            add_research_entry,
+            check_research_file,
+            check_stale_dead_ends,
+        )
+
+        # 1. Recording a watch_file escaping repo_root must raise ValueError
+        with self.assertRaises(ValueError):
+            add_research_entry(
+                entry_id="security/traversal-test",
+                repo=self.repo,
+                title="Path traversal watch test",
+                dead_end="Bad approach",
+                dead_end_reason="Escapes repo",
+                watch_files=["../../etc/passwd"],
+            )
+
+        # 2. Tampered watched_file_hashes on disk escaping repo_root must NOT read outside files
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as tf:
+            tf.write("top-secret-outside-repo\n")
+            outside_path = Path(tf.name)
+        try:
+            res = add_research_entry(
+                entry_id="security/tampered-watch",
+                repo=self.repo,
+                title="Tampered watch hash entry",
+                dead_end="Approach X",
+                dead_end_reason="Reason X",
+                watch_files=["src/safe.py"],
+            )
+            entry_path = self.repo / res["path"]
+            doc = json.loads(entry_path.read_text(encoding="utf-8"))
+            doc["dead_ends"][0]["watched_file_hashes"] = {str(outside_path): "0" * 64}
+            entry_path.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+
+            stale = check_stale_dead_ends(repo=self.repo, max_age_days=90)
+            self.assertFalse(stale["ok"])
+            self.assertIn("path_outside_repo", stale["stale_dead_ends"][0]["reasons"][0])
+        finally:
+            outside_path.unlink(missing_ok=True)
+
+        # 3. Non-dict top-level JSON in check_research_file must return ok=False without crashing
+        bad_json = self.repo / "bad_research.json"
+        bad_json.write_text("[]", encoding="utf-8")
+        chk = check_research_file(bad_json, repo=self.repo)
+        self.assertFalse(chk["ok"])
+        self.assertTrue(any("object" in err.lower() for err in chk["errors"]))
+
 
 if __name__ == "__main__":
     unittest.main()
