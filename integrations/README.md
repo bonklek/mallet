@@ -6,6 +6,7 @@ Drop-in outer-loop adapters, prompt templates, GitHub Actions workflows, and par
 
 | Component | Path | Purpose |
 |---|---|---|
+| **Cross-Platform Generic Ralph Loop** | [`generic/run-mallet-loop.py`](generic/run-mallet-loop.py) | Zero-dep Python 3 Ralph runner (macOS, Linux, Windows — no bash required) with `mallet doctor`, `mallet next --format json`, custom `--agent-cmd`, fail-closed `verify-lock check`, and `mallet status`. |
 | **Claude Code Ralph Loop** | [`claude-code/run-mallet-ralph.sh`](claude-code/run-mallet-ralph.sh) | Fresh-context outer loop: `mallet next --format json` -> render prompt -> `claude -p` -> `mallet verify-lock check` -> `mallet status`. |
 | **Gemini CLI Ralph Loop** | [`gemini-cli/run-mallet-ralph.sh`](gemini-cli/run-mallet-ralph.sh) | Fresh-context outer loop with `mallet doctor` preflight: `mallet next --format json` -> render prompt -> `gemini -p` -> `mallet verify-lock check` -> `mallet status`. |
 | **Codex / Astra Persistent Adapter** | [`codex/run-mallet-astra.sh`](codex/run-mallet-astra.sh) | Bounded-deadline persistent reasoning run seeded from `mallet status --format json` + `mallet next --format json`, with hard wall-clock timeout and post-run `verify-lock check`. |
@@ -27,6 +28,27 @@ All `.sh` adapters support **`--dry-run`** so you can smoke-test routing, prompt
 ---
 
 ## Quickstart & Smoke Tests
+
+### 0. Cross-Platform Generic Python 3 Runner (`generic/run-mallet-loop.py`)
+
+Works on **macOS, Linux, and Windows** with zero dependencies (Python 3 stdlib only, no bash required):
+
+```bash
+# Smoke-test without calling an agent CLI (Zero-Pollution state dir optional):
+python3 ./integrations/generic/run-mallet-loop.py \
+  --repo /path/to/target-repo \
+  --lenses bug-audit,security \
+  --state-dir /tmp/mallet-state \
+  --dry-run
+
+# Live run with any agent CLI (prompt piped on stdin, or use {prompt_file} placeholder):
+python3 ./integrations/generic/run-mallet-loop.py \
+  --repo /path/to/target-repo \
+  --lenses bug-audit,security \
+  --max-iterations 5 \
+  --agent-cmd "claude -p" \
+  --state-dir /tmp/mallet-state
+```
 
 ### 1. Claude Code Ralph Loop (`run-mallet-ralph.sh`)
 
@@ -126,7 +148,7 @@ Pass `--prompt-template /path/to/custom-prompt.md` to `claude-code/run-mallet-ra
 
 ## Safety Guardrails & Unified Adapter Parity
 
-All CLI adapters (`claude-code/run-mallet-ralph.sh`, `gemini-cli/run-mallet-ralph.sh`, `codex/run-mallet-astra.sh`, and `swarm/dispatch-workers.sh`) share a unified control surface:
+All CLI adapters (`generic/run-mallet-loop.py`, `claude-code/run-mallet-ralph.sh`, `gemini-cli/run-mallet-ralph.sh`, `codex/run-mallet-astra.sh`, and `swarm/dispatch-workers.sh`) share a unified control surface:
 
 - **Preflight Readiness (`mallet doctor`)**: Every adapter runs `mallet doctor` before dispatching any work to fail fast on broken tooling, invalid `.mallet/config.json`, or tampered locks.
 - **Multi-Lens Rotation & Version Upgrades**: All adapters accept `--lenses L1,L2,...` and `--min-lens-version N` (forwarded to `mallet next` / `mallet scan`), plus `--forge-json`, `--prs-json`, and repeatable `--path` filters.

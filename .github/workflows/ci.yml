@@ -63,4 +63,5 @@ jobs:
             bash -n "$script"
             "$script" --repo . --state-dir /tmp/mallet-ci-dry-run --dry-run
           done
+          python3 integrations/generic/run-mallet-loop.py --repo . --state-dir /tmp/mallet-ci-py-loop --dry-run
           test -z "$(git status --porcelain)"

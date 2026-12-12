@@ -67,6 +67,18 @@
         "minLength": 1
       }
     },
+    "allow_extra_args": {
+      "type": "boolean",
+      "description": "Whether verify-lock run permits appending runtime --verifier-arg values to the locked command."
+    },
+    "allowed_arg_prefixes": {
+      "type": "array",
+      "description": "Optional whitelist of permitted flag prefixes when allow_extra_args is true.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "locked_env": {
       "type": "object",
       "description": "Snapshot of build-affecting environment variables (null means unset).",

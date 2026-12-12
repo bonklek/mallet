@@ -496,6 +496,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_vl_create.add_argument("--metric-direction", choices=("maximize", "minimize"), default=None)
     p_vl_create.add_argument("--allow-mutable", nargs="*", default=None, help="Allowed mutable file globs.")
     p_vl_create.add_argument("--lock-env", nargs="*", default=None, help="Environment variable names to snapshot.")
+    p_vl_create.add_argument("--allow-extra-args", action="store_true", help="Opt in to passing runtime --verifier-arg values in verify-lock run.")
+    p_vl_create.add_argument("--allow-arg-prefix", dest="allowed_arg_prefixes", action="append", default=None, help="Restrict runtime --verifier-arg flags to allowed prefixes (repeatable).")
     p_vl_create.add_argument("--min-runs", type=int, default=None, help="stats_policy min_runs.")
     p_vl_create.add_argument("--min-effect-pct", type=float, default=None, help="stats_policy min_effect_pct.")
     _add_common_state_args(p_vl_create)
@@ -801,19 +803,24 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "verify-lock":
             if args.lock_cmd == "create":
-                res = create_lock(
-                    run_id=args.run_id,
-                    files=args.files,
-                    repo=args.repo,
-                    output=args.output,
-                    command=args.verifier_command,
-                    metric_direction=args.metric_direction,
-                    allow_mutable=args.allow_mutable,
-                    lock_env=args.lock_env,
-                    min_runs=args.min_runs,
-                    min_effect_pct=args.min_effect_pct,
-                    state_dir=state_dir,
-                )
+                create_lock_kwargs: dict[str, Any] = {
+                    "run_id": args.run_id,
+                    "files": args.files,
+                    "repo": args.repo,
+                    "output": args.output,
+                    "command": args.verifier_command,
+                    "metric_direction": args.metric_direction,
+                    "allow_mutable": args.allow_mutable,
+                    "lock_env": args.lock_env,
+                    "min_runs": args.min_runs,
+                    "min_effect_pct": args.min_effect_pct,
+                    "state_dir": state_dir,
+                }
+                if args.allow_extra_args:
+                    create_lock_kwargs["allow_extra_args"] = True
+                if args.allowed_arg_prefixes:
+                    create_lock_kwargs["allowed_arg_prefixes"] = args.allowed_arg_prefixes
+                res = create_lock(**create_lock_kwargs)
                 _emit(res, args.format, _render_lock_create_text)
                 return 0
 

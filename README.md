@@ -43,7 +43,7 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 - **Self-Hosted Mallet CI**: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — validates `mallet` itself on Python 3.11/3.12 (`unittest`, `pip install -e .`, `mallet --version`, `mallet doctor`, all 5 runnable demos, and all shell/integration adapter dry-runs).
 - **Git Pre-Push Hook**: [`templates/ci/pre-push-mallet.sh`](templates/ci/pre-push-mallet.sh) — copy to `.git/hooks/pre-push` for local pre-push enforcement.
 - **Ralph Outer-Loop Runner**: [`templates/loops/ralph-loop.sh`](templates/loops/ralph-loop.sh) — bounded, fresh-context automation loop with startup `mallet doctor`, `MAX_CONSECUTIVE_FAILURES` isolation, `MALLET_LENSES`/`MALLET_PATH_PREFIX`/`MALLET_FORGE_JSON`/`MALLET_PRS_JSON` plumbing, `issue_cap_reached` mode switching, and `mallet verify-lock check`.
-- **Harness Integrations**: [`integrations/README.md`](integrations/README.md) — ready-to-run adapters for Claude Code (Ralph loop), Gemini CLI (Ralph loop), Codex / Astra (persistent mode), GitHub Actions nightly swarm, and parallel multi-worker swarms.
+- **Harness Integrations**: [`integrations/README.md`](integrations/README.md) — ready-to-run adapters for Claude Code (Ralph loop), Gemini CLI (Ralph loop), Codex / Astra (persistent mode), cross-platform Python 3 ([`integrations/generic/run-mallet-loop.py`](integrations/generic/run-mallet-loop.py)), GitHub Actions nightly swarm, and parallel multi-worker swarms.
 - **Runnable Examples**: [`examples/README.md`](examples/README.md) — zero-dependency `audit-demo`, `metric-grind-demo`, [`formal-verify-demo`](examples/formal-verify-demo/README.md), [`math-proof-demo`](examples/math-proof-demo/README.md), and [`multiplayer-swarm-demo`](examples/multiplayer-swarm-demo/README.md) sandboxes you can execute immediately.
 
 ## Core Principles
@@ -91,7 +91,7 @@ python3 <mallet>/tools/mallet.py research add ...
 python3 <mallet>/tools/mallet.py research reindex [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py research check-stale [--max-age-days 90] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py research update-dead-end <id> --index N --status active|stale|revisited [--note TEXT] [--repo PATH] [--state-dir PATH]
-python3 <mallet>/tools/mallet.py verify-lock create --run-id <id> <files...> [--allow-mutable GLOB...] [--lock-env VAR...] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py verify-lock create --run-id <id> <files...> [--allow-mutable GLOB...] [--lock-env VAR...] [--allow-extra-args] [--allow-arg-prefix PREFIX...] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py verify-lock check <lockfile> [--allow-missing-baseline] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py verify-lock run <lockfile> [--command CMD] [--verifier-arg ARG...] [--timeout 300] [--allow-missing-baseline] [--repo PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py verify-lock compare --baseline <json> --candidate <json> [--min-runs 5] [--min-effect-pct 2.0]

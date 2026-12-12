@@ -595,6 +595,31 @@ class TestGitAuditProvenance(unittest.TestCase):
         self.assertIn("churn_90d=1", by_path["src/my module.py"]["priority_reason"])
         self.assertEqual(scan["files"][0]["path"], "src/café.py")
 
+    def test_batch_record_audit_many_files_matches_head_blobs(self) -> None:
+        run_mallet("init", "--repo", str(self.repo))
+        batch_dir = self.repo / "batch"
+        batch_dir.mkdir()
+        rel_files: list[str] = []
+        for idx in range(25):
+            fname = f"batch/mod_{idx:02d}.py"
+            (self.repo / fname).write_text(f"VAL = {idx}\n", encoding="utf-8")
+            rel_files.append(fname)
+        run_git(self.repo, "add", "batch")
+        run_git(self.repo, "commit", "-q", "-m", "add 25 batch files")
+
+        rec = json.loads(
+            run_mallet(
+                "record-audit", "--lens", "bug-audit", "--run-id", "batch-25",
+                "--repo", str(self.repo), "--format", "json", "--files", *rel_files,
+            ).stdout
+        )
+        self.assertEqual(rec["files_recorded"], 25)
+        scan = json.loads(
+            run_mallet("scan", "--lens", "bug-audit", "--path", "batch/", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        self.assertEqual(scan["summary"]["up_to_date"], 25)
+        self.assertEqual(scan["files"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

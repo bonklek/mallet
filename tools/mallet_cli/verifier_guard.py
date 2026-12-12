@@ -89,6 +89,8 @@ def create_lock(
     min_runs: int | None = None,
     min_effect_pct: float | None = None,
     state_dir: Path | None = None,
+    allow_extra_args: bool = False,
+    allowed_arg_prefixes: list[str] | None = None,
 ) -> dict[str, Any]:
     run_id = validate_run_id(run_id)
     if not files:
@@ -176,6 +178,10 @@ def create_lock(
         payload["metric_direction"] = metric_direction
     if allow_mutable is not None:
         payload["allowed_mutable_globs"] = list(allow_mutable)
+    if allow_extra_args:
+        payload["allow_extra_args"] = True
+    if allowed_arg_prefixes is not None:
+        payload["allowed_arg_prefixes"] = list(allowed_arg_prefixes)
     if lock_env:
         payload["locked_env"] = {var: os.environ.get(var) for var in lock_env}
     if min_runs is not None or min_effect_pct is not None:
@@ -197,6 +203,8 @@ def create_lock(
         "file_count": len(locked),
         "files": payload["files"],
         "allowed_mutable_globs": payload.get("allowed_mutable_globs"),
+        "allow_extra_args": bool(payload.get("allow_extra_args", False)),
+        "allowed_arg_prefixes": payload.get("allowed_arg_prefixes"),
         "locked_env": payload.get("locked_env"),
         "stats_policy": payload.get("stats_policy"),
     }
@@ -495,6 +503,9 @@ def _coerce_text(val: str | bytes | None) -> str:
     return val
 
 
+_COMPOUND_SHELL_TOKENS = ("&&", "||", ";", "|", "\n", "`", "$(")
+
+
 def run_locked_verifier(
     lockfile: Path,
     command: str | None = None,
@@ -519,11 +530,62 @@ def run_locked_verifier(
         raise ValueError(
             f"Cannot override locked verifier command {locked_cmd!r} with {cli_cmd!r}."
         )
-    effective_cmd = locked_cmd or cli_cmd
-    if not effective_cmd:
+    base_cmd = locked_cmd or cli_cmd
+    if not base_cmd:
         raise ValueError("No verifier command found in lockfile and no --command was provided.")
-    if extra_args:
-        effective_cmd = f"{effective_cmd} {shlex.join(str(a) for a in extra_args)}"
+
+    extra_args_list = [str(a) for a in (extra_args or [])]
+    effective_cmd = (
+        f"{base_cmd} {shlex.join(extra_args_list)}" if extra_args_list else base_cmd
+    )
+
+    if extra_args_list:
+        if payload.get("allow_extra_args") is not True:
+            return {
+                "ok": False,
+                "command": effective_cmd,
+                "pre_check": None,
+                "exit_code": None,
+                "timed_out": False,
+                "post_check": None,
+                "stdout": "",
+                "stderr": "",
+                "duration_seconds": 0.0,
+                "reason": "extra_args_not_allowed",
+            }
+        if any(tok in base_cmd for tok in _COMPOUND_SHELL_TOKENS):
+            return {
+                "ok": False,
+                "command": effective_cmd,
+                "pre_check": None,
+                "exit_code": None,
+                "timed_out": False,
+                "post_check": None,
+                "stdout": "",
+                "stderr": "",
+                "duration_seconds": 0.0,
+                "reason": "compound_command_extra_args",
+            }
+        allowed_prefixes = payload.get("allowed_arg_prefixes")
+        if isinstance(allowed_prefixes, list):
+            for arg in extra_args_list:
+                if arg.startswith("-") and not any(
+                    arg.startswith(str(pref)) for pref in allowed_prefixes
+                ):
+                    return {
+                        "ok": False,
+                        "command": effective_cmd,
+                        "pre_check": None,
+                        "exit_code": None,
+                        "timed_out": False,
+                        "post_check": None,
+                        "stdout": "",
+                        "stderr": "",
+                        "duration_seconds": 0.0,
+                        "reason": "disallowed_verifier_arg",
+                        "disallowed_arg": arg,
+                        "allowed_arg_prefixes": allowed_prefixes,
+                    }
 
     if repo is not None:
         run_cwd = resolve_repo_root(repo, require_git=False)
@@ -554,15 +616,27 @@ def run_locked_verifier(
     t0 = time.monotonic()
     timed_out = False
     try:
-        proc = subprocess.run(
-            effective_cmd,
-            shell=True,
-            cwd=str(run_cwd),
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
+        if extra_args_list:
+            argv = shlex.split(base_cmd) + extra_args_list
+            proc = subprocess.run(
+                argv,
+                shell=False,
+                cwd=str(run_cwd),
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+        else:
+            proc = subprocess.run(
+                base_cmd,
+                shell=True,
+                cwd=str(run_cwd),
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
         exit_code: int | None = proc.returncode
         stdout = proc.stdout or ""
         stderr = proc.stderr or ""

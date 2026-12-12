@@ -356,6 +356,8 @@ class TestVerifierGuardExtra(unittest.TestCase):
             repo=self.repo,
             command=f"{sys.executable} bench/arg_verifier.py",
             allow_mutable=["src/my module.py"],
+            allow_extra_args=True,
+            allowed_arg_prefixes=["--out"],
         )
         self.assertIn("src/café.py", lock_res["baseline_dirty_files"])
         self.assertIn("src/café.py", lock_res["baseline_dirty_hashes"])
@@ -389,6 +391,62 @@ class TestVerifierGuardExtra(unittest.TestCase):
             ),
             f"Expected UTF-8 baseline_dirty_file_modified, got: {tampered['violations']}",
         )
+
+    def test_opt_in_extra_args_guards_and_shell_false_execution(self) -> None:
+        # 1. Default lock (allow_extra_args=False) rejects extra_args fail-closed
+        default_lock = Path(
+            create_lock(
+                run_id="args-denied-1",
+                files=["bench/verifier.sh"],
+                repo=self.repo,
+                command="sh bench/verifier.sh",
+            )["lockfile_abs"]
+        )
+        denied = run_locked_verifier(default_lock, repo=self.repo, extra_args=["--skip-oracle"])
+        self.assertFalse(denied["ok"])
+        self.assertEqual(denied["reason"], "extra_args_not_allowed")
+
+        # 2. Opted-in lock with allowed_arg_prefixes validates flag prefixes and schema
+        echo_verifier = self.repo / "bench" / "echo_args.py"
+        echo_verifier.write_text("import sys; print('ARGS:', ' '.join(sys.argv[1:]))\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.repo), "add", "bench/echo_args.py"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "add echo verifier"], check=True)
+
+        optin_lock = Path(
+            create_lock(
+                run_id="args-optin-1",
+                files=["bench/echo_args.py"],
+                repo=self.repo,
+                command=f"{sys.executable} bench/echo_args.py",
+                allow_extra_args=True,
+                allowed_arg_prefixes=["--out", "--runs"],
+            )["lockfile_abs"]
+        )
+        schema = json.loads((SCHEMAS_DIR / "verifier-contract.schema.json").read_text(encoding="utf-8"))
+        self.assertEqual(validate_against_schema(json.loads(optin_lock.read_text(encoding="utf-8")), schema), [])
+
+        bad_flag = run_locked_verifier(optin_lock, repo=self.repo, extra_args=["--skip-oracle"])
+        self.assertFalse(bad_flag["ok"])
+        self.assertEqual(bad_flag["reason"], "disallowed_verifier_arg")
+        self.assertEqual(bad_flag["disallowed_arg"], "--skip-oracle")
+
+        good_run = run_locked_verifier(optin_lock, repo=self.repo, extra_args=["--runs", "5", "--out=/tmp/x.json"])
+        self.assertTrue(good_run["ok"], f"Unexpected failure: {good_run}")
+        self.assertIn("--runs 5 --out=/tmp/x.json", good_run["stdout"])
+
+        # 3. Compound shell command rejects extra_args
+        compound_lock = Path(
+            create_lock(
+                run_id="args-compound-1",
+                files=["bench/verifier.sh"],
+                repo=self.repo,
+                command="sh bench/verifier.sh && sh bench/verifier.sh",
+                allow_extra_args=True,
+            )["lockfile_abs"]
+        )
+        comp_res = run_locked_verifier(compound_lock, repo=self.repo, extra_args=["--runs", "5"])
+        self.assertFalse(comp_res["ok"])
+        self.assertEqual(comp_res["reason"], "compound_command_extra_args")
 
     def test_paired_interleaved_compare_defeats_thermal_drift(self) -> None:
         # +50% linear thermal drift across 6 trials, with a consistent 5% per-trial speedup

@@ -1063,7 +1063,7 @@ def record_audit(
     head_proc = run_git(root, ["rev-parse", "HEAD"], check=False)
     head_commit = head_proc.stdout.strip() if head_proc.returncode == 0 else ""
 
-    file_blobs: dict[str, str] = {}
+    resolved_paths: list[str] = []
     for raw_path in files:
         candidate = Path(raw_path)
         abs_path = candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
@@ -1073,8 +1073,34 @@ def record_audit(
             raise ValueError(f"File is outside repository root {root}: {raw_path}") from exc
         if not abs_path.is_file():
             raise FileNotFoundError(f"Audited file does not exist: {rel_path}")
-        blob_proc = run_git(root, ["hash-object", str(abs_path)], check=True)
-        file_blobs[rel_path] = blob_proc.stdout.strip()
+        if rel_path not in resolved_paths:
+            resolved_paths.append(rel_path)
+
+    file_blobs: dict[str, str] = {}
+    if resolved_paths:
+        if any("\n" in p or "\r" in p for p in resolved_paths):
+            for rel_path in resolved_paths:
+                blob_proc = run_git(root, ["hash-object", str(root / rel_path)], check=True)
+                file_blobs[rel_path] = blob_proc.stdout.strip()
+        else:
+            stdin_text = "\n".join(resolved_paths) + "\n"
+            proc = subprocess.run(
+                ["git", "-C", str(root), "hash-object", "--stdin-paths"],
+                input=stdin_text,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            if proc.returncode != 0:
+                raise GitError(f"git hash-object --stdin-paths failed: {proc.stderr.strip()}")
+            shas = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+            if len(shas) != len(resolved_paths):
+                raise GitError(
+                    f"git hash-object --stdin-paths returned {len(shas)} SHAs for {len(resolved_paths)} files"
+                )
+            for rel_path, sha in zip(resolved_paths, shas):
+                file_blobs[rel_path] = sha
 
     manifest_abs = ensure_contained_path(audits_dir, audits_dir / f"{resolved_run_id}.json")
     manifest_display = _display_path(manifest_abs, root)

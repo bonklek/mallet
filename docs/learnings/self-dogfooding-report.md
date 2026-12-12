@@ -1,6 +1,6 @@
-# Learnings: Self-Dogfooding Report (Waves 1–9 Field Guide)
+# Learnings: Self-Dogfooding Report (Waves 1–11 Field Guide)
 
-During Waves 1–9 of building `mallet`, we pointed our own adversarial `autocritique` → `specifier` → builder → `verifier` loop directly at `mallet`'s codebase (`tools/mallet_cli/`, `schemas/`, `skills/`, `templates/`, `examples/`, `integrations/`). Every wave surfaced real, non-obvious failure modes that would have silently bitten autonomous swarms in messy monorepos, low-level systems repos, or math research repos.
+During Waves 1–11 of building `mallet`, we pointed our own adversarial `autocritique` → `specifier` → builder → `verifier` loop directly at `mallet`'s codebase (`tools/mallet_cli/`, `schemas/`, `skills/`, `templates/`, `examples/`, `integrations/`). Every wave surfaced real, non-obvious failure modes that would have silently bitten autonomous swarms in messy monorepos, low-level systems repos, or math research repos.
 
 This report serves as a **field guide for future target-repo swarms**: recognize these failure patterns early and rely on the concrete guardrails now built into `mallet`.
 
@@ -16,7 +16,7 @@ This report serves as a **field guide for future target-repo swarms**: recognize
 
 ---
 
-## Concrete Patterns Mallet Adopts (Wave 1–9 Field Catalog)
+## Concrete Patterns Mallet Adopts (Wave 1–11 Field Catalog)
 
 | Wave | Failure Mode Surfaced | Real-World Impact if Unfixed | Concrete Mallet Guardrail Shipped |
 | :--- | :--- | :--- | :--- |
@@ -50,6 +50,8 @@ This report serves as a **field guide for future target-repo swarms**: recognize
 | **Wave 9** | **`mutation_gate.py` false-positive `STAGE4_PASS` on syntax errors or timeouts** | A broken mutant that failed to parse or timed out exited non-zero and falsely passed the Stage 4 anti-vacuity gate without exercising the invariant. | `mutation_gate.py` adds `--syntax-check-cmd` and `--expect-fail-regex` so mutants only pass Stage 4 when they compile cleanly and trip the exact target invariant. |
 | **Wave 9** | **Closed/PR-linked issues blocking future bugs & `root.glob` monorepo crawl** | Resolved/PR-linked issues stayed in semantic `(lens, scope)` overlap checks, blocking new bugs on the same file; recursive `root.glob()` in `research check-stale` crawled `node_modules/`/`.venv/`. | `issue_validator.py` excludes closed/resolved/PR-linked issues from overlap checks and enforces `check_issue_budget` inside `create_issue`; `research_dedup.py` enumerates via `git ls-files` + ignore filters and adds `--dead-ends-only`. |
 | **Wave 9** | **`audit-compact` temporal inversion across `lens_version` buckets** | Compacting manifests across mixed `lens_version` buckets could let an older higher-version entry mask a newer audit of a modified file. | `compact_audits` preserves chronological recency across `lens_version` buckets, while `mallet experiment summary` and `compare-islands` expose clean cross-island reporting. |
+| **Wave 10** | **UTF-8/space filename octal-quoting bugs & missing self-hosted CI** | Standard `git ls-tree`/`status`/`diff` output octal-quoted non-ASCII or space-containing paths, breaking audits/locks on internationalized repos; POSIX-only shell runners blocked Windows/cross-platform loops. | Switched all git parsers to NUL-delimited `-z` output (`git ls-tree -r -z`, `git status -z`, `git diff -z`, `git ls-files -z`), added self-hosted `.github/workflows/ci.yml` + `test_e2e_lifecycle.py` + `test_fv_math_helpers.py`, and shipped cross-platform `integrations/generic/run-mallet-loop.py`. |
+| **Wave 11** | **Unconstrained `verify-lock run` extra args, $O(N)$ `hash-object` spawns & ad-hoc doc parity** | Passing arbitrary trailing args into a locked verifier command risked shell/flag injection; `record-audit` spawned one `git hash-object` per file; doc links and skill frontmatter relied on manual verifier scripts. | Opt-in `--allow-extra-args` + `--allow-arg-prefix` with `shell=False` (`shlex.split`, rejecting compound shell operators), $O(1)$ batched `git hash-object --stdin-paths`, and permanent `tests/test_docs_and_cli_parity.py` CI gate enforcing 0 broken links and valid `SKILL.md` frontmatter. |
 
 ---
 
