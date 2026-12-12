@@ -8,6 +8,7 @@ and verifies meaning preservation across before/after documentation edits.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import json
 import re
 import sys
@@ -52,6 +53,13 @@ _URL_RE = re.compile(r"https?://[^\s)>\]\"']+")
 _NUMBER_UNIT_RE = re.compile(r"(?:>=|<=|==|!=)?\b\d+(?:\.\d+)?(?:%|x|ms|s|kb|mb|gb|loc|px)?\b", re.IGNORECASE)
 _NORMATIVE_KEYWORDS = frozenset({"MUST", "NEVER", "REQUIRED", "SHALL", "FORBIDDEN"})
 _NORMATIVE_RE = re.compile(r"\b(?:MUST|NEVER|REQUIRED|SHALL|FORBIDDEN)\b")
+_NEGATED_MODAL_RE = re.compile(
+    r"\b(?:must\s+not|shall\s+not|should\s+not|may\s+not|do\s+not|cannot|never)\b",
+    re.IGNORECASE,
+)
+_MEANING_PRESERVATION_NOTE = (
+    "Token and negation preservation is a heuristic guard and does not prove full semantic equivalence."
+)
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
 _WORD_RE = re.compile(r"[A-Za-z0-9_'-]+")
 
@@ -226,12 +234,24 @@ def _extract_anchor_tokens(text: str) -> set[str]:
     return tokens
 
 
+def _extract_negated_modals(text: str) -> Counter[str]:
+    """Count case-insensitive negated modal/requirement phrases in prose outside fenced code blocks."""
+    prose_lines, _ = _strip_frontmatter_and_fences(text)
+    counts: Counter[str] = Counter()
+    for _, raw_line in prose_lines:
+        no_code_line = _INLINE_CODE_RE.sub(" ", raw_line)
+        for m in _NEGATED_MODAL_RE.finditer(no_code_line):
+            phrase = " ".join(m.group(0).lower().split())
+            counts[phrase] += 1
+    return counts
+
+
 def check_meaning_preservation(
     before_text: str,
     after_text: str,
     min_retention_ratio: float = 0.95,
 ) -> dict[str, Any]:
-    """Verify technical identifiers, numbers/units, URLs, and normative keywords were not dropped."""
+    """Verify technical identifiers, numbers/units, URLs, normative keywords, and negation polarity."""
     before_tokens = _extract_anchor_tokens(before_text)
     after_tokens = _extract_anchor_tokens(after_text)
     dropped = sorted(before_tokens - after_tokens)
@@ -239,7 +259,26 @@ def check_meaning_preservation(
     retention_ratio = round(retained_count / len(before_tokens), 4) if before_tokens else 1.0
     dropped_normative = [t for t in dropped if t in _NORMATIVE_KEYWORDS]
 
-    preserved = (retention_ratio >= min_retention_ratio) and (len(dropped_normative) == 0)
+    before_negs = _extract_negated_modals(before_text)
+    after_negs = _extract_negated_modals(after_text)
+    removed_negations: list[str] = []
+    for phrase in sorted(before_negs):
+        diff = before_negs[phrase] - after_negs.get(phrase, 0)
+        if diff > 0:
+            removed_negations.extend([phrase] * diff)
+
+    added_negations: list[str] = []
+    for phrase in sorted(after_negs):
+        diff = after_negs[phrase] - before_negs.get(phrase, 0)
+        if diff > 0:
+            added_negations.extend([phrase] * diff)
+
+    preserved = (
+        (retention_ratio >= min_retention_ratio)
+        and (len(dropped_normative) == 0)
+        and (len(removed_negations) == 0)
+        and (len(added_negations) == 0)
+    )
     return {
         "preserved": preserved,
         "retention_ratio": retention_ratio,
@@ -247,6 +286,9 @@ def check_meaning_preservation(
         "before_token_count": len(before_tokens),
         "retained_token_count": retained_count,
         "dropped_tokens": dropped,
+        "removed_negations": removed_negations,
+        "added_negations": added_negations,
+        "note": _MEANING_PRESERVATION_NOTE,
     }
 
 

@@ -269,10 +269,22 @@ def resolve_snapshot(snapshot: str | None, cfg: dict[str, Any] | None = None) ->
     return norm
 
 
-def _hash_symlink_blob(full: Path) -> str:
+def _repo_object_format(repo: Path) -> str:
+    """Return the Git repository object hash format ('sha1' or 'sha256'), defaulting to 'sha1'."""
+    proc = run_git(repo, ["rev-parse", "--show-object-format"], check=False)
+    if proc.returncode == 0:
+        fmt = proc.stdout.strip().lower()
+        if fmt == "sha256":
+            return "sha256"
+    return "sha1"
+
+
+def _hash_symlink_blob(full: Path, object_format: str = "sha1") -> str:
     """Hash a symlink using exact Git symlink blob semantics without following the target."""
     raw = os.fsencode(os.readlink(full))
-    return hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\x00" + raw).hexdigest()
+    payload = b"blob " + str(len(raw)).encode("ascii") + b"\x00" + raw
+    hasher = hashlib.sha256 if object_format == "sha256" else hashlib.sha1
+    return hasher(payload).hexdigest()
 
 
 def _batch_hash_object(
@@ -280,6 +292,7 @@ def _batch_hash_object(
     rel_paths: list[str],
     *,
     allow_vanished: bool = False,
+    object_format: str | None = None,
 ) -> dict[str, str]:
     """Compute git blob SHAs for repo-relative on-disk files and symlinks.
 
@@ -296,11 +309,14 @@ def _batch_hash_object(
 
     result: dict[str, str] = {}
     regular_paths: list[str] = []
+    resolved_fmt: str | None = object_format
     for rel_path in rel_paths:
         full = repo / rel_path
         if full.is_symlink():
+            if resolved_fmt is None:
+                resolved_fmt = _repo_object_format(repo)
             try:
-                result[rel_path] = _hash_symlink_blob(full)
+                result[rel_path] = _hash_symlink_blob(full, object_format=resolved_fmt)
             except OSError as exc:
                 if allow_vanished and not full.is_symlink():
                     continue
@@ -404,7 +420,12 @@ def list_snapshot_blobs(
             full = repo / entry
             if full.is_symlink() or full.is_file():
                 seen[entry] = None
-    return _batch_hash_object(repo, sorted(seen.keys()), allow_vanished=True)
+    return _batch_hash_object(
+        repo,
+        sorted(seen.keys()),
+        allow_vanished=True,
+        object_format=_repo_object_format(repo) if any((repo / p).is_symlink() for p in seen) else "sha1",
+    )
 
 
 def batch_read_git_blobs(repo: Path, blob_shas: list[str]) -> dict[str, bytes]:
