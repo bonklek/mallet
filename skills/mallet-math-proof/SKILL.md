@@ -70,6 +70,7 @@ Verify the Lean 4 toolchain (`lean --version` and `lake --version` if inside a L
 Track the progress pair **`(remaining_sorry_count, subgoal_count)`** and reduce it **monotonically** toward `(0, 0)` using the persistent experiment ledger so fresh-context Ralph iterations and parallel workers share exact `best_score`, plateau streaks, and island-branch lineage:
 
 1. **Initialize & update the persistent experiment ledger (Ralph-mode continuity):**
+   Use [templates/math-proof/sorry_counter.py](../../templates/math-proof/sorry_counter.py) to count remaining `sorry`/`admit`/`axiom` declarations cleanly (ignoring comments/strings) and feed `--score` directly into `mallet experiment record`:
    ```bash
    # Once at the start of Stage 3:
    python3 <mallet>/tools/mallet.py experiment init \
@@ -81,9 +82,10 @@ Track the progress pair **`(remaining_sorry_count, subgoal_count)`** and reduce 
      --repo .
 
    # After each proof iteration (keep on strict reduction, revert/crash otherwise):
+   SCORE=$(python3 <mallet>/templates/math-proof/sorry_counter.py --score-only Proof.lean)
    python3 <mallet>/tools/mallet.py experiment record \
      --run-id <run-id> \
-     --score <remaining_sorry_count> \
+     --score "$SCORE" \
      --status <keep|revert|crash> \
      --island <main|alt-decomp> \
      --hypothesis "<tactic or lemma decomposition attempted>" \
@@ -114,9 +116,9 @@ Track the progress pair **`(remaining_sorry_count, subgoal_count)`** and reduce 
 
 A Lean 4 proof is **NOT done** until it passes every check below with zero exceptions:
 
-1. **Zero `sorry` and zero `admit`:**
+1. **Zero `sorry`, zero `admit`, and zero custom `axiom` declarations:**
    ```bash
-   grep -nE '\b(sorry|admit)\b' <file.lean>   # must return no matches
+   python3 <mallet>/templates/math-proof/sorry_counter.py --fail-on-nonzero <file.lean>
    ```
 2. **Zero warnings (warnings-as-errors):**
    ```bash

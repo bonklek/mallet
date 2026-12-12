@@ -22,6 +22,14 @@ from .git_audit import (
 
 VALID_DIRECTIONS = ("maximize", "minimize")
 VALID_ITERATION_STATUSES = ("keep", "revert", "crash")
+VALID_EXPERIMENT_STATUSES = ("active", "completed", "archived")
+VALID_CLOSE_STATUSES = ("completed", "archived")
+_ESCALATION_ORDER = (
+    "continue",
+    "tier1_prior_art",
+    "tier2_island_branch",
+    "tier3_stop_and_log",
+)
 
 
 def _experiments_dir(repo: Path, state_dir: Path | None = None) -> Path:
@@ -52,6 +60,39 @@ def _compute_escalation(consecutive: int, threshold: int) -> tuple[bool, str]:
     return True, "tier3_stop_and_log"
 
 
+def _aggregate_islands(
+    islands: dict[str, dict[str, Any]], threshold: int
+) -> tuple[bool, str, list[str]]:
+    """Compute top-level plateau/escalation across all islands without clobbering per-island state."""
+    stalled: list[str] = []
+    escalations: list[str] = []
+    for name in sorted(islands):
+        data = islands[name]
+        if "plateau_triggered" not in data or "recommended_escalation" not in data:
+            p_trig, esc = _compute_escalation(int(data.get("consecutive_non_improving", 0)), threshold)
+            data["plateau_triggered"] = p_trig
+            data["recommended_escalation"] = esc
+        else:
+            p_trig = bool(data["plateau_triggered"])
+            esc = str(data["recommended_escalation"])
+        if p_trig:
+            stalled.append(name)
+        escalations.append(esc)
+
+    if not islands:
+        return False, "continue", []
+
+    all_plateaued = len(stalled) == len(islands)
+    if not all_plateaued:
+        return False, "continue", stalled
+
+    min_esc = min(
+        escalations,
+        key=lambda e: _ESCALATION_ORDER.index(e) if e in _ESCALATION_ORDER else 0,
+    )
+    return True, min_esc, stalled
+
+
 def init_experiment(
     run_id: str,
     metric: str,
@@ -76,26 +117,33 @@ def init_experiment(
         if path.is_file():
             raise ValueError(f"Experiment ledger already exists for run_id '{run_id}': {path}")
         now = utc_now_iso()
+        default_isl = island.strip() or "main"
         ledger: dict[str, Any] = {
             "version": MALLET_VERSION,
             "run_id": run_id,
+            "status": "active",
+            "closed_at": None,
+            "close_reason": None,
             "metric": metric.strip(),
             "direction": direction,
             "plateau_threshold": plateau_threshold,
-            "default_island": island.strip() or "main",
+            "default_island": default_isl,
             "best_score": None,
             "best_commit": None,
             "best_iteration": None,
             "consecutive_non_improving": 0,
             "plateau_triggered": False,
             "recommended_escalation": "continue",
+            "stalled_islands": [],
             "islands": {
-                (island.strip() or "main"): {
+                default_isl: {
                     "best_score": None,
                     "best_commit": None,
                     "best_iteration": None,
                     "iterations_count": 0,
                     "consecutive_non_improving": 0,
+                    "plateau_triggered": False,
+                    "recommended_escalation": "continue",
                 }
             },
             "iterations": [],
@@ -140,6 +188,11 @@ def record_experiment(
                 f"Experiment ledger not found for run_id '{run_id}'. Run `mallet experiment init` first."
             )
         ledger = json.loads(path.read_text(encoding="utf-8"))
+        exp_status = str(ledger.get("status", "active"))
+        if exp_status != "active":
+            raise ValueError(
+                f"Experiment '{run_id}' has status '{exp_status}' and cannot accept new iterations."
+            )
         direction = ledger["direction"]
         threshold = int(ledger.get("plateau_threshold", 5))
         resolved_island = (island or ledger.get("default_island") or "main").strip()
@@ -172,6 +225,8 @@ def record_experiment(
                 "best_iteration": None,
                 "iterations_count": 0,
                 "consecutive_non_improving": 0,
+                "plateau_triggered": False,
+                "recommended_escalation": "continue",
             },
         )
         isl["iterations_count"] = int(isl.get("iterations_count", 0)) + 1
@@ -184,9 +239,14 @@ def record_experiment(
         else:
             isl["consecutive_non_improving"] = int(isl.get("consecutive_non_improving", 0)) + 1
 
-        plateau_triggered, escalation = _compute_escalation(isl["consecutive_non_improving"], threshold)
-        ledger["plateau_triggered"] = plateau_triggered
-        ledger["recommended_escalation"] = escalation
+        isl_plateau, isl_escalation = _compute_escalation(isl["consecutive_non_improving"], threshold)
+        isl["plateau_triggered"] = isl_plateau
+        isl["recommended_escalation"] = isl_escalation
+
+        top_plateau, top_escalation, stalled_islands = _aggregate_islands(islands, threshold)
+        ledger["plateau_triggered"] = top_plateau
+        ledger["recommended_escalation"] = top_escalation
+        ledger["stalled_islands"] = stalled_islands
 
         record: dict[str, Any] = {
             "iteration": iteration_num,
@@ -207,6 +267,7 @@ def record_experiment(
     return {
         "ok": True,
         "run_id": run_id,
+        "status": ledger.get("status", "active"),
         "path": _display_path(path, root),
         "iteration": record,
         "best_score": ledger["best_score"],
@@ -215,7 +276,46 @@ def record_experiment(
         "consecutive_non_improving": ledger["consecutive_non_improving"],
         "plateau_triggered": ledger["plateau_triggered"],
         "recommended_escalation": ledger["recommended_escalation"],
+        "stalled_islands": ledger.get("stalled_islands", []),
         "islands": ledger["islands"],
+    }
+
+
+def close_experiment(
+    run_id: str,
+    status: str = "completed",
+    reason: str | None = None,
+    repo: Path | None = None,
+    state_dir: Path | None = None,
+) -> dict[str, Any]:
+    if status not in VALID_CLOSE_STATUSES:
+        raise ValueError(f"Close status must be one of {VALID_CLOSE_STATUSES}, got {status!r}")
+
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    path = _ledger_path(root, run_id, state_dir=resolved_state)
+
+    with state_lock(resolved_state, "experiments"):
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"Experiment ledger not found for run_id '{run_id}': {path}"
+            )
+        ledger = json.loads(path.read_text(encoding="utf-8"))
+        now = utc_now_iso()
+        ledger["status"] = status
+        ledger["closed_at"] = now
+        ledger["close_reason"] = reason
+        ledger["updated_at"] = now
+        atomic_write_json(path, ledger)
+
+    return {
+        "ok": True,
+        "run_id": run_id,
+        "path": _display_path(path, root),
+        "status": status,
+        "closed_at": now,
+        "close_reason": reason,
+        "ledger": ledger,
     }
 
 
@@ -233,6 +333,9 @@ def get_experiment_status(
     return {
         "ok": True,
         "run_id": ledger["run_id"],
+        "status": ledger.get("status", "active"),
+        "closed_at": ledger.get("closed_at"),
+        "close_reason": ledger.get("close_reason"),
         "path": _display_path(path, root),
         "metric": ledger["metric"],
         "direction": ledger["direction"],
@@ -244,6 +347,7 @@ def get_experiment_status(
         "consecutive_non_improving": ledger["consecutive_non_improving"],
         "plateau_triggered": ledger["plateau_triggered"],
         "recommended_escalation": ledger["recommended_escalation"],
+        "stalled_islands": ledger.get("stalled_islands", []),
         "islands": ledger["islands"],
         "updated_at": ledger["updated_at"],
     }
@@ -268,12 +372,16 @@ def list_experiments(
         summaries.append(
             {
                 "run_id": ledger["run_id"],
+                "status": ledger.get("status", "active"),
+                "closed_at": ledger.get("closed_at"),
+                "close_reason": ledger.get("close_reason"),
                 "metric": ledger.get("metric"),
                 "direction": ledger.get("direction"),
                 "total_iterations": len(ledger.get("iterations", [])),
                 "best_score": ledger.get("best_score"),
                 "plateau_triggered": bool(ledger.get("plateau_triggered", False)),
                 "recommended_escalation": ledger.get("recommended_escalation", "continue"),
+                "stalled_islands": ledger.get("stalled_islands", []),
                 "islands_count": len(ledger.get("islands", {})),
             }
         )

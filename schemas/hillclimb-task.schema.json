@@ -85,6 +85,10 @@
       "type": "string",
       "enum": ["P0", "P1", "P2", "P3"]
     },
+    "status": {
+      "type": "string",
+      "enum": ["open", "closed", "resolved", "done"]
+    },
     "claim": {
       "type": "object",
       "additionalProperties": false,

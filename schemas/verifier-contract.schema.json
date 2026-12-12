@@ -36,6 +36,14 @@
       "type": "string",
       "pattern": "^(|[0-9a-f]{40}|[0-9a-f]{64})$"
     },
+    "baseline_dirty_files": {
+      "type": "array",
+      "description": "Repo-relative paths that were already dirty/untracked at lock creation time.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "command": {
       "type": "string"
     },

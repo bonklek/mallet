@@ -168,17 +168,33 @@ def lookup_research(
     limit: int = 10,
     state_dir: Path | None = None,
     list_all: bool = False,
+    domain: str | None = None,
+    status: str | None = None,
 ) -> dict[str, Any]:
     root = resolve_repo_root(repo, require_git=False)
     entries = load_all_entries(root, state_dir=state_dir)
     q_lower = query.strip().lower()
     q_tokens = tokenize(query)
     q_tags = {t.strip().lower() for t in (tags or []) if t.strip()}
+    filter_domain = domain.strip().lower() if (domain and domain.strip()) else None
+    filter_status = status.strip().lower() if (status and status.strip()) else None
+    if filter_status is not None and filter_status not in VALID_STATUSES:
+        raise ValueError(f"Invalid status {status!r}; expected one of {VALID_STATUSES}")
     wildcard_mode = list_all or q_lower in ("", "*")
 
     matches: list[dict[str, Any]] = []
     for path, entry in entries:
         entry_id = str(entry.get("id", "")).lower()
+        entry_domain = str(
+            entry.get("domain") or (entry_id.split("/", 1)[0] if "/" in entry_id else "")
+        ).strip().lower()
+        entry_status = str(entry.get("status", "active")).strip().lower()
+
+        if filter_domain is not None and entry_domain != filter_domain:
+            continue
+        if filter_status is not None and entry_status != filter_status:
+            continue
+
         aliases = [str(a).strip().lower() for a in entry.get("aliases", []) if str(a).strip()]
         title = str(entry.get("title", ""))
         summary = str(entry.get("summary", ""))
@@ -190,8 +206,9 @@ def lookup_research(
             matches.append(
                 {
                     "id": entry.get("id"),
+                    "domain": entry_domain,
                     "title": title,
-                    "status": entry.get("status", "active"),
+                    "status": entry_status,
                     "score": 1.0,
                     "matched_on": ["all"],
                     "aliases": aliases,
@@ -242,8 +259,9 @@ def lookup_research(
             matches.append(
                 {
                     "id": entry.get("id"),
+                    "domain": entry_domain,
                     "title": title,
-                    "status": entry.get("status", "active"),
+                    "status": entry_status,
                     "score": round(score, 4),
                     "matched_on": matched_on,
                     "aliases": aliases,
@@ -267,6 +285,7 @@ def lookup_research(
     return {
         "repo": str(root),
         "query": query,
+        "filters": {"domain": filter_domain, "status": filter_status},
         "total_entries": len(entries),
         "match_count": len(matches),
         "matches": matches,
@@ -611,10 +630,11 @@ def check_stale_dead_ends(
     max_age_days: int = 90,
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
-    """Flag dead_ends[] whose watched files changed since tested_at_commit or whose age exceeds max_age_days."""
+    """Flag dead_ends[] whose watched files changed since tested_at_commit, whose commit is unreachable, or whose age exceeds max_age_days."""
     root = resolve_repo_root(repo, require_git=False)
     entries = load_all_entries(root, state_dir=state_dir)
     now = dt.datetime.now(dt.timezone.utc)
+    commit_reachable_cache: dict[str, bool] = {}
     diff_cache: dict[str, list[str]] = {}
     stale_items: list[dict[str, Any]] = []
 
@@ -629,6 +649,7 @@ def check_stale_dead_ends(
 
             reasons: list[str] = []
             changed_matches: list[str] = []
+            commit_unreachable = False
 
             tested_commit = str(de.get("tested_at_commit") or de.get("commit_sha") or "").strip()
             inv = de.get("invalidated_when")
@@ -637,19 +658,27 @@ def check_stale_dead_ends(
                 watched = [str(f) for f in inv["files_changed"] if f]
 
             if tested_commit and watched:
-                if tested_commit not in diff_cache:
-                    proc = run_git(root, ["diff", "--name-only", f"{tested_commit}..HEAD"], check=False)
-                    diff_cache[tested_commit] = (
-                        [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
-                        if proc.returncode == 0
-                        else []
-                    )
-                changed_files = diff_cache[tested_commit]
-                for cf in changed_files:
-                    if any(cf == w or _match_pattern(cf, w) for w in watched):
-                        changed_matches.append(cf)
-                if changed_matches:
-                    reasons.append(f"watched_files_changed({','.join(sorted(set(changed_matches)))})")
+                if tested_commit not in commit_reachable_cache:
+                    cat_proc = run_git(root, ["cat-file", "-e", f"{tested_commit}^{{commit}}"], check=False)
+                    commit_reachable_cache[tested_commit] = cat_proc.returncode == 0
+
+                if not commit_reachable_cache[tested_commit]:
+                    commit_unreachable = True
+                    reasons.append("commit_unreachable")
+                else:
+                    if tested_commit not in diff_cache:
+                        proc = run_git(root, ["diff", "--name-only", f"{tested_commit}..HEAD"], check=False)
+                        diff_cache[tested_commit] = (
+                            [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+                            if proc.returncode == 0
+                            else []
+                        )
+                    changed_files = diff_cache[tested_commit]
+                    for cf in changed_files:
+                        if any(cf == w or _match_pattern(cf, w) for w in watched):
+                            changed_matches.append(cf)
+                    if changed_matches:
+                        reasons.append(f"watched_files_changed({','.join(sorted(set(changed_matches)))})")
 
             added_dt = _parse_iso_utc(str(de.get("added_at", "")))
             if added_dt is not None and max_age_days >= 0:
@@ -658,6 +687,16 @@ def check_stale_dead_ends(
                     reasons.append(f"age_exceeded({age_days}d>{max_age_days}d)")
 
             if reasons:
+                if changed_matches:
+                    primary_reason = "watched_files_changed"
+                    severity = "high"
+                elif commit_unreachable:
+                    primary_reason = "commit_unreachable"
+                    severity = "warning"
+                else:
+                    primary_reason = "age_exceeded"
+                    severity = "warning"
+
                 stale_items.append(
                     {
                         "id": entry_id,
@@ -666,15 +705,22 @@ def check_stale_dead_ends(
                         "approach": de.get("approach", ""),
                         "tested_at_commit": tested_commit,
                         "changed_files": sorted(set(changed_matches)),
+                        "reason": primary_reason,
+                        "severity": severity,
                         "reasons": reasons,
                     }
                 )
+
+    high_count = sum(1 for item in stale_items if item["severity"] == "high")
+    warning_count = sum(1 for item in stale_items if item["severity"] == "warning")
 
     return {
         "ok": len(stale_items) == 0,
         "repo": str(root),
         "max_age_days": max_age_days,
         "stale_count": len(stale_items),
+        "high_severity_count": high_count,
+        "warning_count": warning_count,
         "stale_dead_ends": stale_items,
     }
 

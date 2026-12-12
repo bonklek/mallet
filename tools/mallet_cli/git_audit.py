@@ -470,12 +470,54 @@ def _record_audit_entries(
             blob_entries.append(entry)
 
 
+def batch_read_git_blobs(repo: Path, blob_shas: list[str]) -> dict[str, bytes]:
+    """Read multiple git blobs in a single `git cat-file --batch` subprocess."""
+    unique_shas = list(dict.fromkeys(s.strip() for s in blob_shas if s and s.strip()))
+    if not unique_shas:
+        return {}
+    stdin_payload = ("\n".join(unique_shas) + "\n").encode("utf-8")
+    proc = subprocess.run(
+        ["git", "-C", str(repo), "cat-file", "--batch"],
+        input=stdin_payload,
+        capture_output=True,
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        return {}
+
+    buf = proc.stdout
+    pos = 0
+    total = len(buf)
+    result: dict[str, bytes] = {}
+    while pos < total:
+        nl = buf.find(b"\n", pos)
+        if nl == -1:
+            break
+        header = buf[pos:nl].decode("utf-8", errors="replace").strip()
+        pos = nl + 1
+        parts = header.split()
+        if len(parts) == 2 and parts[1] == "missing":
+            continue
+        if len(parts) < 3:
+            break
+        sha, _obj_type, size_str = parts[0], parts[1], parts[2]
+        try:
+            size = int(size_str)
+        except ValueError:
+            break
+        content = buf[pos : pos + size]
+        pos += size
+        if pos < total and buf[pos : pos + 1] == b"\n":
+            pos += 1
+        result[sha] = content
+    return result
+
+
 def _collect_tree_state_manifests(
     repo: Path,
     target_lens: str,
     state_dir: Path,
 ) -> list[tuple[str, dict[str, Any], str]]:
-    """Load manifests from state_dir/audits/ and HEAD:.mallet/audits/ (tree-state-first)."""
+    """Load manifests from state_dir/audits/ and HEAD:.mallet/audits/ via single batched git cat-file."""
     found: dict[str, tuple[str, dict[str, Any], str]] = {}
 
     audits_dir = state_dir / "audits"
@@ -492,26 +534,33 @@ def _collect_tree_state_manifests(
             key = str(data.get("run_id") or mf.stem)
             found[key] = (_display_path(mf, repo), data, "state-dir")
 
-    ls_proc = run_git(repo, ["ls-tree", "-r", "--name-only", "HEAD", "--", ".mallet/audits"], check=False)
-    if ls_proc.returncode == 0 and ls_proc.stdout.strip():
-        for rel in sorted(ls_proc.stdout.splitlines()):
-            rel = rel.strip()
-            if not rel.endswith(".json"):
+    ls_proc = run_git(repo, ["ls-tree", "-r", "-z", "HEAD", "--", ".mallet/audits"], check=False)
+    if ls_proc.returncode == 0 and ls_proc.stdout:
+        rel_to_sha: list[tuple[str, str]] = []
+        for entry in ls_proc.stdout.split("\0"):
+            if not entry or "\t" not in entry:
                 continue
-            show_proc = run_git(repo, ["show", f"HEAD:{rel}"], check=False)
-            if show_proc.returncode != 0 or not show_proc.stdout.strip():
-                continue
-            try:
-                data = json.loads(show_proc.stdout)
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(data, dict):
-                continue
-            if str(data.get("lens", "")).strip().lower() != target_lens:
-                continue
-            key = str(data.get("run_id") or Path(rel).stem)
-            if key not in found:
-                found[key] = (rel, data, "head-tree")
+            meta, rel = entry.split("\t", 1)
+            parts = meta.split()
+            if len(parts) >= 3 and parts[1] == "blob" and rel.endswith(".json"):
+                rel_to_sha.append((rel, parts[2]))
+        if rel_to_sha:
+            blob_map = batch_read_git_blobs(repo, [sha for _, sha in rel_to_sha])
+            for rel, sha in sorted(rel_to_sha):
+                raw_bytes = blob_map.get(sha)
+                if not raw_bytes:
+                    continue
+                try:
+                    data = json.loads(raw_bytes.decode("utf-8", errors="replace"))
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(data, dict):
+                    continue
+                if str(data.get("lens", "")).strip().lower() != target_lens:
+                    continue
+                key = str(data.get("run_id") or Path(rel).stem)
+                if key not in found:
+                    found[key] = (rel, data, "head-tree")
 
     ordered = list(found.values())
     ordered.sort(
@@ -1072,4 +1121,106 @@ def record_audit(
         "files": manifest["files"],
         "trailers": dict(trailers),
         "trailers_text": trailers_text,
+    }
+
+
+def compact_audits(
+    repo: Path | None,
+    lens: str,
+    state_dir: Path | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Roll up multiple per-lens manifests in <state_dir>/audits/ into one consolidated latest snapshot."""
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    audits_dir = resolved_state / "audits"
+    target_lens = lens.strip().lower()
+
+    if not audits_dir.is_dir():
+        return {
+            "ok": True,
+            "compacted": False,
+            "dry_run": dry_run,
+            "lens": lens,
+            "source_manifests": 0,
+            "removed_manifests": [],
+            "output_manifest": None,
+            "files_count": 0,
+        }
+
+    with state_lock(resolved_state, "audits"):
+        matched: list[tuple[Path, dict[str, Any]]] = []
+        for mf in sorted(audits_dir.glob("*.json")):
+            try:
+                data = json.loads(mf.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                continue
+            if isinstance(data, dict) and str(data.get("lens", "")).strip().lower() == target_lens:
+                matched.append((mf, data))
+
+        if len(matched) <= 1:
+            return {
+                "ok": True,
+                "compacted": False,
+                "dry_run": dry_run,
+                "lens": lens,
+                "source_manifests": len(matched),
+                "removed_manifests": [],
+                "output_manifest": _display_path(matched[0][0], root) if matched else None,
+                "files_count": len(_extract_manifest_files(matched[0][1])) if matched else 0,
+            }
+
+        # Sort oldest -> newest so newer entries win per file path
+        matched.sort(key=lambda item: (str(item[1].get("created_at", "")), str(item[1].get("run_id", ""))))
+        merged_files: dict[str, str] = {}
+        max_lv = 1
+        scope_type = "file"
+        mode = "pr"
+        for _, data in matched:
+            merged_files.update(_extract_manifest_files(data))
+            lv = _parse_lens_version(data.get("lens_version", 1))
+            if lv > max_lv:
+                max_lv = lv
+            if data.get("scope_type") == "subsystem":
+                scope_type = "subsystem"
+            if isinstance(data.get("mode"), str) and data["mode"] in ("pr", "issue", "hybrid", "note"):
+                mode = data["mode"]
+
+        head_proc = run_git(root, ["rev-parse", "HEAD"], check=False)
+        head_commit = head_proc.stdout.strip() if head_proc.returncode == 0 else ""
+
+        compact_run_id = validate_run_id(
+            f"{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d')}-{_slugify(lens)}-compact-{uuid.uuid4().hex[:6]}"
+        )
+        out_path = ensure_contained_path(audits_dir, audits_dir / f"{compact_run_id}.json")
+        consolidated: dict[str, Any] = {
+            "version": MALLET_VERSION,
+            "run_id": compact_run_id,
+            "lens": lens,
+            "lens_version": max_lv,
+            "scope_type": scope_type,
+            "mode": mode,
+            "created_at": utc_now_iso(),
+            "head_commit": head_commit,
+            "files": dict(sorted(merged_files.items())),
+        }
+
+        removed_paths = [_display_path(p, root) for p, _ in matched]
+        if not dry_run:
+            atomic_write_json(out_path, consolidated)
+            for old_path, _ in matched:
+                if old_path.resolve() != out_path.resolve():
+                    old_path.unlink(missing_ok=True)
+
+    return {
+        "ok": True,
+        "compacted": True,
+        "dry_run": dry_run,
+        "lens": lens,
+        "run_id": compact_run_id,
+        "source_manifests": len(matched),
+        "removed_manifests": removed_paths,
+        "output_manifest": _display_path(out_path, root),
+        "files_count": len(merged_files),
+        "max_lens_version": max_lv,
     }

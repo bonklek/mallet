@@ -32,6 +32,17 @@
       "type": "string",
       "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{1,127}$"
     },
+    "status": {
+      "type": "string",
+      "enum": ["active", "completed", "archived"]
+    },
+    "closed_at": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "close_reason": {
+      "type": ["string", "null"]
+    },
     "metric": {
       "type": "string",
       "minLength": 1
@@ -73,6 +84,13 @@
         "tier3_stop_and_log"
       ]
     },
+    "stalled_islands": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "islands": {
       "type": "object",
       "additionalProperties": {
@@ -82,7 +100,9 @@
           "best_commit",
           "best_iteration",
           "iterations_count",
-          "consecutive_non_improving"
+          "consecutive_non_improving",
+          "plateau_triggered",
+          "recommended_escalation"
         ],
         "additionalProperties": false,
         "properties": {
@@ -102,6 +122,18 @@
           "consecutive_non_improving": {
             "type": "integer",
             "minimum": 0
+          },
+          "plateau_triggered": {
+            "type": "boolean"
+          },
+          "recommended_escalation": {
+            "type": "string",
+            "enum": [
+              "continue",
+              "tier1_prior_art",
+              "tier2_island_branch",
+              "tier3_stop_and_log"
+            ]
           }
         }
       }

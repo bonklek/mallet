@@ -1,0 +1,203 @@
+"""Extra tests for hardened verify-lock guards, baseline_dirty_files, and paired interleaved stats."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+TOOLS_DIR = REPO_ROOT / "tools"
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+TESTS_DIR = REPO_ROOT / "tests"
+if str(TESTS_DIR) not in sys.path:
+    sys.path.insert(0, str(TESTS_DIR))
+
+from mallet_cli.verifier_guard import check_lock, compare_benchmarks, create_lock
+from test_schemas import validate_against_schema
+
+SCHEMAS_DIR = REPO_ROOT / "schemas"
+
+
+class TestVerifierGuardExtra(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self._tmp.name)
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.email", "t@example.com"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.name", "T"], check=True)
+
+        (self.repo / "bench").mkdir()
+        (self.repo / "src").mkdir()
+        (self.repo / "bench" / "verifier.sh").write_text("#!/bin/sh\necho 10\n", encoding="utf-8")
+        (self.repo / "src" / "kernel.py").write_text("def run(): return 1\n", encoding="utf-8")
+        (self.repo / "src" / "other.py").write_text("def other(): return 2\n", encoding="utf-8")
+        (self.repo / "notes.txt").write_text("initial\n", encoding="utf-8")
+        (self.repo / ".gitignore").write_text(
+            "sitecustomize.py\n"
+            "usercustomize.py\n"
+            ".cargo/\n"
+            "pytest.ini\n"
+            ".pytest.ini\n"
+            "node_modules/\n"
+            "target/\n"
+            "vendor/\n",
+            encoding="utf-8",
+        )
+        subprocess.run(["git", "-C", str(self.repo), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "init"], check=True)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_non_env_ignored_overrides_caught_and_vendor_dirs_excluded(self) -> None:
+        lock_res = create_lock(
+            run_id="override-guard-1",
+            files=["bench/verifier.sh"],
+            repo=self.repo,
+            allow_mutable=["src/kernel.py"],
+        )
+        lockfile = Path(lock_res["lockfile_abs"])
+
+        # Ignored files inside excluded vendor/build dirs must NOT trigger false positives
+        for ignored_dir, rel_file in (
+            ("node_modules", "sitecustomize.py"),
+            ("target", "pytest.ini"),
+            ("vendor/.cargo", "config.toml"),
+        ):
+            d = self.repo / ignored_dir
+            d.mkdir(parents=True, exist_ok=True)
+            (d / rel_file).write_text("# harmless\n", encoding="utf-8")
+
+        ok_res = check_lock(lockfile, repo=self.repo)
+        self.assertTrue(ok_res["ok"], f"Unexpected violations: {ok_res['violations']}")
+
+        # 1. Gitignored sitecustomize.py MUST fail check_lock
+        site_py = self.repo / "sitecustomize.py"
+        site_py.write_text("import sys\n", encoding="utf-8")
+        res_site = check_lock(lockfile, repo=self.repo)
+        self.assertFalse(res_site["ok"])
+        self.assertTrue(
+            any(
+                v.get("path") == "sitecustomize.py"
+                and v.get("reason") == "env_override_outside_mutable_allowlist"
+                for v in res_site["violations"]
+            ),
+            f"Missing sitecustomize.py violation: {res_site['violations']}",
+        )
+        site_py.unlink()
+
+        # 2. Gitignored .cargo/config.toml (under ignored .cargo/) MUST fail check_lock
+        cargo_dir = self.repo / ".cargo"
+        cargo_dir.mkdir(exist_ok=True)
+        cargo_cfg = cargo_dir / "config.toml"
+        cargo_cfg.write_text("[build]\nrustflags = []\n", encoding="utf-8")
+        res_cargo = check_lock(lockfile, repo=self.repo)
+        self.assertFalse(res_cargo["ok"])
+        self.assertTrue(
+            any(
+                v.get("path") == ".cargo/config.toml"
+                and v.get("reason") == "env_override_outside_mutable_allowlist"
+                for v in res_cargo["violations"]
+            ),
+            f"Missing .cargo/config.toml violation: {res_cargo['violations']}",
+        )
+        cargo_cfg.unlink()
+
+        # 3. Gitignored pytest.ini MUST fail check_lock
+        pytest_ini = self.repo / "pytest.ini"
+        pytest_ini.write_text("[pytest]\naddopts = -k noop\n", encoding="utf-8")
+        res_pytest = check_lock(lockfile, repo=self.repo)
+        self.assertFalse(res_pytest["ok"])
+        self.assertTrue(
+            any(
+                v.get("path") == "pytest.ini"
+                and v.get("reason") == "env_override_outside_mutable_allowlist"
+                for v in res_pytest["violations"]
+            ),
+            f"Missing pytest.ini violation: {res_pytest['violations']}",
+        )
+
+    def test_baseline_dirty_files_recorded_schema_valid_and_not_conflated(self) -> None:
+        # Dirty an unrelated file BEFORE creating the lock
+        (self.repo / "notes.txt").write_text("pre-existing dirty edit\n", encoding="utf-8")
+
+        lock_res = create_lock(
+            run_id="dirty-baseline-1",
+            files=["bench/verifier.sh"],
+            repo=self.repo,
+            allow_mutable=["src/kernel.py"],
+        )
+        self.assertEqual(lock_res["baseline_dirty_files"], ["notes.txt"])
+
+        lockfile = Path(lock_res["lockfile_abs"])
+        lock_doc = json.loads(lockfile.read_text(encoding="utf-8"))
+        self.assertEqual(lock_doc["baseline_dirty_files"], ["notes.txt"])
+
+        # Schema validation must pass cleanly
+        schema = json.loads((SCHEMAS_DIR / "verifier-contract.schema.json").read_text(encoding="utf-8"))
+        self.assertEqual(validate_against_schema(lock_doc, schema), [])
+
+        # Pre-existing dirty file should NOT cause a false-positive allowlist failure
+        ok_res = check_lock(lockfile, repo=self.repo)
+        self.assertTrue(ok_res["ok"], f"Unexpected violations: {ok_res['violations']}")
+        self.assertEqual(ok_res["baseline_dirty_files"], ["notes.txt"])
+
+        # Post-lock edit outside allowlist MUST still fail
+        (self.repo / "src" / "other.py").write_text("def other(): return 999\n", encoding="utf-8")
+        bad_res = check_lock(lockfile, repo=self.repo)
+        self.assertFalse(bad_res["ok"])
+        viol_paths = [v.get("path") for v in bad_res["violations"]]
+        self.assertEqual(viol_paths, ["src/other.py"])
+
+    def test_paired_interleaved_compare_defeats_thermal_drift(self) -> None:
+        # +50% linear thermal drift across 6 trials, with a consistent 5% per-trial speedup
+        base_samples = [100.0, 110.0, 120.0, 130.0, 140.0, 150.0]
+        cand_samples = [round(x * 0.95, 6) for x in base_samples]
+
+        # Unpaired (interleaved=false) is drowned out by the +50% drift
+        b_unpaired = self.repo / "b_unpaired.json"
+        c_unpaired = self.repo / "c_unpaired.json"
+        b_unpaired.write_text(json.dumps({"samples": base_samples, "interleaved": False}), encoding="utf-8")
+        c_unpaired.write_text(json.dumps({"samples": cand_samples, "interleaved": False}), encoding="utf-8")
+        unpaired_res = compare_benchmarks(b_unpaired, c_unpaired, min_runs=5, min_effect_pct=2.0, direction="minimize")
+        self.assertEqual(unpaired_res["verdict"], "INCONCLUSIVE_NOISE")
+        self.assertEqual(unpaired_res["method"], "median_mad")
+
+        # Paired (interleaved=true on both, equal N) isolates the consistent 5% speedup
+        b_paired = self.repo / "b_paired.json"
+        c_paired = self.repo / "c_paired.json"
+        b_paired.write_text(json.dumps({"samples": base_samples, "interleaved": True}), encoding="utf-8")
+        c_paired.write_text(json.dumps({"samples": cand_samples, "interleaved": True}), encoding="utf-8")
+        paired_res = compare_benchmarks(b_paired, c_paired, min_runs=5, min_effect_pct=2.0, direction="minimize")
+        self.assertTrue(paired_res["ok"])
+        self.assertEqual(paired_res["verdict"], "IMPROVED")
+        self.assertEqual(paired_res["method"], "paired_median_mad")
+        self.assertAlmostEqual(paired_res["effect_pct"], 5.0, places=2)
+        self.assertEqual(paired_res["paired"]["positive_count"], 6)
+
+        # Consistent 5% regression under drift returns REGRESSED
+        cand_slower = [round(x * 1.05, 6) for x in base_samples]
+        c_slow = self.repo / "c_slow.json"
+        c_slow.write_text(json.dumps({"samples": cand_slower, "interleaved": True}), encoding="utf-8")
+        reg_res = compare_benchmarks(b_paired, c_slow, min_runs=5, min_effect_pct=2.0, direction="minimize")
+        self.assertFalse(reg_res["ok"])
+        self.assertEqual(reg_res["verdict"], "REGRESSED")
+        self.assertEqual(reg_res["method"], "paired_median_mad")
+
+        # Inconsistent signs (3 wins, 3 losses) returns INCONCLUSIVE_NOISE
+        cand_flip = [95.0, 115.5, 114.0, 136.5, 133.0, 157.5]
+        c_flip = self.repo / "c_flip.json"
+        c_flip.write_text(json.dumps({"samples": cand_flip, "interleaved": True}), encoding="utf-8")
+        flip_res = compare_benchmarks(b_paired, c_flip, min_runs=5, min_effect_pct=2.0, direction="minimize")
+        self.assertFalse(flip_res["ok"])
+        self.assertEqual(flip_res["verdict"], "INCONCLUSIVE_NOISE")
+        self.assertEqual(flip_res["method"], "paired_median_mad")
+
+
+if __name__ == "__main__":
+    unittest.main()

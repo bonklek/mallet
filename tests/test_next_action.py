@@ -75,6 +75,48 @@ class TestNextActionRouter(unittest.TestCase):
         self.assertEqual(n_stale["action"], "revisit_dead_ends")
         self.assertIn("update-dead-end", n_stale["recommended_command"])
 
+    def test_next_dual_mode_claim_issue_priority_and_lens_rotation(self) -> None:
+        # 1. Create an open unclaimed local issue -> hybrid/pr mode MUST return claim_issue BEFORE scanning
+        issue_path = self.repo / ".mallet" / "issues" / "open-1.json"
+        issue_path.write_text(
+            json.dumps(
+                {
+                    "lens": "bug-audit",
+                    "scope": ["src/a.py"],
+                    "evidence": "Bug in a.py",
+                    "acceptance_criteria": ["Fix a.py"],
+                    "verification_command": "pytest",
+                    "fingerprint": "bug-audit:a.py:open-001",
+                }
+            ),
+            encoding="utf-8",
+        )
+        n_claim = json.loads(
+            run_mallet("next", "--mode", "hybrid", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        self.assertEqual(n_claim["action"], "claim_issue")
+        self.assertIn(".mallet/issues/open-1.json", n_claim["targets"])
+        self.assertIn("mallet issue claim", n_claim["recommended_command"])
+
+        # Remove issue so we can test lens rotation
+        issue_path.unlink()
+
+        # 2. Audit all files under bug-audit so bug-audit is 100% covered
+        run_mallet(
+            "record-audit", "--lens", "bug-audit", "--files", "src/a.py", "src/b.py",
+            "--run-id", "rot-1", "--repo", str(self.repo),
+        )
+        # --lenses bug-audit,security rotates cleanly to security instead of stopping!
+        n_rot = json.loads(
+            run_mallet(
+                "next", "--lenses", "bug-audit,security", "--mode", "hybrid",
+                "--repo", str(self.repo), "--format", "json",
+            ).stdout
+        )
+        self.assertEqual(n_rot["action"], "audit_files")
+        self.assertEqual(n_rot["lens"], "security")
+        self.assertEqual(n_rot["details"]["checked_lenses"], ["bug-audit", "security"])
+
 
 if __name__ == "__main__":
     unittest.main()

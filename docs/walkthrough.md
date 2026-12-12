@@ -10,14 +10,15 @@ Two copy-pasteable, zero-pollution (`--state-dir`) walkthroughs showing how an a
 
 Use this loop for discovery lenses (`bug-audit`, `security`, `reliability`, `mutation-test`, `architecture`, `a11y-ux`).
 
-### 1. Initialize, Check Status & Ask `mallet next`
+### 1. Initialize, Run `mallet doctor`, Check Status & Ask `mallet next`
 ```bash
 export TARGET=/path/to/target-repo
 export STATE=/tmp/mallet-state
 
 python3 <mallet>/tools/mallet.py init --repo "$TARGET" --state-dir "$STATE"
+python3 <mallet>/tools/mallet.py doctor --repo "$TARGET" --state-dir "$STATE"
 python3 <mallet>/tools/mallet.py status --repo "$TARGET" --state-dir "$STATE"
-python3 <mallet>/tools/mallet.py next --lens bug-audit --path src/ --repo "$TARGET" --state-dir "$STATE"
+python3 <mallet>/tools/mallet.py next --lenses bug-audit,security --path src/ --repo "$TARGET" --state-dir "$STATE"
 ```
 
 ### 2. Scan Unaudited / Modified Files (Scoped to a Subtree)
@@ -73,11 +74,17 @@ git -C "$TARGET" commit -m "fix(parser): handle empty token boundary" \
   --trailer "Mallet-Mode: pr"
 ```
 
-### 6. Confirm Incremental Skip
+### 6. Confirm Incremental Skip & Optional Manifest Compaction
 ```bash
 python3 <mallet>/tools/mallet.py scan \
   --lens bug-audit \
   --path src/ \
+  --repo "$TARGET" \
+  --state-dir "$STATE"
+
+# After many runs, compact superseded manifests for a lens into one latest snapshot:
+python3 <mallet>/tools/mallet.py audit-compact \
+  --lens bug-audit \
   --repo "$TARGET" \
   --state-dir "$STATE"
 ```

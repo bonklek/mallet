@@ -23,6 +23,22 @@ from .git_audit import (
 
 _MAD_SCALE = 1.4826
 
+_OVERRIDE_FILENAMES = frozenset({
+    "sitecustomize.py",
+    "usercustomize.py",
+    "pytest.ini",
+    ".pytest.ini",
+})
+_OVERRIDE_REL_SUFFIXES = (
+    ".cargo/config.toml",
+    ".cargo/config",
+)
+_EXCLUDED_OVERRIDE_DIRS = frozenset({
+    "node_modules",
+    "target",
+    "vendor",
+})
+
 
 def sha256_file(path: Path) -> tuple[str, int]:
     digest = hashlib.sha256()
@@ -87,6 +103,17 @@ def create_lock(
     head_proc = run_git(root, ["rev-parse", "HEAD"], check=False)
     baseline_commit = head_proc.stdout.strip() if head_proc.returncode == 0 else ""
 
+    try:
+        lockfile_display = lockfile_abs.relative_to(root).as_posix()
+    except ValueError:
+        lockfile_display = str(lockfile_abs)
+
+    baseline_dirty_files = sorted(
+        p
+        for p in _git_dirty_files(root)
+        if p != lockfile_display and not p.startswith(".mallet/")
+    )
+
     payload: dict[str, Any] = {
         "version": MALLET_VERSION,
         "run_id": run_id,
@@ -94,6 +121,7 @@ def create_lock(
         "algorithm": "sha256",
         "repo_root": str(root),
         "baseline_commit": baseline_commit,
+        "baseline_dirty_files": baseline_dirty_files,
         "files": dict(sorted(locked.items())),
     }
     if command:
@@ -113,16 +141,12 @@ def create_lock(
 
     atomic_write_json(lockfile_abs, payload)
 
-    try:
-        lockfile_display = lockfile_abs.relative_to(root).as_posix()
-    except ValueError:
-        lockfile_display = str(lockfile_abs)
-
     return {
         "lockfile": lockfile_display,
         "lockfile_abs": str(lockfile_abs),
         "run_id": run_id,
         "baseline_commit": baseline_commit,
+        "baseline_dirty_files": baseline_dirty_files,
         "file_count": len(locked),
         "files": payload["files"],
         "allowed_mutable_globs": payload.get("allowed_mutable_globs"),
@@ -161,20 +185,54 @@ def _git_committed_changes_since(repo: Path, baseline_commit: str) -> tuple[bool
     return True, [line.strip() for line in proc.stdout.splitlines() if line.strip()]
 
 
+def _is_override_path(path_part: str) -> bool:
+    norm = path_part.replace("\\", "/")
+    while norm.startswith("./"):
+        norm = norm[2:]
+    parts = Path(norm).parts
+    if any(part in _EXCLUDED_OVERRIDE_DIRS for part in parts):
+        return False
+    name = Path(norm).name
+    if name == ".env" or name.startswith(".env."):
+        return True
+    if name in _OVERRIDE_FILENAMES:
+        return True
+    return any(norm == suffix or norm.endswith("/" + suffix) for suffix in _OVERRIDE_REL_SUFFIXES)
+
+
 def _find_env_override_files(repo: Path) -> list[str]:
-    """Pathspec-scoped check for untracked or gitignored .env / .env.* override files."""
+    """Pathspec-scoped check for untracked or gitignored runtime/build override files."""
     found: list[str] = []
+    seen: set[str] = set()
     proc = run_git(
         repo,
         [
             "status",
             "--porcelain",
-            "--ignored",
+            "--ignored=matching",
             "--",
             ".env",
             ".env.*",
             "**/.env",
             "**/.env.*",
+            "sitecustomize.py",
+            "**/sitecustomize.py",
+            "usercustomize.py",
+            "**/usercustomize.py",
+            ".cargo/config.toml",
+            "**/.cargo/config.toml",
+            ".cargo/config",
+            "**/.cargo/config",
+            "pytest.ini",
+            "**/pytest.ini",
+            ".pytest.ini",
+            "**/.pytest.ini",
+            ":!node_modules",
+            ":!**/node_modules",
+            ":!target",
+            ":!**/target",
+            ":!vendor",
+            ":!**/vendor",
         ],
         check=False,
     )
@@ -186,8 +244,20 @@ def _find_env_override_files(repo: Path) -> list[str]:
             if status_code not in ("!!", "??"):
                 continue
             path_part = raw_line[3:].strip().strip('"')
-            name = Path(path_part).name
-            if name == ".env" or name.startswith(".env."):
+            if path_part.endswith("/"):
+                # Ignored directory (e.g. `.cargo/`); check known override files inside it.
+                dir_rel = path_part.rstrip("/")
+                if any(part in _EXCLUDED_OVERRIDE_DIRS for part in Path(dir_rel).parts):
+                    continue
+                for suffix in _OVERRIDE_REL_SUFFIXES:
+                    candidate_rel = suffix if dir_rel == ".cargo" else f"{dir_rel}/{Path(suffix).name}"
+                    if _is_override_path(candidate_rel) and (repo / candidate_rel).is_file():
+                        if candidate_rel not in seen:
+                            seen.add(candidate_rel)
+                            found.append(candidate_rel)
+                continue
+            if _is_override_path(path_part) and path_part not in seen:
+                seen.add(path_part)
                 found.append(path_part)
     return found
 
@@ -243,8 +313,12 @@ def check_lock(
                 }
             )
 
-    # 2. Check mutable allowlist against uncommitted, committed (since baseline_commit), and .env overrides
+    # 2. Check mutable allowlist against uncommitted, committed (since baseline_commit), and override files
     allowed_globs = payload.get("allowed_mutable_globs")
+    baseline_dirty_files = [
+        str(p) for p in payload.get("baseline_dirty_files", []) if isinstance(p, str)
+    ]
+    baseline_dirty_set = set(baseline_dirty_files)
     if isinstance(allowed_globs, list):
         try:
             lock_rel = lock_path.relative_to(base_root).as_posix()
@@ -254,6 +328,8 @@ def check_lock(
         seen_violation_paths: set[str] = set()
         candidates: list[tuple[str, str]] = []
         for p in _git_dirty_files(base_root):
+            if p in baseline_dirty_set:
+                continue
             candidates.append((p, "outside_mutable_allowlist"))
         baseline_commit = str(payload.get("baseline_commit") or "").strip()
         baseline_reachable, committed_changes = _git_committed_changes_since(base_root, baseline_commit)
@@ -308,6 +384,7 @@ def check_lock(
         "lockfile": str(lock_path),
         "run_id": payload.get("run_id"),
         "baseline_commit": payload.get("baseline_commit"),
+        "baseline_dirty_files": baseline_dirty_files,
         "checked_count": len(files_spec),
         "violations": violations,
     }
@@ -376,6 +453,102 @@ def compare_benchmarks(
 
     denom = abs(med_b) if med_b != 0 else 1.0
     noise_floor = abs(med_b) * (min_effect_pct / 100.0)
+
+    baseline_stats = {
+        "count": len(b_samples),
+        "median": round(med_b, 6),
+        "mad": round(mad_b, 6),
+        "band": round(band_b, 6),
+        "q25": round(q25_b, 6),
+        "q75": round(q75_b, 6),
+    }
+    candidate_stats = {
+        "count": len(c_samples),
+        "median": round(med_c, 6),
+        "mad": round(mad_c, 6),
+        "band": round(band_c, 6),
+        "q25": round(q25_c, 6),
+        "q75": round(q75_c, 6),
+    }
+
+    # Paired per-trial delta path when both payloads declare interleaved=true and equal N >= min_runs
+    if b_interleaved and c_interleaved and len(b_samples) == len(c_samples):
+        deltas = [
+            (b - c) if resolved_dir == "minimize" else (c - b)
+            for b, c in zip(b_samples, c_samples)
+        ]
+        n_pairs = len(deltas)
+        med_d, mad_d, q25_d, q75_d = _median_mad_quartiles(deltas)
+        band_d = _MAD_SCALE * mad_d
+        effect_pct = (med_d / denom) * 100.0
+        pos_count = sum(1 for d in deltas if d > 0)
+        neg_count = sum(1 for d in deltas if d < 0)
+        pos_ratio = pos_count / n_pairs
+        neg_ratio = neg_count / n_pairs
+        effective_sep = max(band_d, noise_floor)
+
+        paired_improved = (
+            med_d >= effective_sep
+            and (med_d - band_d) > 0
+            and q25_d > 0
+            and pos_ratio >= 0.75
+        )
+        paired_regressed = (
+            (-med_d) >= effective_sep
+            and (med_d + band_d) < 0
+            and q75_d < 0
+            and neg_ratio >= 0.75
+        )
+
+        if effect_pct >= min_effect_pct and paired_improved:
+            verdict = "IMPROVED"
+            ok = True
+            reason = (
+                f"Paired interleaved {effect_pct:.2f}% improvement "
+                f"(>= {min_effect_pct:.2f}%, {pos_count}/{n_pairs} trials improved, "
+                "non-overlapping paired MAD/IQR)."
+            )
+        elif paired_regressed and effect_pct <= -min_effect_pct:
+            verdict = "REGRESSED"
+            ok = False
+            reason = (
+                f"Paired interleaved {abs(effect_pct):.2f}% regression "
+                f"({neg_count}/{n_pairs} trials regressed)."
+            )
+        else:
+            verdict = "INCONCLUSIVE_NOISE"
+            ok = False
+            reason = (
+                f"Paired interleaved effect {effect_pct:.2f}% is below threshold "
+                f"({min_effect_pct:.2f}%), lacks sign consistency, or crosses zero."
+            )
+
+        return {
+            "ok": ok,
+            "verdict": verdict,
+            "reason": reason,
+            "method": "paired_median_mad",
+            "direction": resolved_dir,
+            "interleaved": True,
+            "min_runs": min_runs,
+            "min_effect_pct": min_effect_pct,
+            "noise_floor": round(noise_floor, 6),
+            "effect_pct": round(effect_pct, 4),
+            "paired": {
+                "count": n_pairs,
+                "median_delta": round(med_d, 6),
+                "mad_delta": round(mad_d, 6),
+                "band_delta": round(band_d, 6),
+                "q25_delta": round(q25_d, 6),
+                "q75_delta": round(q75_d, 6),
+                "positive_count": pos_count,
+                "negative_count": neg_count,
+                "sign_consistency": round(max(pos_ratio, neg_ratio), 4),
+            },
+            "baseline": baseline_stats,
+            "candidate": candidate_stats,
+        }
+
     effective_sep = max(band_b + band_c, noise_floor)
     delta = med_b - med_c if resolved_dir == "minimize" else med_c - med_b
     effect_pct = (delta / denom) * 100.0
@@ -425,20 +598,6 @@ def compare_benchmarks(
         "min_effect_pct": min_effect_pct,
         "noise_floor": round(noise_floor, 6),
         "effect_pct": round(effect_pct, 4),
-        "baseline": {
-            "count": len(b_samples),
-            "median": round(med_b, 6),
-            "mad": round(mad_b, 6),
-            "band": round(band_b, 6),
-            "q25": round(q25_b, 6),
-            "q75": round(q75_b, 6),
-        },
-        "candidate": {
-            "count": len(c_samples),
-            "median": round(med_c, 6),
-            "mad": round(mad_c, 6),
-            "band": round(band_c, 6),
-            "q25": round(q25_c, 6),
-            "q75": round(q75_c, 6),
-        },
+        "baseline": baseline_stats,
+        "candidate": candidate_stats,
     }

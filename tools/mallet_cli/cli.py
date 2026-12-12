@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .doctor import run_doctor
 from .experiment_ledger import (
     VALID_DIRECTIONS,
     VALID_ITERATION_STATUSES,
@@ -16,7 +17,7 @@ from .experiment_ledger import (
     init_experiment,
     record_experiment,
 )
-from .git_audit import GitError, init_repo, record_audit, scan_repo
+from .git_audit import GitError, compact_audits, init_repo, record_audit, scan_repo
 from .issue_validator import check_issue_budget, claim_issue, release_issue, validate_issue
 from .next_action import VALID_NEXT_MODES, compute_next_action
 from .research_dedup import (
@@ -148,6 +149,41 @@ def _render_next_text(data: dict[str, Any]) -> str:
         lines.append("  Targets: " + ", ".join(data["targets"]))
     lines.append(f"  Command: {data['recommended_command']}")
     return "\n".join(lines)
+
+
+def _render_doctor_text(data: dict[str, Any]) -> str:
+    status = "OK" if data["ok"] else "FAILED"
+    lines = [f"Mallet doctor: {status} (repo={data['repo']}, state_dir={data['state_dir']})"]
+    for chk in data["checks"]:
+        mark = "PASS" if chk["ok"] else "FAIL"
+        lines.append(f"  [{mark}] {chk['name']}: {chk['detail']}")
+    for warn in data["warnings"]:
+        lines.append(f"  [WARN] {warn}")
+    avail = [k for k, v in data["toolchains"].items() if v]
+    lines.append("  Toolchains: " + (", ".join(avail) if avail else "none detected"))
+    return "\n".join(lines)
+
+
+def _render_audit_compact_text(data: dict[str, Any]) -> str:
+    if not data["compacted"]:
+        return f"No compaction needed for lens={data['lens']} ({data['source_manifests']} manifest(s))."
+    prefix = "[DRY-RUN] Would compact" if data["dry_run"] else "Compacted"
+    return (
+        f"{prefix} {data['source_manifests']} manifest(s) for lens={data['lens']} "
+        f"into {data['output_manifest']} ({data['files_count']} file(s))."
+    )
+
+
+def _render_issue_list_text(data: dict[str, Any]) -> str:
+    issues = data.get("issues", [])
+    lines = [f"Issues ({len(issues)} total):"]
+    for item in issues:
+        lines.append(f"  [{item.get('queue_state', 'unknown')}] {item.get('path') or item.get('url')}")
+    return "\n".join(lines)
+
+
+def _render_experiment_close_text(data: dict[str, Any]) -> str:
+    return f"Closed experiment {data.get('run_id')} -> status={data.get('status')}"
 
 
 def _render_lock_create_text(data: dict[str, Any]) -> str:
@@ -287,6 +323,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_init = subparsers.add_parser("init", help="Scaffold .mallet/ (or --state-dir) and default config.json.")
     _add_common_state_args(p_init)
 
+    # mallet doctor
+    p_doc = subparsers.add_parser("doctor", help="Run pre-flight environment readiness checks.")
+    _add_common_state_args(p_doc)
+
+    # mallet audit-compact
+    p_cmp = subparsers.add_parser("audit-compact", help="Compact multiple per-lens audit manifests into one snapshot.")
+    p_cmp.add_argument("--lens", required=True, help="Audit lens to compact.")
+    p_cmp.add_argument("--dry-run", action="store_true", help="Preview compaction without modifying files.")
+    _add_common_state_args(p_cmp)
+
     # mallet status
     p_status = subparsers.add_parser("status", help="Show cross-lens audit coverage, research, locks, experiments, and issue budget.")
     p_status.add_argument("--max-age-days", type=int, default=90, help="Stale dead-end age threshold (default: 90).")
@@ -296,6 +342,7 @@ def build_parser() -> argparse.ArgumentParser:
     # mallet next
     p_next = subparsers.add_parser("next", help="Deterministically route the next bounded Ralph-mode action.")
     p_next.add_argument("--lens", default=None, help="Target audit lens (default: bug-audit).")
+    p_next.add_argument("--lenses", default=None, help="Comma-separated lens rotation queue (e.g. bug-audit,security).")
     p_next.add_argument("--mode", choices=VALID_NEXT_MODES, default="hybrid")
     p_next.add_argument("--path", dest="paths", action="append", default=None, help="Subtree prefix or glob (repeatable).")
     p_next.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues.")
@@ -361,6 +408,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_res_lookup.add_argument("query", nargs="?", default="", help="Search query (empty or '*' lists all entries).")
     p_res_lookup.add_argument("--all", dest="list_all", action="store_true", help="Return all research entries.")
     p_res_lookup.add_argument("--tags", nargs="*", default=None, help="Optional applicability tags to match.")
+    p_res_lookup.add_argument("--domain", default=None, help="Optional domain filter.")
+    p_res_lookup.add_argument("--status", choices=VALID_STATUSES, default=None, help="Optional status filter.")
     p_res_lookup.add_argument("--limit", type=int, default=10)
     _add_common_state_args(p_res_lookup)
 
@@ -463,6 +512,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp_st.add_argument("--run-id", required=True, help="Experiment run ID.")
     _add_common_state_args(p_exp_st)
 
+    p_exp_close = exp_sub.add_parser("close", help="Mark an experiment ledger as completed or archived.")
+    p_exp_close.add_argument("run_id", help="Experiment run ID to close.")
+    p_exp_close.add_argument("--status", choices=("completed", "archived"), default="completed")
+    p_exp_close.add_argument("--reason", default=None, help="Optional close rationale.")
+    _add_common_state_args(p_exp_close)
+
     # mallet issue
     p_iss = subparsers.add_parser("issue", help="Validate issues, check budgets, and manage multiplayer claim leases.")
     iss_sub = p_iss.add_subparsers(dest="issue_cmd", required=True)
@@ -495,6 +550,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_iss_rel.add_argument("--pr-url", default=None, help="Optional PR URL implementing this issue.")
     _add_common_state_args(p_iss_rel)
 
+    p_iss_list = iss_sub.add_parser("list", help="List local and forge issues grouped by claim/lease queue state.")
+    p_iss_list.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues.")
+    p_iss_list.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs.")
+    _add_common_state_args(p_iss_list)
+
     return parser
 
 
@@ -516,6 +576,16 @@ def main(argv: list[str] | None = None) -> int:
             _emit(res, args.format, _render_init_text)
             return 0
 
+        if args.command == "doctor":
+            res = run_doctor(repo=args.repo, state_dir=state_dir)
+            _emit(res, args.format, _render_doctor_text)
+            return 0 if res["ok"] else 1
+
+        if args.command == "audit-compact":
+            res = compact_audits(repo=args.repo, lens=args.lens, state_dir=state_dir, dry_run=args.dry_run)
+            _emit(res, args.format, _render_audit_compact_text)
+            return 0
+
         if args.command == "status":
             res = collect_status(
                 repo=args.repo,
@@ -529,6 +599,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "next":
             res = compute_next_action(
                 lens=args.lens,
+                lenses=args.lenses,
                 mode=args.mode,
                 paths=args.paths,
                 forge_json=args.forge_json,
@@ -572,14 +643,19 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "research":
             if args.research_cmd == "lookup":
-                res = lookup_research(
-                    query=args.query,
-                    repo=args.repo,
-                    tags=args.tags,
-                    limit=args.limit,
-                    state_dir=state_dir,
-                    list_all=args.list_all,
-                )
+                kwargs: dict[str, Any] = {
+                    "query": args.query,
+                    "repo": args.repo,
+                    "tags": args.tags,
+                    "limit": args.limit,
+                    "state_dir": state_dir,
+                    "list_all": args.list_all,
+                }
+                if args.domain is not None:
+                    kwargs["domain"] = args.domain
+                if args.status is not None:
+                    kwargs["status"] = args.status
+                res = lookup_research(**kwargs)
                 _emit(res, args.format, _render_research_lookup_text)
                 return 0
 
@@ -717,6 +793,19 @@ def main(argv: list[str] | None = None) -> int:
                 _emit(res, args.format, _render_experiment_status_text)
                 return 0
 
+            if args.exp_cmd == "close":
+                from .experiment_ledger import close_experiment
+
+                res = close_experiment(
+                    run_id=args.run_id,
+                    status=args.status,
+                    reason=args.reason,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_experiment_close_text)
+                return 0
+
         if args.command == "issue":
             if args.issue_cmd == "validate":
                 res = validate_issue(
@@ -765,6 +854,18 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 _emit(res, args.format, _render_issue_release_text)
                 return 0 if res["ok"] else 2
+
+            if args.issue_cmd == "list":
+                from .issue_validator import list_issues
+
+                res = list_issues(
+                    repo=args.repo,
+                    state_dir=state_dir,
+                    forge_json=args.forge_json,
+                    prs_json=args.prs_json,
+                )
+                _emit(res, args.format, _render_issue_list_text)
+                return 0
 
     except (GitError, ValueError, FileNotFoundError) as exc:
         print(f"mallet error: {exc}", file=sys.stderr)

@@ -1,0 +1,320 @@
+"""Tests for Wave 6 issue budget-check lockout fix, worker normalization, and claimable-queue listing."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+TOOLS_DIR = REPO_ROOT / "tools"
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+from mallet_cli.issue_validator import (
+    check_issue_budget,
+    claim_issue,
+    list_issues,
+    release_issue,
+)
+
+
+def _make_json_issue(
+    path: Path,
+    *,
+    title: str = "Fix bug",
+    lens: str = "bug-audit",
+    scope: list[str] | None = None,
+    fingerprint: str = "fp-default-12345678",
+    priority: str = "P1",
+    status: str | None = None,
+    claim: dict | None = None,
+) -> Path:
+    doc: dict = {
+        "version": 1,
+        "title": title,
+        "lens": lens,
+        "scope": scope or ["src/app.py"],
+        "evidence": "Failing test repro",
+        "acceptance_criteria": ["Test passes"],
+        "verification_command": "pytest",
+        "fingerprint": fingerprint,
+        "priority": priority,
+    }
+    if status is not None:
+        doc["status"] = status
+    if claim is not None:
+        doc["claim"] = claim
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+    return path
+
+
+def _make_md_issue(
+    path: Path,
+    *,
+    title: str = "Markdown issue",
+    lens: str = "security",
+    scope: str = "src/auth.py",
+    fingerprint: str = "fp-md-12345678",
+    status: str | None = None,
+) -> Path:
+    lines = [
+        f"Title: {title}",
+        f"Lens: {lens}",
+        f"Scope: {scope}",
+        f"Fingerprint: {fingerprint}",
+    ]
+    if status is not None:
+        lines.append(f"Status: {status}")
+    lines.extend(
+        [
+            "",
+            "## Evidence",
+            "Repro details.",
+            "",
+            "## Acceptance Criteria",
+            "- Fixed.",
+            "",
+            "## Verification Command",
+            "pytest",
+        ]
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+class TestIssueCollab(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self._tmp.name)
+        self.issues_dir = self.repo / ".mallet" / "issues"
+        self.issues_dir.mkdir(parents=True, exist_ok=True)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_budget_check_excludes_pr_linked_and_closed_issues(self) -> None:
+        iss1 = _make_json_issue(self.issues_dir / "iss-1.json", fingerprint="fp-budget-0001")
+        iss2 = _make_json_issue(self.issues_dir / "iss-2.json", fingerprint="fp-budget-0002", status="closed")
+        iss3 = _make_md_issue(self.issues_dir / "iss-3.md", fingerprint="fp-budget-0003", status="resolved")
+        _make_json_issue(self.issues_dir / "iss-4.json", fingerprint="fp-budget-0004", status="done")
+
+        # Initially iss1 is open; iss2, iss3, iss4 are closed/resolved/done
+        b1 = check_issue_budget(repo=self.repo, max_open=1)
+        self.assertFalse(b1["ok"])
+        self.assertEqual(b1["status"], "ISSUE_CAP_REACHED")
+        self.assertEqual(b1["open_count"], 1)
+        self.assertEqual(b1["excluded_count"], 3)
+
+        # Claim and release iss1 with a pr_url -> open_count drops to 0, unlocking budget!
+        claim_issue(iss1, worker="worker-1", repo=self.repo)
+        release_issue(iss1, worker="worker-1", pr_url="https://github.com/org/repo/pull/42", repo=self.repo)
+
+        b2 = check_issue_budget(repo=self.repo, max_open=1)
+        self.assertTrue(b2["ok"])
+        self.assertEqual(b2["status"], "OK")
+        self.assertEqual(b2["open_count"], 0)
+        self.assertEqual(b2["excluded_count"], 4)
+        self.assertEqual(b2["remaining"], 1)
+
+        # Verify Markdown issue released with pr_url is also excluded
+        md_open = _make_md_issue(self.issues_dir / "iss-5.md", fingerprint="fp-budget-0005")
+        self.assertEqual(check_issue_budget(repo=self.repo, max_open=5)["open_count"], 1)
+        claim_issue(md_open, worker="worker-2", repo=self.repo)
+        release_issue(md_open, worker="worker-2", pr_url="https://github.com/org/repo/pull/43", repo=self.repo)
+        self.assertEqual(check_issue_budget(repo=self.repo, max_open=5)["open_count"], 0)
+
+        # Unused local var check
+        self.assertTrue(iss2.is_file() and iss3.is_file())
+
+    def test_budget_check_excludes_closed_forge_issues(self) -> None:
+        forge_path = self.repo / "forge.json"
+        forge_path.write_text(
+            json.dumps(
+                [
+                    {"number": 1, "title": "Open issue", "state": "OPEN", "body": "Scope: src/a.py"},
+                    {"number": 2, "title": "Closed issue", "state": "CLOSED", "body": "Scope: src/b.py"},
+                    {
+                        "number": 3,
+                        "title": "PR linked issue",
+                        "state": "OPEN",
+                        "pr_url": "https://github.com/org/repo/pull/9",
+                        "body": "Scope: src/c.py",
+                    },
+                ]
+            ),
+            encoding="utf-8",
+        )
+        budget = check_issue_budget(repo=self.repo, max_open=2, forge_json=forge_path)
+        self.assertTrue(budget["ok"])
+        self.assertEqual(budget["open_count"], 1)
+        self.assertEqual(budget["excluded_count"], 2)
+
+    def test_worker_whitespace_normalization_in_claim_and_release(self) -> None:
+        iss = _make_json_issue(self.issues_dir / "ws.json", fingerprint="fp-ws-12345678")
+
+        c1 = claim_issue(iss, worker="  worker-alpha  ", repo=self.repo)
+        self.assertTrue(c1["ok"])
+        self.assertEqual(c1["worker"], "worker-alpha")
+        self.assertEqual(c1["claim"]["claimed_by"], "worker-alpha")
+
+        # Same worker without spaces can renew lease (must NOT return LEASE_HELD)
+        c2 = claim_issue(iss, worker="worker-alpha", repo=self.repo)
+        self.assertTrue(c2["ok"])
+        self.assertEqual(c2["status"], "CLAIMED")
+
+        # Different worker with spaces is rejected and returns stripped worker
+        c3 = claim_issue(iss, worker="  worker-beta ", repo=self.repo)
+        self.assertFalse(c3["ok"])
+        self.assertEqual(c3["status"], "LEASE_HELD")
+        self.assertEqual(c3["worker"], "worker-beta")
+
+        # Release with padded worker succeeds; whitespace-only pr_url normalizes to None
+        r1 = release_issue(iss, worker=" worker-alpha\t", pr_url="   ", repo=self.repo)
+        self.assertTrue(r1["ok"])
+        self.assertEqual(r1["worker"], "worker-alpha")
+        self.assertIsNone(r1["pr_url"])
+        self.assertIsNone(r1["claim"]["pr_url"])
+
+    def test_list_issues_classifies_all_five_queue_states_and_pr_collisions(self) -> None:
+        now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+        future_iso = (now + dt.timedelta(hours=1)).isoformat().replace("+00:00", "Z")
+        past_iso = (now - dt.timedelta(hours=1)).isoformat().replace("+00:00", "Z")
+
+        # 1. unclaimed (P0)
+        _make_json_issue(
+            self.issues_dir / "01-unclaimed.json",
+            title="Unclaimed P0",
+            scope=["src/core.py"],
+            fingerprint="fp-q-00000001",
+            priority="P0",
+        )
+        # 2. unclaimed but colliding with an open PR
+        _make_json_issue(
+            self.issues_dir / "02-pr-collision.json",
+            title="Colliding unclaimed",
+            scope=["src/busy.py"],
+            fingerprint="fp-q-00000002",
+            priority="P0",
+        )
+        # 3. lease_expired
+        _make_json_issue(
+            self.issues_dir / "03-expired.json",
+            title="Expired lease",
+            scope=["src/stale.py"],
+            fingerprint="fp-q-00000003",
+            priority="P1",
+            claim={
+                "claimed_by": "worker-old",
+                "claimed_at": past_iso,
+                "lease_expires_at": past_iso,
+                "pr_url": None,
+            },
+        )
+        # 4. lease_active
+        _make_json_issue(
+            self.issues_dir / "04-active.json",
+            title="Active lease",
+            scope=["src/active.py"],
+            fingerprint="fp-q-00000004",
+            priority="P1",
+            claim={
+                "claimed_by": "worker-live",
+                "claimed_at": now.isoformat().replace("+00:00", "Z"),
+                "lease_expires_at": future_iso,
+                "pr_url": None,
+            },
+        )
+        # 5. pr_linked
+        _make_json_issue(
+            self.issues_dir / "05-pr-linked.json",
+            title="Linked to PR",
+            scope=["src/done_pr.py"],
+            fingerprint="fp-q-00000005",
+            claim={
+                "claimed_by": None,
+                "claimed_at": None,
+                "lease_expires_at": None,
+                "pr_url": "https://github.com/org/repo/pull/77",
+            },
+        )
+        # 6. closed
+        _make_json_issue(
+            self.issues_dir / "06-closed.json",
+            title="Closed task",
+            scope=["src/closed.py"],
+            fingerprint="fp-q-00000006",
+            status="closed",
+        )
+
+        # Also include a forge issue (unclaimed)
+        forge_path = self.repo / "forge.json"
+        forge_path.write_text(
+            json.dumps(
+                [
+                    {
+                        "number": 101,
+                        "url": "https://github.com/org/repo/issues/101",
+                        "title": "Forge unclaimed",
+                        "state": "OPEN",
+                        "body": "Lens: security\nScope: src/forge_target.py\nFingerprint: fp-forge-0101",
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+        # Open PR touching src/busy.py
+        prs_path = self.repo / "prs.json"
+        prs_path.write_text(
+            json.dumps(
+                [
+                    {
+                        "number": 55,
+                        "title": "WIP busy",
+                        "url": "https://github.com/org/repo/pull/55",
+                        "files": [{"path": "src/busy.py"}],
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+        res = list_issues(repo=self.repo, forge_json=forge_path, prs_json=prs_path)
+        self.assertEqual(res["total_count"], 7)
+        self.assertEqual(
+            res["counts"],
+            {
+                "unclaimed": 3,  # 01-unclaimed, 02-pr-collision, forge#101
+                "lease_expired": 1,
+                "lease_active": 1,
+                "pr_linked": 1,
+                "closed": 1,
+            },
+        )
+        # Open count excludes pr_linked and closed (7 - 2 = 5)
+        self.assertEqual(res["open_count"], 5)
+        # Claimable excludes 02-pr-collision (open_pr_collision), lease_active, pr_linked, closed -> 3 claimable
+        self.assertEqual(res["claimable_count"], 3)
+        claimable_titles = [item["title"] for item in res["claimable"]]
+        self.assertEqual(claimable_titles, ["Unclaimed P0", "Forge unclaimed", "Expired lease"])
+
+        by_title = {item["title"]: item for item in res["issues"]}
+        self.assertTrue(by_title["Colliding unclaimed"]["open_pr_collision"])
+        self.assertFalse(by_title["Colliding unclaimed"]["claimable"])
+        self.assertEqual(by_title["Colliding unclaimed"]["queue_state"], "unclaimed")
+        self.assertEqual(by_title["Expired lease"]["queue_state"], "lease_expired")
+        self.assertTrue(by_title["Expired lease"]["claimable"])
+        self.assertEqual(by_title["Active lease"]["queue_state"], "lease_active")
+        self.assertFalse(by_title["Active lease"]["claimable"])
+        self.assertEqual(by_title["Linked to PR"]["queue_state"], "pr_linked")
+        self.assertEqual(by_title["Closed task"]["queue_state"], "closed")
+
+
+if __name__ == "__main__":
+    unittest.main()

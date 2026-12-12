@@ -6,7 +6,9 @@
 #   AGENT_CMD='my-agent --prompt-file' \
 #   TARGET_REPO=/path/to/repo \
 #   LENS=bug-audit \
+#   MALLET_LENSES=bug-audit,security,reliability \
 #   MAX_ITERATIONS=10 \
+#   MAX_CONSECUTIVE_FAILURES=3 \
 #   ./templates/loops/ralph-loop.sh
 set -euo pipefail
 
@@ -14,7 +16,12 @@ TARGET_REPO="${TARGET_REPO:-$(pwd)}"
 LENS="${LENS:-bug-audit}"
 MODE="${MODE:-hybrid}"
 MAX_ITERATIONS="${MAX_ITERATIONS:-10}"
+MAX_CONSECUTIVE_FAILURES="${MAX_CONSECUTIVE_FAILURES:-3}"
 STATE_DIR="${MALLET_STATE_DIR:-}"
+PATH_PREFIX="${MALLET_PATH_PREFIX:-}"
+FORGE_JSON="${MALLET_FORGE_JSON:-}"
+PRS_JSON="${MALLET_PRS_JSON:-}"
+LENSES="${MALLET_LENSES:-}"
 AGENT_CMD="${AGENT_CMD:-}"
 
 if command -v mallet >/dev/null 2>&1; then
@@ -33,10 +40,31 @@ if [ -n "$STATE_DIR" ]; then
   STATE_ROOT="$STATE_DIR"
 fi
 
-for ((iter = 1; iter <= MAX_ITERATIONS; iter++)); do
-  echo "=== [ralph-loop] Iteration $iter / $MAX_ITERATIONS (lens=$LENS, mode=$MODE) ==="
+# Startup environment & repository readiness check
+echo "[ralph-loop] Running startup mallet doctor..."
+"${MALLET_CMD[@]}" doctor --repo "$TARGET_REPO" "${STATE_ARGS[@]}"
 
-  NEXT_JSON="$("${MALLET_CMD[@]}" next --lens "$LENS" --mode "$MODE" --repo "$TARGET_REPO" "${STATE_ARGS[@]}" --format json)"
+EXTRA_NEXT_ARGS=()
+if [ -n "$LENSES" ]; then
+  EXTRA_NEXT_ARGS+=(--lenses "$LENSES")
+fi
+if [ -n "$PATH_PREFIX" ]; then
+  EXTRA_NEXT_ARGS+=(--path "$PATH_PREFIX")
+fi
+if [ -n "$FORGE_JSON" ]; then
+  EXTRA_NEXT_ARGS+=(--forge-json "$FORGE_JSON")
+fi
+if [ -n "$PRS_JSON" ]; then
+  EXTRA_NEXT_ARGS+=(--prs-json "$PRS_JSON")
+fi
+
+consecutive_failures=0
+current_mode="$MODE"
+
+for ((iter = 1; iter <= MAX_ITERATIONS; iter++)); do
+  echo "=== [ralph-loop] Iteration $iter / $MAX_ITERATIONS (lens=$LENS, mode=$current_mode) ==="
+
+  NEXT_JSON="$("${MALLET_CMD[@]}" next --lens "$LENS" --mode "$current_mode" --repo "$TARGET_REPO" "${STATE_ARGS[@]}" "${EXTRA_NEXT_ARGS[@]}" --format json)"
   ACTION="$(python3 -c 'import json,sys; print(json.loads(sys.stdin.read()).get("action", "stop"))' <<< "$NEXT_JSON")"
   echo "[ralph-loop] mallet next -> action=$ACTION"
 
@@ -45,20 +73,44 @@ for ((iter = 1; iter <= MAX_ITERATIONS; iter++)); do
     break
   fi
 
+  if [ "$ACTION" = "issue_cap_reached" ]; then
+    if [ "$current_mode" != "pr" ]; then
+      echo "[ralph-loop] Issue cap reached; switching loop to pr mode to drain open issues."
+      current_mode="pr"
+      continue
+    fi
+    echo "[ralph-loop] Issue cap reached in pr mode with no claimable issues. Stopping cleanly."
+    break
+  fi
+
   PROMPT_FILE="$(mktemp "${TMPDIR:-/tmp}/mallet-ralph-prompt.XXXXXX.json")"
   printf '%s\n' "$NEXT_JSON" > "$PROMPT_FILE"
 
   if [ -n "$AGENT_CMD" ]; then
     echo "[ralph-loop] Dispatching fresh-context agent with $PROMPT_FILE"
+    set +e
     # shellcheck disable=SC2086
     $AGENT_CMD "$PROMPT_FILE"
+    agent_rc=$?
+    set -e
+    rm -f "$PROMPT_FILE"
+
+    if [ "$agent_rc" -ne 0 ]; then
+      consecutive_failures=$((consecutive_failures + 1))
+      echo "[ralph-loop] Agent exited with code $agent_rc (consecutive failures: $consecutive_failures/$MAX_CONSECUTIVE_FAILURES)" >&2
+      if [ "$consecutive_failures" -ge "$MAX_CONSECUTIVE_FAILURES" ]; then
+        echo "[ralph-loop] Max consecutive failures reached. Aborting loop." >&2
+        exit "$agent_rc"
+      fi
+      continue
+    fi
+    consecutive_failures=0
   else
     echo "[ralph-loop] AGENT_CMD not set (dry-run). Next-action payload saved to $PROMPT_FILE:"
     cat "$PROMPT_FILE"
     rm -f "$PROMPT_FILE"
     break
   fi
-  rm -f "$PROMPT_FILE"
 
   # Fail-closed verifier lock check if any active locks exist
   if [ -d "$STATE_ROOT/locks" ]; then

@@ -17,13 +17,14 @@ description: Onboard any target repository into Mallet, initialize .mallet/ stat
    ```bash
    git -C <target> status --short
    ```
-2. **Initialize Mallet state** (idempotent; creates `.mallet/{audits,research,locks}` and `.mallet/config.json`):
+2. **Initialize Mallet state & run pre-flight readiness check** (idempotent; creates `.mallet/{audits,research,locks,issues,experiments}` and `.mallet/config.json`, then verifies Python, git, config, state dir, and optional toolchains):
    ```bash
    python3 <mallet>/tools/mallet.py init --repo <target>
+   python3 <mallet>/tools/mallet.py doctor --repo <target>
    ```
-3. **Check next action, cross-lens health & existing shared research** before picking work so you get deterministic routing and see current coverage, stale dead ends, active locks, and issue budgets without duplicating prior investigations:
+3. **Check next action (with optional `--lenses` rotation), cross-lens health & existing shared research** before picking work so you get deterministic routing and see current coverage, stale dead ends, active locks, and issue budgets without duplicating prior investigations:
    ```bash
-   python3 <mallet>/tools/mallet.py next --repo <target>
+   python3 <mallet>/tools/mallet.py next --lenses bug-audit,security,reliability --repo <target>
    python3 <mallet>/tools/mallet.py status --repo <target>
    python3 <mallet>/tools/mallet.py research lookup "" --repo <target>
    ```
@@ -70,3 +71,4 @@ Before handing off to a lens skill, verify all four bootstrap invariants:
 - If running a multi-agent swarm, immediately load [`skills/mallet-multiplayer/SKILL.md`](../mallet-multiplayer/SKILL.md) to govern Issues ↔ PRs routing.
 - Otherwise, transition directly into the selected lens skill under `skills/mallet-<lens>/SKILL.md`.
 - Log any repo-specific setup pitfalls or non-working commands in `.mallet/research/` via `mallet research add` so future sessions skip trial-and-error.
+- After long multi-session campaigns, roll up superseded manifests per lens with `python3 <mallet>/tools/mallet.py audit-compact --lens <lens> --repo <target>`.

@@ -443,6 +443,51 @@ class TestGitAuditProvenance(unittest.TestCase):
             self.assertNotEqual(bad.returncode, 0)
         self.assertEqual(list((self.repo / ".mallet").rglob("*.lock")), [])
 
+    def test_batch_manifest_loading_and_audit_compact(self) -> None:
+        run_mallet("init", "--repo", str(self.repo))
+        # Create 3 separate manifests for bug-audit and commit them
+        for idx, fname in enumerate(("src/auth.py", "src/billing.py", "src/utils.py"), start=1):
+            rec = json.loads(
+                run_mallet(
+                    "record-audit", "--lens", "bug-audit", "--lens-version", str(idx),
+                    "--files", fname, "--run-id", f"batch-run-{idx}",
+                    "--repo", str(self.repo), "--format", "json",
+                ).stdout
+            )
+            run_git(self.repo, "add", rec["manifest_path"])
+            run_git(self.repo, "commit", "-q", "-m", f"audit {idx}")
+
+        # Verify scan via batched git cat-file --batch sees all 3 as up_to_date
+        scan_before = json.loads(
+            run_mallet("scan", "--lens", "bug-audit", "--history-depth", "0", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        self.assertEqual(scan_before["summary"]["up_to_date"], 3)
+        self.assertEqual(scan_before["files"], [])
+
+        # Dry-run audit-compact previews without removing files
+        dry = json.loads(
+            run_mallet("audit-compact", "--lens", "bug-audit", "--dry-run", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        self.assertTrue(dry["compacted"])
+        self.assertEqual(dry["source_manifests"], 3)
+        self.assertEqual(len(list((self.repo / ".mallet" / "audits").glob("*.json"))), 3)
+
+        # Actual compaction collapses 3 manifests into 1 while preserving scan up_to_date output
+        comp = json.loads(
+            run_mallet("audit-compact", "--lens", "bug-audit", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        self.assertTrue(comp["compacted"])
+        self.assertEqual(comp["files_count"], 3)
+        self.assertEqual(comp["max_lens_version"], 3)
+        remaining = list((self.repo / ".mallet" / "audits").glob("*.json"))
+        self.assertEqual(len(remaining), 1)
+
+        scan_after = json.loads(
+            run_mallet("scan", "--lens", "bug-audit", "--history-depth", "0", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        self.assertEqual(scan_after["summary"]["up_to_date"], 3)
+        self.assertEqual(scan_after["files"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

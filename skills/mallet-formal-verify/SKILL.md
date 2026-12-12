@@ -56,9 +56,9 @@ Copy [templates/formal-verify/spec-plan.md](../../templates/formal-verify/spec-p
 | --- | --- | --- |
 | Distributed / concurrent state machines | **TLA+ / TLC** | [tla-plus-starter.tla](../../templates/formal-verify/tla-plus-starter.tla) |
 | Rust `unsafe`, panics, overflow, bounded slices | **Kani** | [kani-harness-starter.rs](../../templates/formal-verify/kani-harness-starter.rs) |
-| Unbounded functional correctness in Rust | **Verus** | *(crate-native Verus module)* |
+| Unbounded functional correctness in Rust | **Verus** | [verus-starter.rs](../../templates/formal-verify/verus-starter.rs) |
 | Unbounded inductive invariants / protocol math | **Lean 4** | [lean4-invariant-starter.lean](../../templates/formal-verify/lean4-invariant-starter.lean) |
-| Imperative algorithm pre/postconditions | **Dafny** | *(Dafny `.dfy` module)* |
+| Imperative algorithm pre/postconditions | **Dafny** | [dafny-starter.dfy](../../templates/formal-verify/dafny-starter.dfy) |
 
 3. **Fill out the Guarantee Tier & Bounds Table** in `spec-plan.md`:
    - Explicitly declare whether each property is **`bounded`** (e.g., Kani `#[kani::unwind(N)]`, TLC `CONSTANTS`) or **`unbounded`** (e.g., Lean 4 induction, Verus/Dafny).

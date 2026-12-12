@@ -283,6 +283,110 @@ class TestResearchDedup(unittest.TestCase):
         self.assertTrue(json.loads(stale2.stdout)["ok"])
         self.assertEqual(list((self.repo / ".mallet").rglob("*.lock")), [])
 
+    def test_check_stale_severity_and_unreachable_commit(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+        from mallet_cli.research_dedup import add_research_entry, check_stale_dead_ends
+
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.email", "t@example.com"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.name", "T"], check=True)
+        (self.repo / "src").mkdir()
+        (self.repo / "src" / "a.py").write_text("X = 1\n", encoding="utf-8")
+        (self.repo / "src" / "b.py").write_text("Y = 1\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.repo), "add", "src/a.py", "src/b.py"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "init"], check=True)
+
+        # 1. Dead end with reachable commit and watched file that will change -> high severity
+        add_research_entry(
+            entry_id="perf/watch-hit",
+            repo=self.repo,
+            title="Watched file invalidation",
+            dead_end="Old cache",
+            dead_end_reason="Too slow",
+            watch_files=["src/a.py"],
+        )
+
+        # 2. Dead end with unreachable commit (simulates shallow clone / squashed commit) -> warning
+        add_research_entry(
+            entry_id="perf/shallow-commit",
+            repo=self.repo,
+            title="Shallow clone dead end",
+            dead_end="Unreachable baseline approach",
+            dead_end_reason="Failed on older branch",
+            commit_sha="deadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+            watch_files=["src/b.py"],
+        )
+
+        # Modify src/a.py so watch-hit triggers watched_files_changed
+        (self.repo / "src" / "a.py").write_text("X = 2\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.repo), "add", "src/a.py"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "update a.py"], check=True)
+
+        res = check_stale_dead_ends(repo=self.repo, max_age_days=90)
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["stale_count"], 2)
+        self.assertEqual(res["high_severity_count"], 1)
+        self.assertEqual(res["warning_count"], 1)
+
+        by_id = {item["id"]: item for item in res["stale_dead_ends"]}
+        self.assertEqual(by_id["perf/watch-hit"]["reason"], "watched_files_changed")
+        self.assertEqual(by_id["perf/watch-hit"]["severity"], "high")
+        self.assertIn("src/a.py", by_id["perf/watch-hit"]["changed_files"])
+
+        self.assertEqual(by_id["perf/shallow-commit"]["reason"], "commit_unreachable")
+        self.assertEqual(by_id["perf/shallow-commit"]["severity"], "warning")
+        self.assertIn("commit_unreachable", by_id["perf/shallow-commit"]["reasons"])
+
+    def test_lookup_research_domain_and_status_filters(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+        from mallet_cli.research_dedup import add_research_entry, lookup_research
+
+        add_research_entry(
+            entry_id="caching/lru-eviction",
+            repo=self.repo,
+            title="LRU cache eviction strategy",
+            summary="Cache tuning for latency",
+            status="active",
+        )
+        add_research_entry(
+            entry_id="caching/lfu-eviction",
+            repo=self.repo,
+            title="LFU cache eviction strategy",
+            summary="Cache tuning superseded by LRU",
+            status="superseded",
+            allow_similar=True,
+        )
+        add_research_entry(
+            entry_id="security/cache-poisoning",
+            repo=self.repo,
+            title="Cache key poisoning guard",
+            summary="Prevent cache key injection",
+            status="applied",
+        )
+
+        # Filter by domain only (wildcard)
+        dom = lookup_research("", repo=self.repo, domain="caching")
+        self.assertEqual(dom["match_count"], 2)
+        self.assertEqual({m["id"] for m in dom["matches"]}, {"caching/lru-eviction", "caching/lfu-eviction"})
+
+        # Filter by status only (query)
+        st = lookup_research("cache", repo=self.repo, status="applied")
+        self.assertEqual(st["match_count"], 1)
+        self.assertEqual(st["matches"][0]["id"], "security/cache-poisoning")
+
+        # Filter by both domain and status
+        both = lookup_research("cache", repo=self.repo, domain="caching", status="superseded")
+        self.assertEqual(both["match_count"], 1)
+        self.assertEqual(both["matches"][0]["id"], "caching/lfu-eviction")
+
+        # Invalid status raises ValueError
+        with self.assertRaises(ValueError):
+            lookup_research("", repo=self.repo, status="invalid-status")
+
 
 if __name__ == "__main__":
     unittest.main()

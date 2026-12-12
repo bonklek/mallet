@@ -40,6 +40,19 @@ _CANONICAL_MAP: dict[str, str] = {
     "verification_command": "verification_command",
     "verification-command": "verification_command",
     "fingerprint": "fingerprint",
+    "status": "status",
+    "priority": "priority",
+    "title": "title",
+}
+
+CLOSED_ISSUE_STATUSES: frozenset[str] = frozenset({"closed", "resolved", "done"})
+_PRIORITY_ORDER: dict[str, int] = {"p0": 0, "p1": 1, "p2": 2, "p3": 3}
+_QUEUE_STATE_ORDER: dict[str, int] = {
+    "unclaimed": 0,
+    "lease_expired": 1,
+    "lease_active": 2,
+    "pr_linked": 3,
+    "closed": 4,
 }
 
 _HEADING_RE = re.compile(r"^\s*#{1,6}\s+(.+?)\s*#*\s*$")
@@ -212,11 +225,13 @@ def _extract_pr_files(pr_item: dict[str, Any]) -> set[str]:
     return result
 
 
-def _find_pr_collisions(scope_files: set[str], prs_json: Path | None) -> list[dict[str, Any]]:
-    if not scope_files or prs_json is None:
+def _find_pr_collisions_from_list(
+    scope_files: set[str], prs: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    if not scope_files or not prs:
         return []
     collisions: list[dict[str, Any]] = []
-    for pr in _load_prs_json(prs_json):
+    for pr in prs:
         pr_files = _extract_pr_files(pr)
         shared = sorted(scope_files & pr_files)
         if shared:
@@ -230,6 +245,12 @@ def _find_pr_collisions(scope_files: set[str], prs_json: Path | None) -> list[di
                 }
             )
     return collisions
+
+
+def _find_pr_collisions(scope_files: set[str], prs_json: Path | None) -> list[dict[str, Any]]:
+    if not scope_files or prs_json is None:
+        return []
+    return _find_pr_collisions_from_list(scope_files, _load_prs_json(prs_json))
 
 
 def _extract_forge_issue_fields(item: dict[str, Any]) -> dict[str, Any]:
@@ -497,7 +518,8 @@ def claim_issue(
     repo: Path | None = None,
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
-    if not worker.strip():
+    norm_worker = worker.strip()
+    if not norm_worker:
         raise ValueError("--worker ID must be non-empty.")
     if lease_minutes < 1:
         raise ValueError("--lease-minutes must be >= 1.")
@@ -518,7 +540,7 @@ def claim_issue(
                 "ok": False,
                 "status": "OPEN_PR_COLLISION",
                 "path": str(target),
-                "worker": worker,
+                "worker": norm_worker,
                 "pr_collisions": pr_collisions,
             }
 
@@ -528,25 +550,25 @@ def claim_issue(
             if isinstance(existing_claim.get("claim_history"), list):
                 history = list(existing_claim["claim_history"])
             if existing_claim.get("claimed_by"):
-                holder = str(existing_claim["claimed_by"])
+                holder = str(existing_claim["claimed_by"]).strip()
                 expires_dt = _parse_iso_utc(existing_claim.get("lease_expires_at"))
                 is_expired = expires_dt is None or expires_dt <= now
                 # Active unexpired leases held by another worker ALWAYS fail with LEASE_HELD
-                if holder != worker and not is_expired:
+                if holder != norm_worker and not is_expired:
                     return {
                         "ok": False,
                         "status": "LEASE_HELD",
                         "path": str(target),
-                        "worker": worker,
+                        "worker": norm_worker,
                         "claim": existing_claim,
                     }
-                if holder != worker and is_expired:
+                if holder != norm_worker and is_expired:
                     history.append(
                         {
                             "claimed_by": holder,
                             "claimed_at": existing_claim.get("claimed_at"),
                             "lease_expires_at": existing_claim.get("lease_expires_at"),
-                            "expired_reclaimed_by": worker.strip(),
+                            "expired_reclaimed_by": norm_worker,
                             "reclaimed_at": now.isoformat().replace("+00:00", "Z"),
                             "force_expired": bool(force_expired),
                         }
@@ -554,7 +576,7 @@ def claim_issue(
 
         expires_at = (now + dt.timedelta(minutes=lease_minutes)).isoformat().replace("+00:00", "Z")
         new_claim: dict[str, Any] = {
-            "claimed_by": worker.strip(),
+            "claimed_by": norm_worker,
             "claimed_at": now.isoformat().replace("+00:00", "Z"),
             "lease_expires_at": expires_at,
             "pr_url": None,
@@ -568,7 +590,7 @@ def claim_issue(
         "status": "CLAIMED",
         "format": fmt,
         "path": str(target),
-        "worker": worker.strip(),
+        "worker": norm_worker,
         "claim": new_claim,
     }
 
@@ -580,8 +602,11 @@ def release_issue(
     repo: Path | None = None,
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
-    if not worker.strip():
+    norm_worker = worker.strip()
+    if not norm_worker:
         raise ValueError("--worker ID must be non-empty.")
+
+    norm_pr_url = pr_url.strip() if (pr_url and pr_url.strip()) else None
 
     target = issue_file.resolve()
     if not target.is_file():
@@ -599,13 +624,13 @@ def release_issue(
             if isinstance(existing_claim.get("claim_history"), list):
                 history = list(existing_claim["claim_history"])
             if existing_claim.get("claimed_by"):
-                holder = str(existing_claim["claimed_by"])
-                if holder != worker.strip():
+                holder = str(existing_claim["claimed_by"]).strip()
+                if holder != norm_worker:
                     return {
                         "ok": False,
                         "status": "LEASE_HELD_BY_OTHER",
                         "path": str(target),
-                        "worker": worker.strip(),
+                        "worker": norm_worker,
                         "claim": existing_claim,
                     }
                 prior_entry = {
@@ -617,18 +642,18 @@ def release_issue(
         released_at = utc_now_iso()
         if prior_entry is not None:
             prior_entry["released_at"] = released_at
-            prior_entry["released_by"] = worker.strip()
-            if pr_url:
-                prior_entry["pr_url"] = pr_url.strip()
+            prior_entry["released_by"] = norm_worker
+            if norm_pr_url:
+                prior_entry["pr_url"] = norm_pr_url
             history.append(prior_entry)
 
         released_claim: dict[str, Any] = {
             "claimed_by": None,
             "claimed_at": None,
             "lease_expires_at": None,
-            "released_by": worker.strip(),
+            "released_by": norm_worker,
             "released_at": released_at,
-            "pr_url": pr_url.strip() if pr_url else None,
+            "pr_url": norm_pr_url,
             "claim_history": history,
         }
         _write_claim(target, fmt, container, released_claim)
@@ -638,10 +663,223 @@ def release_issue(
         "status": "RELEASED",
         "format": fmt,
         "path": str(target),
-        "worker": worker.strip(),
-        "pr_url": pr_url.strip() if pr_url else None,
+        "worker": norm_worker,
+        "pr_url": norm_pr_url,
         "released_at": released_at,
         "claim": released_claim,
+    }
+
+
+def _classify_queue_state(
+    raw_status: str | None,
+    claim: dict[str, Any] | None,
+    top_pr_url: str | None = None,
+    now: dt.datetime | None = None,
+) -> str:
+    norm_status = (raw_status or "").strip().lower()
+    if norm_status in CLOSED_ISSUE_STATUSES:
+        return "closed"
+
+    pr_url = ""
+    if isinstance(claim, dict) and claim.get("pr_url"):
+        pr_url = str(claim["pr_url"]).strip()
+    elif top_pr_url:
+        pr_url = str(top_pr_url).strip()
+    if pr_url:
+        return "pr_linked"
+
+    if isinstance(claim, dict) and claim.get("claimed_by") and str(claim["claimed_by"]).strip():
+        check_now = now or dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+        expires_dt = _parse_iso_utc(claim.get("lease_expires_at"))
+        if expires_dt is not None and expires_dt > check_now:
+            return "lease_active"
+        return "lease_expired"
+
+    return "unclaimed"
+
+
+def _inspect_local_issue(
+    path: Path,
+    root: Path,
+    prs: list[dict[str, Any]],
+    now: dt.datetime,
+) -> dict[str, Any]:
+    try:
+        fmt, container, claim, scope_files = _read_claim_and_scope(path)
+    except Exception:
+        fmt, container, claim, scope_files = "unknown", {}, None, set()
+
+    if fmt == "json" and isinstance(container, dict):
+        fields = _extract_from_json(container)
+        raw_status = str(container.get("status") or fields.get("status") or "open").strip().lower()
+        top_pr_url = str(container.get("pr_url") or "").strip() or None
+        title = str(container.get("title") or fields.get("title") or path.stem)
+        priority = str(container.get("priority") or fields.get("priority") or "").strip().upper()
+    elif fmt == "markdown" and isinstance(container, str):
+        fields = _extract_from_markdown(container)
+        raw_status = _extract_scalar_str(fields.get("status")).lower() or "open"
+        top_pr_url = None
+        title = _extract_scalar_str(fields.get("title")) or path.stem
+        priority = _extract_scalar_str(fields.get("priority")).upper()
+    else:
+        fields = {}
+        raw_status = "open"
+        top_pr_url = None
+        title = path.stem
+        priority = ""
+
+    queue_state = _classify_queue_state(raw_status, claim, top_pr_url=top_pr_url, now=now)
+    pr_collisions = _find_pr_collisions_from_list(scope_files, prs)
+    open_pr_collision = bool(pr_collisions)
+    claimable = queue_state in ("unclaimed", "lease_expired") and not open_pr_collision
+
+    try:
+        rel_path = path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        rel_path = str(path.resolve())
+
+    claimed_by = (
+        str(claim["claimed_by"]).strip()
+        if isinstance(claim, dict) and claim.get("claimed_by") and str(claim["claimed_by"]).strip()
+        else None
+    )
+    pr_url = (
+        str(claim["pr_url"]).strip()
+        if isinstance(claim, dict) and claim.get("pr_url") and str(claim["pr_url"]).strip()
+        else top_pr_url
+    )
+
+    return {
+        "source": "local",
+        "path": rel_path,
+        "abs_path": str(path.resolve()),
+        "format": fmt,
+        "title": title,
+        "lens": _extract_scalar_str(fields.get("lens")),
+        "priority": priority,
+        "fingerprint": _extract_scalar_str(fields.get("fingerprint")),
+        "scope_files": sorted(scope_files),
+        "issue_status": raw_status,
+        "queue_state": queue_state,
+        "claimable": claimable,
+        "open_pr_collision": open_pr_collision,
+        "pr_collisions": pr_collisions,
+        "claimed_by": claimed_by,
+        "lease_expires_at": claim.get("lease_expires_at") if isinstance(claim, dict) else None,
+        "pr_url": pr_url,
+    }
+
+
+def _inspect_forge_issue(
+    item: dict[str, Any],
+    prs: list[dict[str, Any]],
+    now: dt.datetime,
+) -> dict[str, Any]:
+    ref = str(item.get("url") or f"forge#{item.get('number', '?')}")
+    body = str(item.get("body") or "")
+    fields = _extract_forge_issue_fields(item)
+    scope_files = _extract_scope_files(fields.get("scope"))
+
+    claim: dict[str, Any] | None = item.get("claim") if isinstance(item.get("claim"), dict) else None
+    if claim is None and body:
+        m = _MD_CLAIM_RE.search(body)
+        if m:
+            try:
+                parsed = json.loads(m.group(1))
+                if isinstance(parsed, dict):
+                    claim = parsed
+            except json.JSONDecodeError:
+                claim = None
+
+    raw_status = str(item.get("state") or item.get("status") or "open").strip().lower()
+    top_pr_url = str(item.get("pr_url") or "").strip() or None
+    queue_state = _classify_queue_state(raw_status, claim, top_pr_url=top_pr_url, now=now)
+    pr_collisions = _find_pr_collisions_from_list(scope_files, prs)
+    open_pr_collision = bool(pr_collisions)
+    claimable = queue_state in ("unclaimed", "lease_expired") and not open_pr_collision
+
+    claimed_by = (
+        str(claim["claimed_by"]).strip()
+        if isinstance(claim, dict) and claim.get("claimed_by") and str(claim["claimed_by"]).strip()
+        else None
+    )
+    pr_url = (
+        str(claim["pr_url"]).strip()
+        if isinstance(claim, dict) and claim.get("pr_url") and str(claim["pr_url"]).strip()
+        else top_pr_url
+    )
+
+    return {
+        "source": "forge",
+        "path": ref,
+        "abs_path": None,
+        "number": item.get("number"),
+        "format": "forge",
+        "title": str(item.get("title") or ref),
+        "lens": _extract_scalar_str(fields.get("lens")),
+        "priority": _extract_scalar_str(fields.get("priority")).upper(),
+        "fingerprint": _extract_scalar_str(fields.get("fingerprint")),
+        "scope_files": sorted(scope_files),
+        "issue_status": raw_status,
+        "queue_state": queue_state,
+        "claimable": claimable,
+        "open_pr_collision": open_pr_collision,
+        "pr_collisions": pr_collisions,
+        "claimed_by": claimed_by,
+        "lease_expires_at": claim.get("lease_expires_at") if isinstance(claim, dict) else None,
+        "pr_url": pr_url,
+    }
+
+
+def list_issues(
+    repo: Path | None = None,
+    state_dir: Path | None = None,
+    forge_json: Path | None = None,
+    prs_json: Path | None = None,
+    issues_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Classify local and forge issues into a deterministic claimable queue."""
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    prs = _load_prs_json(prs_json) if prs_json is not None else []
+    now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+
+    items: list[dict[str, Any]] = []
+    target_dir = issues_dir.resolve() if issues_dir is not None else (resolved_state / "issues")
+    if target_dir.is_dir():
+        for candidate in sorted(target_dir.rglob("*")):
+            if not candidate.is_file() or candidate.suffix.lower() not in (".md", ".markdown", ".json"):
+                continue
+            items.append(_inspect_local_issue(candidate, root=root, prs=prs, now=now))
+
+    if forge_json is not None:
+        for forge_item in _load_forge_issues(forge_json):
+            items.append(_inspect_forge_issue(forge_item, prs=prs, now=now))
+
+    items.sort(
+        key=lambda x: (
+            0 if x["claimable"] else 1,
+            _QUEUE_STATE_ORDER.get(x["queue_state"], 99),
+            _PRIORITY_ORDER.get(x["priority"].lower(), 99),
+            x["path"],
+        )
+    )
+
+    counts = {state: 0 for state in _QUEUE_STATE_ORDER}
+    for item in items:
+        counts[item["queue_state"]] = counts.get(item["queue_state"], 0) + 1
+
+    claimable = [item for item in items if item["claimable"]]
+    open_count = sum(1 for item in items if item["queue_state"] not in ("closed", "pr_linked"))
+
+    return {
+        "repo": str(root),
+        "total_count": len(items),
+        "open_count": open_count,
+        "claimable_count": len(claimable),
+        "counts": counts,
+        "claimable": claimable,
+        "issues": items,
     }
 
 
@@ -661,23 +899,30 @@ def check_issue_budget(
     if resolved_max < 0:
         raise ValueError("max_open must be >= 0.")
 
+    excluded_count = 0
     if open_count is not None:
         resolved_open = open_count
         source = "explicit"
     elif forge_json is not None:
+        now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
         forge_items = _load_forge_issues(forge_json)
-        resolved_open = len(forge_items)
+        inspected = [_inspect_forge_issue(it, prs=[], now=now) for it in forge_items]
+        resolved_open = sum(1 for it in inspected if it["queue_state"] not in ("closed", "pr_linked"))
+        excluded_count = len(inspected) - resolved_open
         source = f"forge_json:{forge_json.resolve()}"
     else:
+        now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
         target_dir = issues_dir.resolve() if issues_dir is not None else (resolved_state / "issues")
+        resolved_open = 0
         if target_dir.is_dir():
-            resolved_open = sum(
-                1
-                for p in target_dir.rglob("*")
-                if p.is_file() and p.suffix.lower() in (".md", ".markdown", ".json")
-            )
-        else:
-            resolved_open = 0
+            for p in sorted(target_dir.rglob("*")):
+                if not p.is_file() or p.suffix.lower() not in (".md", ".markdown", ".json"):
+                    continue
+                info = _inspect_local_issue(p, root=root, prs=[], now=now)
+                if info["queue_state"] in ("closed", "pr_linked"):
+                    excluded_count += 1
+                else:
+                    resolved_open += 1
         source = str(target_dir)
 
     cap_reached = resolved_open >= resolved_max
@@ -685,6 +930,7 @@ def check_issue_budget(
         "ok": not cap_reached,
         "status": "ISSUE_CAP_REACHED" if cap_reached else "OK",
         "open_count": resolved_open,
+        "excluded_count": excluded_count,
         "max_open": resolved_max,
         "remaining": max(0, resolved_max - resolved_open),
         "source": source,

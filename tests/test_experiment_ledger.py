@@ -180,6 +180,86 @@ class TestExperimentLedger(unittest.TestCase):
         lock_files = [p for p in (self.repo / ".mallet").rglob("*.lock")]
         self.assertEqual(lock_files, [])
 
+    def test_multi_island_per_island_plateau_and_experiment_close_lifecycle(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        tests_dir = REPO_ROOT / "tests"
+        for p in (str(tools_dir), str(tests_dir)):
+            if p not in sys.path:
+                sys.path.insert(0, p)
+
+        from mallet_cli.experiment_ledger import (
+            close_experiment,
+            get_experiment_status,
+            init_experiment,
+            list_experiments,
+            record_experiment,
+        )
+        from test_schemas import validate_against_schema
+
+        init_res = init_experiment(
+            run_id="multi-isl",
+            metric="throughput",
+            direction="maximize",
+            plateau_threshold=2,
+            island="island-a",
+            repo=self.repo,
+        )
+        self.assertEqual(init_res["ledger"]["status"], "active")
+        self.assertIsNone(init_res["ledger"]["closed_at"])
+        self.assertEqual(init_res["ledger"]["stalled_islands"], [])
+
+        # Baseline + 2 non-improving iterations on island-a -> island-a plateaus
+        record_experiment("multi-isl", score=10.0, status="keep", island="island-a", repo=self.repo)
+        record_experiment("multi-isl", score=9.0, status="revert", island="island-a", repo=self.repo)
+        r_a_stall = record_experiment("multi-isl", score=9.5, status="revert", island="island-a", repo=self.repo)
+        self.assertTrue(r_a_stall["islands"]["island-a"]["plateau_triggered"])
+        self.assertEqual(r_a_stall["islands"]["island-a"]["recommended_escalation"], "tier1_prior_art")
+        self.assertTrue(r_a_stall["plateau_triggered"])
+        self.assertEqual(r_a_stall["stalled_islands"], ["island-a"])
+
+        # Improve on island-b -> island-a MUST stay plateaued, top-level stays 'continue'
+        record_experiment("multi-isl", score=5.0, status="keep", island="island-b", repo=self.repo)
+        r_b_imp = record_experiment("multi-isl", score=8.0, status="keep", island="island-b", repo=self.repo)
+        self.assertTrue(r_b_imp["islands"]["island-a"]["plateau_triggered"])
+        self.assertEqual(r_b_imp["islands"]["island-a"]["recommended_escalation"], "tier1_prior_art")
+        self.assertFalse(r_b_imp["islands"]["island-b"]["plateau_triggered"])
+        self.assertEqual(r_b_imp["islands"]["island-b"]["recommended_escalation"], "continue")
+        self.assertFalse(r_b_imp["plateau_triggered"])
+        self.assertEqual(r_b_imp["recommended_escalation"], "continue")
+        self.assertEqual(r_b_imp["stalled_islands"], ["island-a"])
+
+        # Stall island-b as well -> all islands plateaued -> top-level plateau_triggered=True
+        record_experiment("multi-isl", score=7.0, status="revert", island="island-b", repo=self.repo)
+        r_all_stall = record_experiment("multi-isl", score=7.5, status="revert", island="island-b", repo=self.repo)
+        self.assertTrue(r_all_stall["islands"]["island-b"]["plateau_triggered"])
+        self.assertTrue(r_all_stall["plateau_triggered"])
+        self.assertEqual(r_all_stall["recommended_escalation"], "tier1_prior_art")
+        self.assertEqual(r_all_stall["stalled_islands"], ["island-a", "island-b"])
+
+        # Close experiment -> transitions to completed, schema-valid, blocks further records
+        closed = close_experiment(
+            "multi-isl",
+            status="completed",
+            reason="Reached target throughput",
+            repo=self.repo,
+        )
+        self.assertTrue(closed["ok"])
+        self.assertEqual(closed["status"], "completed")
+        self.assertIsNotNone(closed["closed_at"])
+        self.assertEqual(closed["close_reason"], "Reached target throughput")
+
+        schema = json.loads((REPO_ROOT / "schemas" / "experiment-ledger.schema.json").read_text(encoding="utf-8"))
+        self.assertEqual(validate_against_schema(closed["ledger"], schema), [])
+
+        st = get_experiment_status("multi-isl", repo=self.repo)
+        self.assertEqual(st["status"], "completed")
+        self.assertEqual(st["stalled_islands"], ["island-a", "island-b"])
+        listed = {e["run_id"]: e for e in list_experiments(repo=self.repo)}
+        self.assertEqual(listed["multi-isl"]["status"], "completed")
+
+        with self.assertRaises(ValueError):
+            record_experiment("multi-isl", score=99.0, status="keep", island="island-b", repo=self.repo)
+
 
 if __name__ == "__main__":
     unittest.main()
