@@ -272,6 +272,63 @@ class TestExperimentLedger(unittest.TestCase):
         with self.assertRaises(ValueError):
             record_experiment("multi-isl", score=99.0, status="keep", island="island-b", repo=self.repo)
 
+    def test_summarize_experiment_leaderboard_and_markdown(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.experiment_ledger import (
+            init_experiment,
+            record_experiment,
+            summarize_experiment,
+        )
+
+        init_experiment(
+            run_id="summary-run",
+            metric="latency_ms",
+            direction="minimize",
+            plateau_threshold=2,
+            island="main",
+            repo=self.repo,
+        )
+        record_experiment(
+            "summary-run", score=50.0, status="keep", island="main",
+            hypothesis="baseline", repo=self.repo,
+        )
+        record_experiment(
+            "summary-run", score=52.0, status="revert", island="main",
+            hypothesis="bad cache", repo=self.repo,
+        )
+        record_experiment(
+            "summary-run", score=40.0, status="keep", island="simd",
+            hypothesis="vectorize inner loop", repo=self.repo,
+        )
+        record_experiment(
+            "summary-run", score=32.0, status="keep", island="simd",
+            hypothesis="fuse passes", repo=self.repo,
+        )
+
+        summary = summarize_experiment("summary-run", repo=self.repo)
+        self.assertTrue(summary["ok"])
+        self.assertEqual(summary["run_id"], "summary-run")
+        self.assertEqual(summary["total_iterations"], 4)
+        self.assertEqual(summary["kept_iterations"], 3)
+        self.assertEqual(summary["reverted_iterations"], 1)
+        self.assertEqual(summary["best_score"], 32.0)
+
+        # Minimize direction -> simd (32.0) ranked ahead of main (50.0)
+        self.assertEqual([row["island"] for row in summary["islands_leaderboard"]], ["simd", "main"])
+        self.assertEqual(summary["islands_leaderboard"][0]["best_score"], 32.0)
+        self.assertEqual(len(summary["winning_iterations"]), 3)
+
+        md = summary["markdown"]
+        self.assertIn("### Mallet Experiment Summary: `summary-run`", md)
+        self.assertIn("| Island | Iterations | Best Score | Best Commit | Plateau | Escalation |", md)
+        self.assertIn("| `simd` | 2 | 32.0 |", md)
+        self.assertIn("| `main` | 2 | 50.0 |", md)
+        self.assertIn("vectorize inner loop", md)
+        self.assertIn("fuse passes", md)
+
 
 if __name__ == "__main__":
     unittest.main()

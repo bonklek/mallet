@@ -1129,8 +1129,9 @@ def compact_audits(
     lens: str,
     state_dir: Path | None = None,
     dry_run: bool = False,
+    prune_deleted: bool = False,
 ) -> dict[str, Any]:
-    """Roll up multiple per-lens manifests in <state_dir>/audits/ into one consolidated latest snapshot."""
+    """Roll up per-lens manifests partitioned by lens_version (never inflating v1 files to v2) with optional dead-path pruning."""
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
     audits_dir = resolved_state / "audits"
@@ -1141,12 +1142,17 @@ def compact_audits(
             "ok": True,
             "compacted": False,
             "dry_run": dry_run,
+            "prune_deleted": prune_deleted,
             "lens": lens,
             "source_manifests": 0,
             "removed_manifests": [],
             "output_manifest": None,
+            "output_manifests": [],
             "files_count": 0,
+            "pruned_deleted_count": 0,
         }
+
+    head_blobs = list_tracked_blobs(root, ref="HEAD") if prune_deleted else None
 
     with state_lock(resolved_state, "audits"):
         matched: list[tuple[Path, dict[str, Any]]] = []
@@ -1158,69 +1164,103 @@ def compact_audits(
             if isinstance(data, dict) and str(data.get("lens", "")).strip().lower() == target_lens:
                 matched.append((mf, data))
 
-        if len(matched) <= 1:
+        if len(matched) == 0 or (len(matched) == 1 and not prune_deleted):
             return {
                 "ok": True,
                 "compacted": False,
                 "dry_run": dry_run,
+                "prune_deleted": prune_deleted,
                 "lens": lens,
                 "source_manifests": len(matched),
                 "removed_manifests": [],
                 "output_manifest": _display_path(matched[0][0], root) if matched else None,
+                "output_manifests": [_display_path(matched[0][0], root)] if matched else [],
                 "files_count": len(_extract_manifest_files(matched[0][1])) if matched else 0,
+                "pruned_deleted_count": 0,
             }
 
-        # Sort oldest -> newest so newer entries win per file path
-        matched.sort(key=lambda item: (str(item[1].get("created_at", "")), str(item[1].get("run_id", ""))))
-        merged_files: dict[str, str] = {}
-        max_lv = 1
-        scope_type = "file"
-        mode = "pr"
-        for _, data in matched:
-            merged_files.update(_extract_manifest_files(data))
-            lv = _parse_lens_version(data.get("lens_version", 1))
-            if lv > max_lv:
-                max_lv = lv
-            if data.get("scope_type") == "subsystem":
-                scope_type = "subsystem"
-            if isinstance(data.get("mode"), str) and data["mode"] in ("pr", "issue", "hybrid", "note"):
-                mode = data["mode"]
+        # Partition manifests by lens_version so lower-version files are NEVER inflated to higher lens_version
+        by_version: dict[int, list[tuple[Path, dict[str, Any]]]] = {}
+        for item in matched:
+            lv = _parse_lens_version(item[1].get("lens_version", 1))
+            by_version.setdefault(lv, []).append(item)
 
         head_proc = run_git(root, ["rev-parse", "HEAD"], check=False)
         head_commit = head_proc.stdout.strip() if head_proc.returncode == 0 else ""
+        date_prefix = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d")
 
-        compact_run_id = validate_run_id(
-            f"{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d')}-{_slugify(lens)}-compact-{uuid.uuid4().hex[:6]}"
-        )
-        out_path = ensure_contained_path(audits_dir, audits_dir / f"{compact_run_id}.json")
-        consolidated: dict[str, Any] = {
-            "version": MALLET_VERSION,
-            "run_id": compact_run_id,
-            "lens": lens,
-            "lens_version": max_lv,
-            "scope_type": scope_type,
-            "mode": mode,
-            "created_at": utc_now_iso(),
-            "head_commit": head_commit,
-            "files": dict(sorted(merged_files.items())),
-        }
+        higher_version_paths: set[str] = set()
+        pruned_deleted_count = 0
+        output_specs: list[tuple[Path, dict[str, Any]]] = []
+        total_files = 0
+        max_lv = max(by_version.keys())
+
+        for lv in sorted(by_version.keys(), reverse=True):
+            bucket = by_version[lv]
+            bucket.sort(key=lambda it: (str(it[1].get("created_at", "")), str(it[1].get("run_id", ""))))
+            merged_files: dict[str, str] = {}
+            scope_type = "file"
+            mode = "pr"
+            for _, data in bucket:
+                merged_files.update(_extract_manifest_files(data))
+                if data.get("scope_type") == "subsystem":
+                    scope_type = "subsystem"
+                if isinstance(data.get("mode"), str) and data["mode"] in ("pr", "issue", "hybrid", "note"):
+                    mode = data["mode"]
+
+            # Drop files already superseded in a higher lens_version bucket
+            filtered: dict[str, str] = {}
+            for fpath, sha in merged_files.items():
+                if fpath in higher_version_paths:
+                    continue
+                if head_blobs is not None and fpath not in head_blobs:
+                    pruned_deleted_count += 1
+                    continue
+                filtered[fpath] = sha
+
+            higher_version_paths.update(filtered.keys())
+            if not filtered:
+                continue
+
+            total_files += len(filtered)
+            compact_run_id = validate_run_id(
+                f"{date_prefix}-{_slugify(lens)}-v{lv}-compact-{uuid.uuid4().hex[:6]}"
+            )
+            out_path = ensure_contained_path(audits_dir, audits_dir / f"{compact_run_id}.json")
+            consolidated: dict[str, Any] = {
+                "version": MALLET_VERSION,
+                "run_id": compact_run_id,
+                "lens": lens,
+                "lens_version": lv,
+                "scope_type": scope_type,
+                "mode": mode,
+                "created_at": utc_now_iso(),
+                "head_commit": head_commit,
+                "files": dict(sorted(filtered.items())),
+            }
+            output_specs.append((out_path, consolidated))
 
         removed_paths = [_display_path(p, root) for p, _ in matched]
+        out_displays = [_display_path(p, root) for p, _ in output_specs]
         if not dry_run:
-            atomic_write_json(out_path, consolidated)
+            written_resolved = {p.resolve() for p, _ in output_specs}
+            for out_path, payload in output_specs:
+                atomic_write_json(out_path, payload)
             for old_path, _ in matched:
-                if old_path.resolve() != out_path.resolve():
+                if old_path.resolve() not in written_resolved:
                     old_path.unlink(missing_ok=True)
 
     return {
         "ok": True,
         "compacted": True,
         "dry_run": dry_run,
+        "prune_deleted": prune_deleted,
         "lens": lens,
-        "run_id": compact_run_id,
         "source_manifests": len(matched),
         "removed_manifests": removed_paths,
-        "output_manifest": _display_path(out_path, root),
-        "files_count": len(merged_files),
+        "output_manifest": out_displays[0] if out_displays else None,
+        "output_manifests": out_displays,
+        "files_count": total_files,
+        "pruned_deleted_count": pruned_deleted_count,
         "max_lens_version": max_lv,
     }

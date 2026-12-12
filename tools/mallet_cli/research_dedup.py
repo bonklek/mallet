@@ -496,9 +496,8 @@ def add_research_entry(
                         "invalidated_when": _build_invalidated_when(watch_files, invalidated_when),
                         "status": dead_end_status,
                     }
-                    watched_hashes = _snapshot_watched_file_hashes(root, watch_files)
-                    if watched_hashes:
-                        de_item["watched_file_hashes"] = watched_hashes
+                    if watch_files:
+                        de_item["watched_file_hashes"] = _snapshot_watched_file_hashes(root, watch_files)
                     if commit_sha:
                         de_item["commit_sha"] = commit_sha
                     if lens:
@@ -559,9 +558,8 @@ def add_research_entry(
                 "invalidated_when": _build_invalidated_when(watch_files, invalidated_when),
                 "status": dead_end_status,
             }
-            watched_hashes = _snapshot_watched_file_hashes(root, watch_files)
-            if watched_hashes:
-                de_item["watched_file_hashes"] = watched_hashes
+            if watch_files:
+                de_item["watched_file_hashes"] = _snapshot_watched_file_hashes(root, watch_files)
             if commit_sha:
                 de_item["commit_sha"] = commit_sha
             if lens:
@@ -694,11 +692,13 @@ def check_stale_dead_ends(
                 watched = [str(f) for f in inv["files_changed"] if f]
             watched_hashes = de.get("watched_file_hashes")
 
-            if isinstance(watched_hashes, dict) and watched_hashes:
+            if isinstance(watched_hashes, dict):
+                norm_watched_hashes: dict[str, str] = {}
                 for rel_path, expected_sha in watched_hashes.items():
                     norm_rel = str(rel_path).strip()
                     while norm_rel.startswith("./"):
                         norm_rel = norm_rel[2:]
+                    norm_watched_hashes[norm_rel] = str(expected_sha)
                     target = root / norm_rel
                     current_sha = (
                         hashlib.sha256(target.read_bytes()).hexdigest()
@@ -707,6 +707,24 @@ def check_stale_dead_ends(
                     )
                     if current_sha != str(expected_sha):
                         changed_matches.append(norm_rel)
+
+                # Re-expand any glob patterns in files_changed to catch newly added files
+                for w in watched:
+                    norm_w = w.strip()
+                    while norm_w.startswith("./"):
+                        norm_w = norm_w[2:]
+                    if not norm_w or not any(ch in norm_w for ch in "*?["):
+                        continue
+                    for p in sorted(root.glob(norm_w)):
+                        if not p.is_file():
+                            continue
+                        try:
+                            rel = p.relative_to(root).as_posix()
+                        except ValueError:
+                            continue
+                        if rel not in norm_watched_hashes:
+                            changed_matches.append(rel)
+
                 if changed_matches:
                     reasons.append(f"watched_files_changed({','.join(sorted(set(changed_matches)))})")
             elif tested_commit and watched:

@@ -43,7 +43,7 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 - **Git Pre-Push Hook**: [`templates/ci/pre-push-mallet.sh`](templates/ci/pre-push-mallet.sh) — copy to `.git/hooks/pre-push` for local pre-push enforcement.
 - **Ralph Outer-Loop Runner**: [`templates/loops/ralph-loop.sh`](templates/loops/ralph-loop.sh) — bounded, fresh-context automation loop with startup `mallet doctor`, `MAX_CONSECUTIVE_FAILURES` isolation, `MALLET_LENSES`/`MALLET_PATH_PREFIX`/`MALLET_FORGE_JSON`/`MALLET_PRS_JSON` plumbing, `issue_cap_reached` mode switching, and `mallet verify-lock check`.
 - **Harness Integrations**: [`integrations/README.md`](integrations/README.md) — ready-to-run adapters for Claude Code (Ralph loop), Gemini CLI (Ralph loop), Codex / Astra (persistent mode), GitHub Actions nightly swarm, and parallel multi-worker swarms.
-- **Runnable Examples**: [`examples/README.md`](examples/README.md) — zero-dependency `audit-demo`, `metric-grind-demo`, and [`formal-verify-demo`](examples/formal-verify-demo/README.md) sandboxes you can execute immediately.
+- **Runnable Examples**: [`examples/README.md`](examples/README.md) — zero-dependency `audit-demo`, `metric-grind-demo`, [`formal-verify-demo`](examples/formal-verify-demo/README.md), and [`math-proof-demo`](examples/math-proof-demo/README.md) sandboxes you can execute immediately.
 
 ## Core Principles
 
@@ -80,11 +80,11 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 ```bash
 python3 <mallet>/tools/mallet.py init [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py doctor [--repo PATH] [--state-dir PATH] [--format text|json]
-python3 <mallet>/tools/mallet.py next [--lens LENS] [--lenses L1,L2,...] [--mode hybrid|pr|issue-only] [--path PREFIX...] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py next [--lens LENS] [--lenses L1,L2,...] [--min-lens-version N] [--mode hybrid|pr|issue-only] [--path PREFIX...] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py status [--forge-json PATH] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py scan --lens <lens> [--path PREFIX...] [--history-depth N] [--repo PATH] [--state-dir PATH] [--min-lens-version N] [--format json|text] [--limit N]
 python3 <mallet>/tools/mallet.py record-audit --lens <lens> --files <paths...> [--mode pr|issue] [--lens-version N] [--scope-type file|subsystem] [--run-id ID] [--repo PATH] [--state-dir PATH]
-python3 <mallet>/tools/mallet.py audit-compact --lens <lens> [--dry-run] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py audit-compact --lens <lens> [--prune-deleted] [--dry-run] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py research lookup <query> [--all] [--domain DOMAIN] [--status STATUS] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py research add ...
 python3 <mallet>/tools/mallet.py research reindex [--repo PATH] [--state-dir PATH]
@@ -96,9 +96,11 @@ python3 <mallet>/tools/mallet.py verify-lock compare --baseline <json> --candida
 python3 <mallet>/tools/mallet.py experiment init --run-id <id> --metric <name> --direction maximize|minimize [--plateau-threshold 5] [--island main] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py experiment record --run-id <id> --score <float> --status keep|revert|crash [--commit SHA] [--island NAME] [--parent-iteration N] [--hypothesis TEXT] [--notes TEXT] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py experiment status --run-id <id> [--format text|json] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py experiment summary --run-id <id> [--format markdown|text|json] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py experiment list [--status active|completed|archived] [--format text|json] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py experiment close --run-id <id> [--status completed|archived] [--reason TEXT] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue list [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py issue create --lens <lens> --title <text> --scope <file...> --evidence <text> --acceptance <text> --verify-cmd <cmd> [--priority P0|P1|P2] [--evidence-type TYPE] [--out-of-scope TEXT] [--output PATH] [--format json|markdown] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue validate <issue-file> [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue budget-check [--forge-json PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue claim <issue-file> --worker <id> [--lease-minutes 60] [--prs-json PATH] [--force-expired] [--repo PATH] [--state-dir PATH]
@@ -119,6 +121,7 @@ python3 <mallet>/tools/mallet.py issue release <issue-file> --worker <id> [--pr-
   - [`formal-verification.md`](docs/learnings/formal-verification.md)
   - [`math-proof-harnesses.md`](docs/learnings/math-proof-harnesses.md)
   - [`benchmarks-and-evals.md`](docs/learnings/benchmarks-and-evals.md)
+  - [`token-roi-and-stopping.md`](docs/learnings/token-roi-and-stopping.md)
   - [`multi-agent-coordination.md`](docs/learnings/multi-agent-coordination.md)
   - [`self-dogfooding-report.md`](docs/learnings/self-dogfooding-report.md)
 - JSON Schemas under [`schemas/`](schemas/audit-manifest.schema.json) and formal/math starters under `templates/`.

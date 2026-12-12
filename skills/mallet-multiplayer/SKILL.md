@@ -69,6 +69,18 @@ Follow the Dual-Mode state machine ([`docs/architecture.md`](../../docs/architec
 
 - **In Generation Mode (Filing Issues)**:
   - `python3 <mallet>/tools/mallet.py issue budget-check --forge-json /tmp/open_issues.json --repo <target>` MUST pass before filing any new issue (prevents maintainer DoS / issue spam).
+  - Use `mallet issue create` to scaffold schema-valid issues with deterministic fingerprints (`<lens>-<sha256[:12]>`) and built-in duplicate/overlap checks:
+    ```bash
+    python3 <mallet>/tools/mallet.py issue create \
+      --lens <lens> \
+      --title "<concise defect title>" \
+      --scope <file1> <file2> \
+      --evidence "<failing test or profiler evidence>" \
+      --acceptance "<measurable acceptance criteria>" \
+      --verify-cmd "<exact verification command>" \
+      --priority P1 \
+      --repo <target>
+    ```
   - Every issue MUST pass schema, duplicate-fingerprint, overlapping-scope, and open-PR collision validation before being published:
     ```bash
     python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>

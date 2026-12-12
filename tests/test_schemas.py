@@ -171,7 +171,7 @@ class TestSchemas(unittest.TestCase):
                 repo=repo,
                 command="pytest",
                 metric_direction="minimize",
-                allow_mutable=["app.py"],
+                allow_mutable=["src/*.py"],
                 lock_env=["PATH"],
                 min_runs=5,
                 min_effect_pct=2.0,

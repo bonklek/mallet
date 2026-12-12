@@ -395,3 +395,125 @@ def list_experiments(
             }
         )
     return summaries
+
+
+def summarize_experiment(
+    run_id: str,
+    repo: Path | None = None,
+    state_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Produce a structured JSON + PR-ready Markdown leaderboard summary across all islands."""
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    path = _ledger_path(root, run_id, state_dir=resolved_state)
+    if not path.is_file():
+        raise FileNotFoundError(f"Experiment ledger not found for run_id '{run_id}': {path}")
+
+    ledger = json.loads(path.read_text(encoding="utf-8"))
+    direction = str(ledger.get("direction", "maximize"))
+    iterations = list(ledger.get("iterations", []))
+    islands = ledger.get("islands", {})
+
+    def _island_sort_key(item: tuple[str, dict[str, Any]]) -> tuple[int, float, str]:
+        name, data = item
+        score = data.get("best_score")
+        if score is None:
+            return (1, 0.0, name)
+        val = -float(score) if direction == "maximize" else float(score)
+        return (0, val, name)
+
+    leaderboard: list[dict[str, Any]] = []
+    for name, data in sorted(islands.items(), key=_island_sort_key):
+        leaderboard.append(
+            {
+                "island": name,
+                "iterations_count": int(data.get("iterations_count", 0)),
+                "best_score": data.get("best_score"),
+                "best_commit": data.get("best_commit"),
+                "best_iteration": data.get("best_iteration"),
+                "consecutive_non_improving": int(data.get("consecutive_non_improving", 0)),
+                "plateau_triggered": bool(data.get("plateau_triggered", False)),
+                "recommended_escalation": str(data.get("recommended_escalation", "continue")),
+            }
+        )
+
+    winning_iterations = [
+        {
+            "iteration": it.get("iteration"),
+            "island": it.get("island"),
+            "score": it.get("score"),
+            "commit": it.get("commit"),
+            "hypothesis": it.get("hypothesis"),
+            "improved": bool(it.get("improved", False)),
+            "improved_island": bool(it.get("improved_island", it.get("improved", False))),
+        }
+        for it in iterations
+        if it.get("status") == "keep" and (it.get("improved") or it.get("improved_island"))
+    ]
+
+    kept_count = sum(1 for it in iterations if it.get("status") == "keep")
+    reverted_count = sum(1 for it in iterations if it.get("status") == "revert")
+    crashed_count = sum(1 for it in iterations if it.get("status") == "crash")
+    exp_status = str(ledger.get("status", "active"))
+    best_score = ledger.get("best_score")
+    best_commit = ledger.get("best_commit")
+    best_commit_short = str(best_commit)[:8] if best_commit else "-"
+
+    md_lines = [
+        f"### Mallet Experiment Summary: `{ledger['run_id']}`",
+        "",
+        (
+            f"- **Status:** `{exp_status}` | **Metric:** `{ledger['metric']}` (`{direction}`)"
+            f" | **Best:** `{best_score}` (`{best_commit_short}`)"
+        ),
+        (
+            f"- **Iterations:** {len(iterations)} total "
+            f"({kept_count} keep / {reverted_count} revert / {crashed_count} crash)"
+            f" | **Escalation:** `{ledger.get('recommended_escalation', 'continue')}`"
+        ),
+        "",
+        "#### Island Leaderboard",
+        "",
+        "| Island | Iterations | Best Score | Best Commit | Plateau | Escalation |",
+        "| --- | ---: | ---: | --- | --- | --- |",
+    ]
+    for row in leaderboard:
+        c_short = f"`{str(row['best_commit'])[:8]}`" if row["best_commit"] else "-"
+        sc_str = f"{row['best_score']}" if row["best_score"] is not None else "-"
+        plat_str = "yes" if row["plateau_triggered"] else "no"
+        md_lines.append(
+            f"| `{row['island']}` | {row['iterations_count']} | {sc_str} | {c_short} | {plat_str} | `{row['recommended_escalation']}` |"
+        )
+
+    if winning_iterations:
+        md_lines.extend(["", "#### Winning Progression", ""])
+        for w in winning_iterations:
+            c_short = f"`{str(w['commit'])[:8]}`" if w["commit"] else "-"
+            hyp = w["hypothesis"] or "(no hypothesis)"
+            scope_tag = "global+island" if w["improved"] else "island"
+            md_lines.append(
+                f"- Iter #{w['iteration']} (`{w['island']}`, {scope_tag}): **{w['score']}** ({c_short}) — {hyp}"
+            )
+
+    markdown = "\n".join(md_lines) + "\n"
+
+    return {
+        "ok": True,
+        "run_id": ledger["run_id"],
+        "status": exp_status,
+        "metric": ledger["metric"],
+        "direction": direction,
+        "total_iterations": len(iterations),
+        "kept_iterations": kept_count,
+        "reverted_iterations": reverted_count,
+        "crashed_iterations": crashed_count,
+        "best_score": best_score,
+        "best_commit": best_commit,
+        "best_iteration": ledger.get("best_iteration"),
+        "plateau_triggered": bool(ledger.get("plateau_triggered", False)),
+        "recommended_escalation": str(ledger.get("recommended_escalation", "continue")),
+        "stalled_islands": ledger.get("stalled_islands", []),
+        "islands_leaderboard": leaderboard,
+        "winning_iterations": winning_iterations,
+        "markdown": markdown,
+    }

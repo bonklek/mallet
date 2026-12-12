@@ -89,6 +89,32 @@ jobs:
             ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} \
             --format json | tee /tmp/mallet-nightly/status.json
 
+      - name: List claimable issue queue (mallet issue list)
+        run: |
+          set -euo pipefail
+          STATE_ARGS=()
+          if [ -n "${MALLET_STATE_DIR:-}" ]; then
+            STATE_ARGS=(--state-dir "$MALLET_STATE_DIR")
+          fi
+          mallet issue list \
+            --forge-json /tmp/mallet-nightly/open_issues.json \
+            --prs-json /tmp/mallet-nightly/open_prs.json \
+            --repo . \
+            ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} \
+            --format json | tee /tmp/mallet-nightly/issues.json
+
+      - name: List experiment ledgers (mallet experiment list)
+        run: |
+          set -euo pipefail
+          STATE_ARGS=()
+          if [ -n "${MALLET_STATE_DIR:-}" ]; then
+            STATE_ARGS=(--state-dir "$MALLET_STATE_DIR")
+          fi
+          mallet experiment list \
+            --repo . \
+            ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} \
+            --format json | tee /tmp/mallet-nightly/experiments.json
+
       - name: Route next nightly swarm action (mallet next --mode issue-only)
         run: |
           set -euo pipefail
@@ -133,7 +159,13 @@ jobs:
 
           doctor = json.loads(Path("/tmp/mallet-nightly/doctor.json").read_text(encoding="utf-8"))
           status = json.loads(Path("/tmp/mallet-nightly/status.json").read_text(encoding="utf-8"))
+          issues = json.loads(Path("/tmp/mallet-nightly/issues.json").read_text(encoding="utf-8"))
+          experiments = json.loads(Path("/tmp/mallet-nightly/experiments.json").read_text(encoding="utf-8"))
           nxt = json.loads(Path("/tmp/mallet-nightly/next.json").read_text(encoding="utf-8"))
+
+          exp_list = experiments.get("experiments") or []
+          active_exps = [e for e in exp_list if e.get("status", "active") == "active"]
+          issue_counts = issues.get("counts") or {}
 
           lines = [
               "## Mallet Nightly Swarm Report",
@@ -143,11 +175,18 @@ jobs:
               f"- **Reason**: {nxt.get('reason', '')}",
               f"- **Recommended Command**: `{nxt.get('recommended_command', '')}`",
               f"- **Issue Budget**: `{status.get('issues', {}).get('open_count')}/{status.get('issues', {}).get('max_open')}` (`{status.get('issues', {}).get('budget_status')}`)",
+              f"- **Claimable Issue Queue**: `{issues.get('claimable_count', 0)}` claimable / `{issues.get('total_count', 0)}` total (unclaimed=`{issue_counts.get('unclaimed', 0)}`, lease_expired=`{issue_counts.get('lease_expired', 0)}`, lease_active=`{issue_counts.get('lease_active', 0)}`, pr_linked=`{issue_counts.get('pr_linked', 0)}`)",
+              f"- **Experiments**: `{len(active_exps)}` active / `{experiments.get('count', 0)}` total",
               f"- **Active Locks**: `{status.get('locks', {}).get('active_count', 0)}`",
           ]
           targets = nxt.get("targets") or []
           if targets:
               lines.append("- **Top Targets**: " + ", ".join(f"`{t}`" for t in targets))
+          if active_exps:
+              lines.append("- **Active Experiment Runs**: " + ", ".join(
+                  f"`{e.get('run_id')}` (best=`{e.get('best_score')}`, esc=`{e.get('recommended_escalation')}`)"
+                  for e in active_exps[:5]
+              ))
 
           with open(summary_path, "a", encoding="utf-8") as fh:
               fh.write("\n".join(lines) + "\n")

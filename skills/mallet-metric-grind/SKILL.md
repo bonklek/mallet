@@ -99,7 +99,10 @@ A `metric-grind` commit is **ONLY** accepted when ALL of the following hold:
    ```bash
    python3 <mallet>/tools/mallet.py record-audit --lens metric-grind --files <paths...> --mode pr --repo <target>
    ```
-2. **Include `Mallet-*` trailers** plus `Best-Metric`, `Baseline-Metric`, and lockfile path in the commit/PR summary.
+2. **Generate a PR-ready island leaderboard summary** and include `Mallet-*` trailers plus `Best-Metric`, `Baseline-Metric`, and lockfile path in the commit/PR body:
+   ```bash
+   python3 <mallet>/tools/mallet.py experiment summary --run-id <run-id> --format markdown --repo <target>
+   ```
 3. **Close the experiment ledger** once the budget is exhausted, target threshold is reached, or Tier 3 stop fires (prevents finished runs from lingering in `mallet status` / `mallet next`):
    ```bash
    python3 <mallet>/tools/mallet.py experiment close --run-id <run-id> --status completed --reason "<final metric / stop reason>" --repo <target>

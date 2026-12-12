@@ -1,6 +1,6 @@
-# Learnings: Self-Dogfooding Report (Waves 1–6 Field Guide)
+# Learnings: Self-Dogfooding Report (Waves 1–8 Field Guide)
 
-During Waves 1–6 of building `mallet`, we pointed our own adversarial `autocritique` → `specifier` → builder → `verifier` loop directly at `mallet`'s codebase (`tools/mallet_cli/`, `schemas/`, `skills/`, `templates/`, `examples/`, `integrations/`). Every wave surfaced real, non-obvious failure modes that would have silently bitten autonomous swarms in messy monorepos, low-level systems repos, or math research repos.
+During Waves 1–8 of building `mallet`, we pointed our own adversarial `autocritique` → `specifier` → builder → `verifier` loop directly at `mallet`'s codebase (`tools/mallet_cli/`, `schemas/`, `skills/`, `templates/`, `examples/`, `integrations/`). Every wave surfaced real, non-obvious failure modes that would have silently bitten autonomous swarms in messy monorepos, low-level systems repos, or math research repos.
 
 This report serves as a **field guide for future target-repo swarms**: recognize these failure patterns early and rely on the concrete guardrails now built into `mallet`.
 
@@ -16,7 +16,7 @@ This report serves as a **field guide for future target-repo swarms**: recognize
 
 ---
 
-## Concrete Patterns Mallet Adopts (Wave 1–6 Field Catalog)
+## Concrete Patterns Mallet Adopts (Wave 1–8 Field Catalog)
 
 | Wave | Failure Mode Surfaced | Real-World Impact if Unfixed | Concrete Mallet Guardrail Shipped |
 | :--- | :--- | :--- | :--- |
@@ -40,6 +40,12 @@ This report serves as a **field guide for future target-repo swarms**: recognize
 | **Wave 6** | **Unpaired thermal drift in `verify-lock compare` & pre-existing dirty files** | Even interleaved A/B runs lost statistical power if compared as unpaired pools under linear thermal drift; pre-existing dirty files outside `--allow-mutable` broke `verify-lock check` on valid workspaces. | Paired interleaved A/B delta analysis (`interleaved: true` pairwise differences) in `verify-lock compare`, and `baseline_dirty_files` snapshot in `verify-lock create` so only *new* out-of-scope edits fail `verify-lock check`. |
 | **Wave 6** | **Multi-island plateau clobbering & zombie experiment ledgers** | Alternating iterations between two islands clobbered shared top-level plateau flags, and finished experiments lingered forever in `mallet status` / `mallet next`. | Per-island `plateau_triggered` / `recommended_escalation` stored inside `islands{}` plus `mallet experiment close --run-id <id>` to mark completed/archived runs. |
 | **Wave 6** | **Issue-cap lockout on released PRs & shallow-clone `check-stale` blind spot** | Issues released with `--pr-url` still counted against the local open issue cap (locking out work generation), and `research check-stale` silently ignored unreachable `tested_at_commit` SHAs in shallow clones. | `issue_validator.py` excludes released/PR-linked issues from open cap counts (plus `mallet issue list` for triage), `research check-stale` explicitly reports `commit_unreachable`, and `mallet doctor` checks shallow-clone / git / `gh` / lock health upfront. |
+| **Wave 7** | **`baseline_dirty_files` tampering loophole & symlink escape in `verify-lock`** | Recording only dirty *filenames* allowed an agent to modify an already-dirty out-of-scope file freely; symlinks inside allowed paths could point outside the repo root and evade containment checks. | `verifier_guard.py` hashes pre-existing dirty files into `baseline_dirty_hashes` (rejecting any post-lock mutation) and rejects out-of-repo symlinks with `symlink_escape`. |
+| **Wave 7** | **Shallow-clone `research check-stale` unable to detect file changes** | When `tested_at_commit` was truncated by `--depth=1`, `git diff` failed and `check-stale` could not tell whether watched files actually changed. | `research_dedup.py` snapshots `watched_file_hashes` at `dead_ends[]` creation so `check-stale` detects watched-file mutations directly via SHA-256 even when git history is shallow. |
+| **Wave 7** | **Soft-warning hijacking of `mallet next` & unscoped `--path` claims** | Non-blocking warnings (like stale dead ends) hijacked `mallet next` away from actionable work, and `--path` subtree workers could be routed to claim issues outside their assigned subtree. | `next_action.py` keeps soft warnings advisory rather than blocking productive actions, enforces `--path` filtering on `claim_issue` candidates, and `mallet experiment list` exposes ledger lifecycle visibility across runs. |
+| **Wave 8** | **`audit-compact` `lens_version` inflation & `mallet next` missing `--min-lens-version`** | Compacting mixed `v1` and `v2` manifests flattened all files up to `v2`, silently skipping files that still needed a `v2` re-audit; `mallet next` lacked `--min-lens-version`. | `compact_audits` partitions snapshots by `lens_version` (dropping lower-version entries only when superseded in a higher bucket) and adds `--prune-deleted`; `mallet next` forwards `--min-lens-version` to `scan_repo`. |
+| **Wave 8** | **Locked/mutable glob overlap & glob-addition dead-end blind spot** | `--allow-mutable` globs could accidentally overlap locked verifier files, and `dead_ends[].invalidated_when` missed newly added files matching watched globs. | `verify-lock create` rejects overlapping locked/mutable globs upfront, and `research check-stale` tracks glob membership changes alongside file hashes. |
+| **Wave 8** | **Hand-authored issue fingerprint drift & silent corrupt state files** | Agents hand-crafting issue JSON/Markdown produced inconsistent fingerprints; corrupted `.mallet/` JSON or malformed `config.json` types crashed downstream commands unpredictably. | `mallet issue create` computes deterministic fingerprints automatically, and `mallet doctor` validates `.mallet/config.json` types and scans all state JSONs (`corrupt_state_files[]`, failing `ok: false`). |
 
 ---
 
@@ -60,4 +66,4 @@ This report serves as a **field guide for future target-repo swarms**: recognize
 - **Verification & Readiness**: `mallet doctor --repo .`, [tests/test_schemas.py](../../tests/test_schemas.py), `python3 -m unittest discover -s tests -v`.
 - **Single-Command Entrypoint**: `mallet next --lenses bug-audit,security --format json` and [templates/loops/ralph-loop.sh](../../templates/loops/ralph-loop.sh).
 - **Out-of-Band Gates**: [templates/ci/mallet-verify.yml](../../templates/ci/mallet-verify.yml) and [templates/ci/pre-push-mallet.sh](../../templates/ci/pre-push-mallet.sh).
-- **Companion Guides**: [multi-agent-coordination.md](./multi-agent-coordination.md), [benchmarks-and-evals.md](./benchmarks-and-evals.md), and [ralph-mode.md](./ralph-mode.md).
+- **Companion Guides**: [multi-agent-coordination.md](./multi-agent-coordination.md), [benchmarks-and-evals.md](./benchmarks-and-evals.md), [token-roi-and-stopping.md](./token-roi-and-stopping.md), [security-and-sandboxing.md](./security-and-sandboxing.md), and [ralph-mode.md](./ralph-mode.md).

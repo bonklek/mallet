@@ -102,6 +102,15 @@ def create_lock(
             "size_bytes": size_bytes,
         }
 
+    if allow_mutable:
+        for locked_key in sorted(locked):
+            for glob in allow_mutable:
+                if _match_pattern(locked_key, glob):
+                    raise ValueError(
+                        f"Locked verifier file '{locked_key}' overlaps with --allow-mutable glob '{glob}'. "
+                        "Verifier files must remain strictly immutable."
+                    )
+
     if output is not None:
         lockfile_abs = output.resolve() if output.is_absolute() else (root / output).resolve()
     else:

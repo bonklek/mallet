@@ -206,6 +206,29 @@ class TestNextActionRouter(unittest.TestCase):
         )
         self.assertEqual(listed_act["count"], 0)
 
+    def test_next_min_lens_version_routes_stale_files(self) -> None:
+        # Audit all files at lens_version 1
+        run_mallet(
+            "record-audit", "--lens", "bug-audit", "--lens-version", "1",
+            "--files", "src/a.py", "src/b.py", "--run-id", "next-lv1", "--repo", str(self.repo),
+        )
+        # At default min_lens_version=1, next stops
+        n1 = json.loads(
+            run_mallet("next", "--lens", "bug-audit", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        self.assertEqual(n1["action"], "stop")
+
+        # At --min-lens-version 2, next routes stale files to audit_files
+        n2 = json.loads(
+            run_mallet(
+                "next", "--lens", "bug-audit", "--min-lens-version", "2",
+                "--repo", str(self.repo), "--format", "json",
+            ).stdout
+        )
+        self.assertEqual(n2["action"], "audit_files")
+        self.assertIn("src/a.py", n2["targets"])
+        self.assertIn("--min-lens-version 2", n2["recommended_command"])
+
 
 if __name__ == "__main__":
     unittest.main()

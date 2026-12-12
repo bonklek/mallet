@@ -445,11 +445,11 @@ class TestGitAuditProvenance(unittest.TestCase):
 
     def test_batch_manifest_loading_and_audit_compact(self) -> None:
         run_mallet("init", "--repo", str(self.repo))
-        # Create 3 separate manifests for bug-audit and commit them
+        # Create 3 separate v1 manifests for bug-audit and commit them
         for idx, fname in enumerate(("src/auth.py", "src/billing.py", "src/utils.py"), start=1):
             rec = json.loads(
                 run_mallet(
-                    "record-audit", "--lens", "bug-audit", "--lens-version", str(idx),
+                    "record-audit", "--lens", "bug-audit", "--lens-version", "1",
                     "--files", fname, "--run-id", f"batch-run-{idx}",
                     "--repo", str(self.repo), "--format", "json",
                 ).stdout
@@ -472,13 +472,13 @@ class TestGitAuditProvenance(unittest.TestCase):
         self.assertEqual(dry["source_manifests"], 3)
         self.assertEqual(len(list((self.repo / ".mallet" / "audits").glob("*.json"))), 3)
 
-        # Actual compaction collapses 3 manifests into 1 while preserving scan up_to_date output
+        # Actual compaction collapses 3 same-version manifests into 1 while preserving scan up_to_date output
         comp = json.loads(
             run_mallet("audit-compact", "--lens", "bug-audit", "--repo", str(self.repo), "--format", "json").stdout
         )
         self.assertTrue(comp["compacted"])
         self.assertEqual(comp["files_count"], 3)
-        self.assertEqual(comp["max_lens_version"], 3)
+        self.assertEqual(comp["max_lens_version"], 1)
         remaining = list((self.repo / ".mallet" / "audits").glob("*.json"))
         self.assertEqual(len(remaining), 1)
 
@@ -487,6 +487,41 @@ class TestGitAuditProvenance(unittest.TestCase):
         )
         self.assertEqual(scan_after["summary"]["up_to_date"], 3)
         self.assertEqual(scan_after["files"], [])
+
+    def test_audit_compact_preserves_lens_version_and_prunes_deleted_paths(self) -> None:
+        run_mallet("init", "--repo", str(self.repo))
+        # Record v1 on src/auth.py + src/utils.py, and v2 on src/billing.py
+        run_mallet(
+            "record-audit", "--lens", "bug-audit", "--lens-version", "1",
+            "--files", "src/auth.py", "src/utils.py", "--run-id", "lv1-run", "--repo", str(self.repo),
+        )
+        run_mallet(
+            "record-audit", "--lens", "bug-audit", "--lens-version", "2",
+            "--files", "src/billing.py", "--run-id", "lv2-run", "--repo", str(self.repo),
+        )
+        # Delete src/utils.py in HEAD
+        run_git(self.repo, "rm", "-q", "src/utils.py")
+        run_git(self.repo, "commit", "-q", "-m", "remove utils.py")
+
+        comp = json.loads(
+            run_mallet(
+                "audit-compact", "--lens", "bug-audit", "--prune-deleted",
+                "--repo", str(self.repo), "--format", "json",
+            ).stdout
+        )
+        self.assertTrue(comp["compacted"])
+        self.assertEqual(comp["pruned_deleted_count"], 1)
+        self.assertEqual(len(comp["output_manifests"]), 2)
+
+        # src/auth.py MUST still be flagged stale_lens_version under --min-lens-version 2 (NOT inflated to v2!)
+        scan_v2 = json.loads(
+            run_mallet(
+                "scan", "--lens", "bug-audit", "--min-lens-version", "2",
+                "--history-depth", "0", "--repo", str(self.repo), "--format", "json",
+            ).stdout
+        )
+        self.assertEqual([(f["path"], f["status"]) for f in scan_v2["files"]], [("src/auth.py", "stale_lens_version")])
+        self.assertEqual(scan_v2["summary"]["up_to_date"], 1)
 
 
 if __name__ == "__main__":

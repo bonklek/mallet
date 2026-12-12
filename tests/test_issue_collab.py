@@ -17,8 +17,11 @@ if str(TOOLS_DIR) not in sys.path:
 from mallet_cli.issue_validator import (
     check_issue_budget,
     claim_issue,
+    compute_fingerprint,
+    create_issue,
     list_issues,
     release_issue,
+    validate_issue,
 )
 
 
@@ -349,6 +352,63 @@ class TestIssueCollab(unittest.TestCase):
         res_billing = list_issues(repo=self.repo, paths=["services/billing/invoice.py"])
         self.assertEqual(res_billing["total_count"], 1)
         self.assertEqual(res_billing["claimable"][0]["title"], "Billing bug")
+
+    def test_compute_fingerprint_and_create_issue_scaffolding(self) -> None:
+        fp1 = compute_fingerprint("bug-audit", ["./src/b.py", "src/a.py"], "Fix  Null  Crash")
+        fp2 = compute_fingerprint("BUG-AUDIT", ["src/a.py", "src/b.py"], "fix null crash")
+        self.assertEqual(fp1, fp2)
+        self.assertRegex(fp1, r"^bug-audit-[0-9a-f]{12}$")
+
+        # Create JSON issue and verify it passes validate_issue
+        created = create_issue(
+            lens="bug-audit",
+            title="Fix null crash in parser",
+            scope=["src/parser.py"],
+            evidence="Repro fails with AttributeError on empty string.",
+            acceptance_criteria="Parser returns empty AST without crashing.",
+            verification_command="pytest tests/test_parser.py",
+            priority="P0",
+            out_of_scope="Lexer refactoring",
+            fmt="json",
+            repo=self.repo,
+        )
+        self.assertTrue(created["ok"])
+        self.assertEqual(created["status"], "CREATED")
+        self.assertEqual(created["fingerprint"], compute_fingerprint("bug-audit", ["src/parser.py"], "Fix null crash in parser"))
+        val = validate_issue(Path(created["abs_path"]), repo=self.repo)
+        self.assertTrue(val["valid"], f"Expected valid issue, got errors: {val['errors']}")
+
+        # Duplicate creation is blocked cleanly
+        dup = create_issue(
+            lens="bug-audit",
+            title="Fix null crash in parser",
+            scope=["src/parser.py"],
+            evidence="Same bug",
+            acceptance_criteria="Fixed",
+            verification_command="pytest",
+            fmt="json",
+            repo=self.repo,
+        )
+        self.assertFalse(dup["ok"])
+        self.assertEqual(dup["status"], "DUPLICATE_OR_OVERLAP")
+        self.assertTrue(len(dup["errors"]) >= 1)
+
+        # Create Markdown issue on disjoint scope and verify it passes validate_issue
+        created_md = create_issue(
+            lens="security",
+            title="Harden JWT signature check",
+            scope=["src/auth/jwt.py"],
+            evidence="alg=none accepted in unit test.",
+            acceptance_criteria="Reject alg=none tokens with 401.",
+            verification_command="pytest tests/test_jwt.py",
+            priority="P0",
+            fmt="markdown",
+            repo=self.repo,
+        )
+        self.assertTrue(created_md["ok"])
+        self.assertTrue(created_md["abs_path"].endswith(".md"))
+        val_md = validate_issue(Path(created_md["abs_path"]), repo=self.repo)
+        self.assertTrue(val_md["valid"], f"Expected valid markdown issue, got errors: {val_md['errors']}")
 
 
 if __name__ == "__main__":

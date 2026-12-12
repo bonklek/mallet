@@ -442,6 +442,48 @@ class TestResearchDedup(unittest.TestCase):
         self.assertEqual(item["severity"], "high")
         self.assertEqual(item["changed_files"], ["src/a.py"])
 
+    def test_glob_addition_invalidates_dead_end_on_shallow_clone(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+        from mallet_cli.research_dedup import add_research_entry, check_stale_dead_ends
+
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.email", "t@example.com"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.name", "T"], check=True)
+        (self.repo / "src" / "auth").mkdir(parents=True)
+        (self.repo / "src" / "auth" / "login.py").write_text("def login(): pass\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.repo), "add", "src/auth/login.py"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "init auth"], check=True)
+
+        res = add_research_entry(
+            entry_id="security/auth-glob-watch",
+            repo=self.repo,
+            title="Auth handlers glob watch",
+            dead_end="Global middleware bypass",
+            dead_end_reason="Broke token rotation",
+            watch_files=["src/auth/*.py"],
+        )
+        # Simulate --depth=1 shallow clone with unreachable tested_at_commit
+        entry_path = self.repo / res["path"]
+        doc = json.loads(entry_path.read_text(encoding="utf-8"))
+        doc["dead_ends"][0]["tested_at_commit"] = "000000000000000000000000000000000000dead"
+        entry_path.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+
+        # Clean before any new file is added
+        self.assertTrue(check_stale_dead_ends(repo=self.repo, max_age_days=90)["ok"])
+
+        # Add a NEW file matching src/auth/*.py -> triggers high-severity invalidation!
+        (self.repo / "src" / "auth" / "new_handler.py").write_text("def handle(): pass\n", encoding="utf-8")
+        stale = check_stale_dead_ends(repo=self.repo, max_age_days=90)
+        self.assertFalse(stale["ok"])
+        self.assertEqual(stale["stale_count"], 1)
+        self.assertEqual(stale["high_severity_count"], 1)
+        item = stale["stale_dead_ends"][0]
+        self.assertEqual(item["reason"], "watched_files_changed")
+        self.assertEqual(item["severity"], "high")
+        self.assertIn("src/auth/new_handler.py", item["changed_files"])
+
 
 if __name__ == "__main__":
     unittest.main()

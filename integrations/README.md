@@ -124,8 +124,14 @@ Pass `--prompt-template /path/to/custom-prompt.md` to `claude-code/run-mallet-ra
 
 ---
 
-## Safety Guardrails
+## Safety Guardrails & Unified Adapter Parity
 
-- **Fail-Closed Verifier Locks**: Both `run-mallet-ralph.sh` and `run-mallet-astra.sh` run `mallet verify-lock check` on every `*.lock.json` under `<state-dir>/locks/` after each run and exit non-zero if any locked file or environment guard was tampered with.
-- **Disjoint Partitioning & Claim Leases**: `dispatch-workers.sh` partitions subtrees so no two parallel workers overlap on `--path` prefixes, and acquires timed leases via `mallet issue claim --worker worker-$i` (with optional `--prs-json` open-PR collision checks) before dispatching work.
+All CLI adapters (`claude-code/run-mallet-ralph.sh`, `gemini-cli/run-mallet-ralph.sh`, `codex/run-mallet-astra.sh`, and `swarm/dispatch-workers.sh`) share a unified control surface:
+
+- **Preflight Readiness (`mallet doctor`)**: Every adapter runs `mallet doctor` before dispatching any work to fail fast on broken tooling, invalid `.mallet/config.json`, or tampered locks.
+- **Multi-Lens Rotation & Version Upgrades**: All adapters accept `--lenses L1,L2,...` and `--min-lens-version N` (forwarded to `mallet next` / `mallet scan`), plus `--forge-json`, `--prs-json`, and repeatable `--path` filters.
+- **Transient Failure Isolation (`--max-consecutive-failures`)**: Ralph and Astra adapters isolate transient agent CLI errors up to `MAX_CONSECUTIVE_FAILURES` while keeping `mallet verify-lock check` strictly fail-closed on every iteration.
+- **Fail-Closed Verifier Locks**: `run-mallet-ralph.sh` (Claude Code & Gemini CLI), `run-mallet-astra.sh`, and `mallet-nightly-swarm.yml` run `mallet verify-lock check` on every `*.lock.json` under `<state-dir>/locks/` and exit non-zero if any locked file or environment guard was tampered with.
+- **Disjoint Partitioning & Claim Leases**: `dispatch-workers.sh` partitions subtrees so no two parallel workers overlap on `--path` prefixes, queries `mallet issue list --format json` (handling JSON, Markdown, `P0 > P1 > P2` ordering, and active-lease/PR-linked filtering), and acquires timed leases via `mallet issue claim --worker worker-$i` before dispatching work.
+- **Nightly Telemetry**: `github-actions/mallet-nightly-swarm.yml` exports `mallet doctor`, `mallet status`, `mallet issue list`, `mallet experiment list`, and `mallet next` JSON artifacts and summarizes them in `$GITHUB_STEP_SUMMARY`.
 - **Clean Stop Conditions**: Loops halt immediately on `mallet next` actions `stop` or `issue_cap_reached`.

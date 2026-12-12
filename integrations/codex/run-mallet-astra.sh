@@ -9,9 +9,12 @@ MALLET_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 TARGET_REPO="${TARGET_REPO:-$(pwd)}"
 LENS="${LENS:-bug-audit}"
+LENSES="${LENSES:-}"
+MIN_LENS_VERSION="${MIN_LENS_VERSION:-}"
 MODE="${MODE:-hybrid}"
 DEADLINE_SECONDS="${DEADLINE_SECONDS:-1800}"
 MAX_PIVOTS="${MAX_PIVOTS:-3}"
+MAX_CONSECUTIVE_FAILURES="${MAX_CONSECUTIVE_FAILURES:-2}"
 STATE_DIR="${MALLET_STATE_DIR:-}"
 FORGE_JSON="${FORGE_JSON:-}"
 PRS_JSON="${PRS_JSON:-}"
@@ -32,14 +35,17 @@ Drop-in Codex / Astra persistent-mode bounded-deadline adapter seeded from
 
 Options:
   --repo PATH              Target repository path (default: cwd or \$TARGET_REPO)
-  --lens LENS              Mallet audit lens (default: bug-audit or \$LENS)
-  --mode MODE              Routing mode: hybrid | pr | issue-only (default: hybrid)
-  --path PREFIX            Restrict scope to a subtree prefix or glob (repeatable)
-  --state-dir PATH         External mallet state dir for Zero-Pollution mode (default: \$MALLET_STATE_DIR)
-  --forge-json PATH        JSON snapshot of live forge issues (forwarded to status & next)
-  --prs-json PATH          JSON snapshot of live open PRs (forwarded to mallet next)
-  --deadline-seconds N     Hard wall-clock budget in seconds (default: 1800)
-  --max-pivots N           Maximum hypothesis pivots before clean stop (default: 3)
+  --lens LENS                    Mallet audit lens (default: bug-audit or \$LENS)
+  --lenses LENSES                Comma-separated lens rotation queue (forwarded to mallet next --lenses)
+  --min-lens-version N           Minimum lens_version required (forwarded to mallet next)
+  --mode MODE                    Routing mode: hybrid | pr | issue-only (default: hybrid)
+  --path PREFIX                  Restrict scope to a subtree prefix or glob (repeatable)
+  --state-dir PATH               External mallet state dir for Zero-Pollution mode (default: \$MALLET_STATE_DIR)
+  --forge-json PATH              JSON snapshot of live forge issues (forwarded to status & next)
+  --prs-json PATH                JSON snapshot of live open PRs (forwarded to mallet next)
+  --deadline-seconds N           Hard wall-clock budget in seconds (default: 1800)
+  --max-pivots N                 Maximum hypothesis pivots before clean stop (default: 3)
+  --max-consecutive-failures N   Abort after N consecutive transient Codex failures (default: 2)
   --worker-id ID           Worker label injected into prompt (default: astra-codex)
   --prompt-template PATH   Base prompt template (default: integrations/prompts/iteration-prompt.md)
   --codex-bin PATH         Codex CLI binary (default: codex)
@@ -53,14 +59,17 @@ EOF
 while [ $# -gt 0 ]; do
   case "$1" in
     --repo)             TARGET_REPO="$2"; shift 2 ;;
-    --lens)             LENS="$2"; shift 2 ;;
-    --mode)             MODE="$2"; shift 2 ;;
-    --path)             PATHS+=("$2"); shift 2 ;;
-    --state-dir)        STATE_DIR="$2"; shift 2 ;;
-    --forge-json)       FORGE_JSON="$2"; shift 2 ;;
-    --prs-json)         PRS_JSON="$2"; shift 2 ;;
-    --deadline-seconds) DEADLINE_SECONDS="$2"; shift 2 ;;
-    --max-pivots)       MAX_PIVOTS="$2"; shift 2 ;;
+    --lens)                     LENS="$2"; shift 2 ;;
+    --lenses)                   LENSES="$2"; shift 2 ;;
+    --min-lens-version)         MIN_LENS_VERSION="$2"; shift 2 ;;
+    --mode)                     MODE="$2"; shift 2 ;;
+    --path)                     PATHS+=("$2"); shift 2 ;;
+    --state-dir)                STATE_DIR="$2"; shift 2 ;;
+    --forge-json)               FORGE_JSON="$2"; shift 2 ;;
+    --prs-json)                 PRS_JSON="$2"; shift 2 ;;
+    --deadline-seconds)         DEADLINE_SECONDS="$2"; shift 2 ;;
+    --max-pivots)               MAX_PIVOTS="$2"; shift 2 ;;
+    --max-consecutive-failures) MAX_CONSECUTIVE_FAILURES="$2"; shift 2 ;;
     --worker-id)        WORKER_ID="$2"; shift 2 ;;
     --prompt-template)  PROMPT_TEMPLATE="$2"; shift 2 ;;
     --codex-bin)        CODEX_BIN="$2"; shift 2 ;;
@@ -91,6 +100,11 @@ fi
 
 if ! [[ "$MAX_PIVOTS" =~ ^[0-9]+$ ]] || [ "$MAX_PIVOTS" -lt 1 ]; then
   echo "[mallet-astra] --max-pivots must be a positive integer (got: $MAX_PIVOTS)." >&2
+  exit 2
+fi
+
+if ! [[ "$MAX_CONSECUTIVE_FAILURES" =~ ^[0-9]+$ ]] || [ "$MAX_CONSECUTIVE_FAILURES" -lt 1 ]; then
+  echo "[mallet-astra] --max-consecutive-failures must be a positive integer (got: $MAX_CONSECUTIVE_FAILURES)." >&2
   exit 2
 fi
 
@@ -129,6 +143,14 @@ fi
 
 STATUS_EXTRA_ARGS=()
 NEXT_EXTRA_ARGS=()
+if [ -n "$LENSES" ]; then
+  NEXT_EXTRA_ARGS+=(--lenses "$LENSES")
+else
+  NEXT_EXTRA_ARGS+=(--lens "$LENS")
+fi
+if [ -n "$MIN_LENS_VERSION" ]; then
+  NEXT_EXTRA_ARGS+=(--min-lens-version "$MIN_LENS_VERSION")
+fi
 if [ -n "$FORGE_JSON" ]; then
   STATUS_EXTRA_ARGS+=(--forge-json "$FORGE_JSON")
   NEXT_EXTRA_ARGS+=(--forge-json "$FORGE_JSON")
@@ -170,7 +192,12 @@ STATUS_JSON_FILE="$TMP_DIR/status.json"
 NEXT_JSON_FILE="$TMP_DIR/next.json"
 PROMPT_FILE="$TMP_DIR/astra-prompt.md"
 
-echo "=== [mallet-astra] Seeding persistent-mode run (lens=$LENS, mode=$MODE, deadline=${DEADLINE_SECONDS}s, max_pivots=$MAX_PIVOTS) ==="
+# Preflight environment & repository readiness check
+echo "=== [mallet-astra] Preflight: mallet doctor (repo=$TARGET_REPO) ==="
+"${MALLET_CMD[@]}" doctor --repo "$TARGET_REPO" ${STATE_ARGS[@]+"${STATE_ARGS[@]}"}
+
+ACTIVE_LENS_LABEL="${LENSES:-$LENS}"
+echo "=== [mallet-astra] Seeding persistent-mode run (lens=$ACTIVE_LENS_LABEL, mode=$MODE, deadline=${DEADLINE_SECONDS}s, max_pivots=$MAX_PIVOTS) ==="
 
 "${MALLET_CMD[@]}" status \
   --repo "$TARGET_REPO" \
@@ -179,7 +206,6 @@ echo "=== [mallet-astra] Seeding persistent-mode run (lens=$LENS, mode=$MODE, de
   --format json > "$STATUS_JSON_FILE"
 
 "${MALLET_CMD[@]}" next \
-  --lens "$LENS" \
   --mode "$MODE" \
   --repo "$TARGET_REPO" \
   ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} \
@@ -285,9 +311,22 @@ if [ "$DRY_RUN" -eq 1 ]; then
   exit 0
 fi
 
-echo "[mallet-astra] Launching bounded-deadline Codex session (timeout=${DEADLINE_SECONDS}s)..."
-set +e
-python3 - "$TARGET_REPO" "$CODEX_BIN" "$CODEX_FLAGS" "$PROMPT_FILE" "$DEADLINE_SECONDS" <<'PYEOF'
+echo "[mallet-astra] Launching bounded-deadline Codex session (timeout=${DEADLINE_SECONDS}s, max_consecutive_failures=$MAX_CONSECUTIVE_FAILURES)..."
+RUN_EXIT=0
+CONSECUTIVE_FAILURES=0
+START_EPOCH="$(date +%s)"
+
+while true; do
+  NOW_EPOCH="$(date +%s)"
+  REMAINING=$((DEADLINE_SECONDS - (NOW_EPOCH - START_EPOCH)))
+  if [ "$REMAINING" -le 0 ]; then
+    echo "[mallet-astra] Wall-clock deadline (${DEADLINE_SECONDS}s) exhausted." >&2
+    RUN_EXIT=124
+    break
+  fi
+
+  set +e
+  python3 - "$TARGET_REPO" "$CODEX_BIN" "$CODEX_FLAGS" "$PROMPT_FILE" "$REMAINING" <<'PYEOF'
 import shlex
 import subprocess
 import sys
@@ -304,14 +343,24 @@ with open(prompt_file, "rb") as fh:
         print(f"[mallet-astra] Wall-clock deadline ({deadline}s) reached; terminated Codex session.", file=sys.stderr)
         sys.exit(124)
 PYEOF
-RUN_EXIT=$?
-set -e
+  RUN_EXIT=$?
+  set -e
 
-if [ "$RUN_EXIT" -eq 124 ]; then
-  echo "[mallet-astra] Session hit wall-clock deadline (${DEADLINE_SECONDS}s)." >&2
-elif [ "$RUN_EXIT" -ne 0 ]; then
-  echo "[mallet-astra] Codex session exited with code $RUN_EXIT." >&2
-fi
+  if [ "$RUN_EXIT" -eq 0 ]; then
+    break
+  elif [ "$RUN_EXIT" -eq 124 ]; then
+    echo "[mallet-astra] Session hit wall-clock deadline (${DEADLINE_SECONDS}s)." >&2
+    break
+  else
+    CONSECUTIVE_FAILURES=$((CONSECUTIVE_FAILURES + 1))
+    echo "[mallet-astra] Codex session exited with code $RUN_EXIT (consecutive failures: $CONSECUTIVE_FAILURES / $MAX_CONSECUTIVE_FAILURES)." >&2
+    verify_all_locks
+    if [ "$CONSECUTIVE_FAILURES" -ge "$MAX_CONSECUTIVE_FAILURES" ]; then
+      echo "[mallet-astra] Reached MAX_CONSECUTIVE_FAILURES=$MAX_CONSECUTIVE_FAILURES. Aborting." >&2
+      break
+    fi
+  fi
+done
 
 # Always run fail-closed verifier lock check after session ends
 verify_all_locks

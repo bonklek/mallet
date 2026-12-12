@@ -10,6 +10,7 @@ from typing import Any
 from .experiment_ledger import list_experiments
 from .git_audit import (
     _matches_path_scope,
+    _parse_lens_version,
     load_config,
     resolve_repo_root,
     resolve_state_dir,
@@ -130,6 +131,7 @@ def compute_next_action(
     repo: Path | None = None,
     state_dir: Path | None = None,
     max_age_days: int = 90,
+    min_lens_version: int | None = None,
 ) -> dict[str, Any]:
     if mode not in VALID_NEXT_MODES:
         raise ValueError(f"Unsupported mode {mode!r}; expected one of {VALID_NEXT_MODES}")
@@ -137,6 +139,11 @@ def compute_next_action(
     root = resolve_repo_root(repo, require_git=True)
     resolved_state = resolve_state_dir(root, state_dir)
     cfg = load_config(root, state_dir=resolved_state)
+    resolved_min_lv = (
+        _parse_lens_version(min_lens_version)
+        if min_lens_version is not None
+        else _parse_lens_version(cfg.get("min_lens_version", 1))
+    )
     lens_queue = _parse_lens_queue(lens, lenses, cfg)
     primary_lens = lens_queue[0]
     warnings: list[str] = []
@@ -244,6 +251,7 @@ def compute_next_action(
             repo=root,
             lens=candidate_lens,
             paths=paths,
+            min_lens_version=resolved_min_lv,
             state_dir=resolved_state,
         )
         last_summary = scan["summary"]
@@ -251,7 +259,8 @@ def compute_next_action(
         if candidates:
             top_targets = [item["path"] for item in candidates[:5]]
             path_flags = " ".join(f"--path {p}" for p in (paths or []))
-            cmd = f"mallet scan --lens {candidate_lens}" + (f" {path_flags}" if path_flags else "")
+            lv_flag = f" --min-lens-version {resolved_min_lv}" if resolved_min_lv > 1 else ""
+            cmd = f"mallet scan --lens {candidate_lens}{lv_flag}" + (f" {path_flags}" if path_flags else "")
             return {
                 "action": "audit_files",
                 "lens": candidate_lens,

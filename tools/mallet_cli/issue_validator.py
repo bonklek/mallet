@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -951,4 +952,184 @@ def check_issue_budget(
         "max_open": resolved_max,
         "remaining": max(0, resolved_max - resolved_open),
         "source": source,
+    }
+
+
+def compute_fingerprint(lens: str, scope: list[str], title: str) -> str:
+    """Compute a deterministic canonical issue fingerprint (<lens>-<sha256[:12]>)."""
+    norm_lens = re.sub(r"[^a-z0-9-]+", "-", lens.strip().lower()).strip("-") or "issue"
+    norm_scope = sorted({_normalize_scope_path(s) for s in scope if _normalize_scope_path(s)})
+    norm_title = re.sub(r"\s+", " ", title.strip().lower())
+    payload = f"{norm_lens}|{'|'.join(norm_scope)}|{norm_title}".encode("utf-8")
+    digest = hashlib.sha256(payload).hexdigest()[:12]
+    return f"{norm_lens}-{digest}"
+
+
+def create_issue(
+    lens: str,
+    title: str,
+    scope: list[str],
+    evidence: str,
+    acceptance_criteria: str | list[str],
+    verification_command: str,
+    priority: str = "P1",
+    evidence_type: str = "repro_test",
+    out_of_scope: str | None = None,
+    output: Path | None = None,
+    fmt: str = "json",
+    repo: Path | None = None,
+    state_dir: Path | None = None,
+    forge_json: Path | None = None,
+    prs_json: Path | None = None,
+) -> dict[str, Any]:
+    """Deterministically scaffold a schema-valid issue with duplicate/overlap protection."""
+    norm_lens = lens.strip()
+    norm_title = title.strip()
+    norm_scope = sorted({_normalize_scope_path(s) for s in scope if _normalize_scope_path(s)})
+    norm_evidence = evidence.strip()
+    norm_verify = verification_command.strip()
+    norm_priority = priority.strip().upper()
+    norm_fmt = fmt.strip().lower()
+    norm_evidence_type = (evidence_type or "repro_test").strip()
+
+    if not norm_lens:
+        raise ValueError("lens must be non-empty.")
+    if not norm_title:
+        raise ValueError("title must be non-empty.")
+    if not norm_scope:
+        raise ValueError("scope must include at least one non-empty file or path.")
+    if not norm_evidence:
+        raise ValueError("evidence must be non-empty.")
+    if not norm_verify:
+        raise ValueError("verification_command must be non-empty.")
+    if norm_priority not in ("P0", "P1", "P2", "P3"):
+        raise ValueError(f"Invalid priority {priority!r}; expected one of P0, P1, P2, P3.")
+    if norm_fmt not in ("json", "markdown"):
+        raise ValueError(f"Invalid fmt {fmt!r}; expected 'json' or 'markdown'.")
+
+    if isinstance(acceptance_criteria, list):
+        norm_acceptance: str | list[str] = [a.strip() for a in acceptance_criteria if str(a).strip()]
+        if not norm_acceptance:
+            raise ValueError("acceptance_criteria must be non-empty.")
+    else:
+        norm_acceptance = str(acceptance_criteria).strip()
+        if not norm_acceptance:
+            raise ValueError("acceptance_criteria must be non-empty.")
+
+    fingerprint = compute_fingerprint(norm_lens, norm_scope, norm_title)
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+
+    if output is not None:
+        target_path = output.resolve()
+    else:
+        ext = ".json" if norm_fmt == "json" else ".md"
+        target_path = (resolved_state / "issues" / f"{fingerprint}{ext}").resolve()
+
+    with state_lock(resolved_state, "issues"):
+        search_dirs = [resolved_state / "issues"]
+        if target_path.parent not in search_dirs:
+            search_dirs.append(target_path.parent)
+
+        duplicates, semantic_overlaps = _scan_existing_issues(
+            fingerprint=fingerprint,
+            lens=norm_lens,
+            scope_files=set(norm_scope),
+            target_path=target_path,
+            search_dirs=search_dirs,
+            forge_json=forge_json,
+        )
+        if target_path.exists():
+            duplicates = [str(target_path), *duplicates]
+
+        pr_collisions = _find_pr_collisions(set(norm_scope), prs_json)
+        errors: list[str] = []
+        if duplicates:
+            errors.append(f"Duplicate fingerprint '{fingerprint}' found in: {', '.join(duplicates)}")
+        for ov in semantic_overlaps:
+            errors.append(
+                f"Semantic overlap with {ov['path']}: same lens '{ov['lens']}' "
+                f"and overlapping scope {ov['overlapping_scope']}"
+            )
+        for col in pr_collisions:
+            ref = col.get("url") or f"PR#{col.get('number')}"
+            errors.append(f"OPEN_PR_COLLISION with {ref}: overlapping files {col['overlapping_files']}")
+
+        if errors:
+            return {
+                "ok": False,
+                "status": "DUPLICATE_OR_OVERLAP",
+                "fingerprint": fingerprint,
+                "path": str(target_path),
+                "duplicate_fingerprints": duplicates,
+                "semantic_overlaps": semantic_overlaps,
+                "pr_collisions": pr_collisions,
+                "errors": errors,
+            }
+
+        if norm_fmt == "json":
+            doc: dict[str, Any] = {
+                "version": 1,
+                "title": norm_title,
+                "lens": norm_lens,
+                "priority": norm_priority,
+                "status": "open",
+                "scope": norm_scope,
+                "evidence": norm_evidence,
+                "evidence_type": norm_evidence_type,
+                "acceptance_criteria": norm_acceptance,
+                "verification_command": norm_verify,
+                "fingerprint": fingerprint,
+            }
+            if out_of_scope and out_of_scope.strip():
+                doc["out_of_scope"] = out_of_scope.strip()
+            atomic_write_json(target_path, doc)
+        else:
+            acc_lines = (
+                "\n".join(f"- {item}" for item in norm_acceptance)
+                if isinstance(norm_acceptance, list)
+                else norm_acceptance
+            )
+            md_parts = [
+                f"# {norm_title}",
+                "",
+                f"Title: {norm_title}",
+                f"Lens: {norm_lens}",
+                f"Priority: {norm_priority}",
+                "Status: open",
+                f"Evidence Type: {norm_evidence_type}",
+                f"Fingerprint: {fingerprint}",
+                "",
+                "## Scope",
+                "\n".join(f"- `{p}`" for p in norm_scope),
+                "",
+                "## Evidence",
+                norm_evidence,
+                "",
+                "## Acceptance Criteria",
+                acc_lines,
+                "",
+                "## Verification Command",
+                f"`{norm_verify}`",
+            ]
+            if out_of_scope and out_of_scope.strip():
+                md_parts.extend(["", "## Out of Scope", out_of_scope.strip()])
+            atomic_write_text(target_path, "\n".join(md_parts) + "\n")
+
+    try:
+        display_path = target_path.relative_to(root.resolve()).as_posix()
+    except ValueError:
+        display_path = str(target_path)
+
+    return {
+        "ok": True,
+        "status": "CREATED",
+        "format": norm_fmt,
+        "fingerprint": fingerprint,
+        "path": display_path,
+        "abs_path": str(target_path),
+        "lens": norm_lens,
+        "title": norm_title,
+        "priority": norm_priority,
+        "scope": norm_scope,
     }

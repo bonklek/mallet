@@ -11,6 +11,8 @@ MALLET_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 TARGET_REPO="${TARGET_REPO:-$(pwd)}"
 LENS="${LENS:-bug-audit}"
+LENSES="${LENSES:-}"
+MIN_LENS_VERSION="${MIN_LENS_VERSION:-}"
 MODE="${MODE:-hybrid}"
 WORKERS="${WORKERS:-3}"
 LEASE_MINUTES="${LEASE_MINUTES:-60}"
@@ -37,6 +39,8 @@ Parallel multi-worker dispatcher for Mallet:
 Options:
   --repo PATH            Target repository path (default: cwd or \$TARGET_REPO)
   --lens LENS            Mallet audit lens (default: bug-audit or \$LENS)
+  --lenses LENSES        Comma-separated lens rotation queue (first lens partitions scan; forwarded to workers)
+  --min-lens-version N   Minimum lens_version required (forwarded to mallet scan, next, and workers)
   --mode MODE            Routing mode: hybrid | pr | issue-only (default: hybrid)
   --workers N            Number of parallel workers (default: 3)
   --path PREFIX          Explicit disjoint subtree prefix (repeatable; auto-partitioned if omitted)
@@ -57,7 +61,9 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --repo)           TARGET_REPO="$2"; shift 2 ;;
     --lens)           LENS="$2"; shift 2 ;;
-    --mode)           MODE="$2"; shift 2 ;;
+    --lenses)           LENSES="$2"; shift 2 ;;
+    --min-lens-version) MIN_LENS_VERSION="$2"; shift 2 ;;
+    --mode)             MODE="$2"; shift 2 ;;
     --workers)        WORKERS="$2"; shift 2 ;;
     --path)           EXPLICIT_PATHS+=("$2"); shift 2 ;;
     --state-dir)      STATE_DIR="$2"; shift 2 ;;
@@ -135,12 +141,28 @@ SCAN_JSON_FILE="$TMP_DIR/scan.json"
 ISSUES_JSON_FILE="$TMP_DIR/issues.json"
 PLAN_JSON_FILE="$TMP_DIR/plan.json"
 
-echo "=== [mallet-swarm] Scanning repo=$TARGET_REPO (lens=$LENS, workers=$WORKERS, mode=$MODE) ==="
+# Preflight environment & repository readiness check
+echo "=== [mallet-swarm] Preflight: mallet doctor (repo=$TARGET_REPO) ==="
+"${MALLET_CMD[@]}" doctor --repo "$TARGET_REPO" ${STATE_ARGS[@]+"${STATE_ARGS[@]}"}
+
+SCAN_LENS="$LENS"
+if [ -n "$LENSES" ]; then
+  SCAN_LENS="$(python3 -c 'import sys; parts=[p.strip() for p in sys.argv[1].split(",") if p.strip()]; print(parts[0] if parts else "bug-audit")' "$LENSES")"
+fi
+ACTIVE_LENS_LABEL="${LENSES:-$LENS}"
+
+echo "=== [mallet-swarm] Scanning repo=$TARGET_REPO (lens=$ACTIVE_LENS_LABEL, scan_lens=$SCAN_LENS, workers=$WORKERS, mode=$MODE) ==="
+
+SCAN_EXTRA_ARGS=()
+if [ -n "$MIN_LENS_VERSION" ]; then
+  SCAN_EXTRA_ARGS+=(--min-lens-version "$MIN_LENS_VERSION")
+fi
 
 "${MALLET_CMD[@]}" scan \
-  --lens "$LENS" \
+  --lens "$SCAN_LENS" \
   --repo "$TARGET_REPO" \
   ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} \
+  ${SCAN_EXTRA_ARGS[@]+"${SCAN_EXTRA_ARGS[@]}"} \
   --format json > "$SCAN_JSON_FILE"
 
 ISSUE_LIST_ARGS=(issue list --repo "$TARGET_REPO")
@@ -318,7 +340,15 @@ for it in json.load(open(sys.argv[1]))["buckets"][int(sys.argv[2])]["issues"]:
 ' "$PLAN_JSON_FILE" "$idx")
 
   # Query scoped `mallet next --format json` for this worker's disjoint partition
-  NEXT_ARGS=(next --lens "$LENS" --mode "$MODE" --repo "$TARGET_REPO")
+  NEXT_ARGS=(next --mode "$MODE" --repo "$TARGET_REPO")
+  if [ -n "$LENSES" ]; then
+    NEXT_ARGS+=(--lenses "$LENSES")
+  else
+    NEXT_ARGS+=(--lens "$LENS")
+  fi
+  if [ -n "$MIN_LENS_VERSION" ]; then
+    NEXT_ARGS+=(--min-lens-version "$MIN_LENS_VERSION")
+  fi
   if [ "${#STATE_ARGS[@]}" -gt 0 ]; then
     NEXT_ARGS+=("${STATE_ARGS[@]}")
   fi
@@ -346,11 +376,18 @@ for it in json.load(open(sys.argv[1]))["buckets"][int(sys.argv[2])]["issues"]:
   # Build worker launch arguments (compatible with run-mallet-ralph.sh and custom wrappers)
   LAUNCH_ARGS=(
     --repo "$TARGET_REPO"
-    --lens "$LENS"
     --mode "$MODE"
     --max-iterations "$MAX_ITERATIONS"
     --worker-id "$WORKER_NAME"
   )
+  if [ -n "$LENSES" ]; then
+    LAUNCH_ARGS+=(--lenses "$LENSES")
+  else
+    LAUNCH_ARGS+=(--lens "$LENS")
+  fi
+  if [ -n "$MIN_LENS_VERSION" ]; then
+    LAUNCH_ARGS+=(--min-lens-version "$MIN_LENS_VERSION")
+  fi
   if [ -n "$STATE_DIR" ]; then
     LAUNCH_ARGS+=(--state-dir "$STATE_DIR")
   fi

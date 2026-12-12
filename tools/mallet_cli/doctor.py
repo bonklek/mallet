@@ -91,22 +91,70 @@ def run_doctor(
         }
     )
 
-    # 5. .mallet/config.json validity
+    # 5. .mallet/config.json syntax & field-type validation
     cfg_path = resolved_state / "config.json"
     if cfg_path.is_file():
+        cfg_errors: list[str] = []
         try:
             parsed = json.loads(cfg_path.read_text(encoding="utf-8"))
-            cfg_ok = isinstance(parsed, dict)
-            cfg_detail = str(cfg_path) if cfg_ok else "config.json is not a JSON object"
+            if not isinstance(parsed, dict):
+                cfg_errors.append("config.json must be a JSON object")
+            else:
+                if "max_open_issues" in parsed:
+                    v = parsed["max_open_issues"]
+                    if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+                        cfg_errors.append("max_open_issues must be a positive integer")
+                if "min_lens_version" in parsed:
+                    v = parsed["min_lens_version"]
+                    if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+                        cfg_errors.append("min_lens_version must be a positive integer")
+                for list_key in ("lenses", "ignore_patterns", "ignore_globs", "priority_paths"):
+                    if list_key in parsed:
+                        val = parsed[list_key]
+                        if not isinstance(val, list) or not all(isinstance(x, str) and x.strip() for x in val):
+                            cfg_errors.append(f"{list_key} must be a list of non-empty strings")
         except json.JSONDecodeError as exc:
-            cfg_ok = False
-            cfg_detail = f"Invalid JSON in config.json: {exc}"
+            cfg_errors.append(f"Invalid JSON in config.json: {exc}")
+        cfg_ok = len(cfg_errors) == 0
         if not cfg_ok:
             overall_ok = False
-        checks.append({"name": "config_json", "ok": cfg_ok, "detail": cfg_detail})
+        checks.append(
+            {
+                "name": "config_json",
+                "ok": cfg_ok,
+                "detail": str(cfg_path) if cfg_ok else "; ".join(cfg_errors),
+            }
+        )
     else:
         warnings.append(f"Config not found at {cfg_path}; run `mallet init` to scaffold defaults.")
         checks.append({"name": "config_json", "ok": True, "detail": "not initialized (using defaults)"})
+
+    # 5b. Scan state directories for corrupt / unparseable JSON files
+    corrupt_state_files: list[str] = []
+    for sub in ("audits", "research", "experiments", "issues"):
+        sub_dir = resolved_state / sub
+        if not sub_dir.is_dir():
+            continue
+        for jf in sorted(sub_dir.rglob("*.json")):
+            try:
+                loaded = json.loads(jf.read_text(encoding="utf-8"))
+                if not isinstance(loaded, dict):
+                    corrupt_state_files.append(f"{jf.relative_to(resolved_state).as_posix()}: top-level must be JSON object")
+            except (json.JSONDecodeError, OSError) as exc:
+                corrupt_state_files.append(f"{jf.relative_to(resolved_state).as_posix()}: {exc}")
+    if corrupt_state_files:
+        overall_ok = False
+    checks.append(
+        {
+            "name": "state_json_integrity",
+            "ok": len(corrupt_state_files) == 0,
+            "detail": (
+                "all state JSON files valid"
+                if not corrupt_state_files
+                else f"{len(corrupt_state_files)} corrupt state file(s): {'; '.join(corrupt_state_files[:5])}"
+            ),
+        }
+    )
 
     # 6. Active verifier locks integrity check
     locks_dir = resolved_state / "locks"
@@ -146,6 +194,7 @@ def run_doctor(
         "shallow_clone": is_shallow,
         "active_locks": active_locks,
         "broken_locks": broken_locks,
+        "corrupt_state_files": corrupt_state_files,
         "checks": checks,
         "warnings": warnings,
         "toolchains": toolchains,

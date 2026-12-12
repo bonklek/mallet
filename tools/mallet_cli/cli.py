@@ -342,9 +342,10 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common_state_args(p_doc)
 
     # mallet audit-compact
-    p_cmp = subparsers.add_parser("audit-compact", help="Compact multiple per-lens audit manifests into one snapshot.")
+    p_cmp = subparsers.add_parser("audit-compact", help="Compact multiple per-lens audit manifests into one snapshot per lens_version.")
     p_cmp.add_argument("--lens", required=True, help="Audit lens to compact.")
     p_cmp.add_argument("--dry-run", action="store_true", help="Preview compaction without modifying files.")
+    p_cmp.add_argument("--prune-deleted", action="store_true", help="Drop paths no longer present in HEAD.")
     _add_common_state_args(p_cmp)
 
     # mallet status
@@ -358,6 +359,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_next.add_argument("--lens", default=None, help="Target audit lens (default: bug-audit).")
     p_next.add_argument("--lenses", default=None, help="Comma-separated lens rotation queue (e.g. bug-audit,security).")
     p_next.add_argument("--mode", choices=VALID_NEXT_MODES, default="hybrid")
+    p_next.add_argument("--min-lens-version", type=int, default=None, help="Minimum lens_version required before files are considered up_to_date.")
     p_next.add_argument("--path", dest="paths", action="append", default=None, help="Subtree prefix or glob (repeatable).")
     p_next.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues.")
     p_next.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs.")
@@ -537,6 +539,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp_list.add_argument("--status", choices=("active", "completed", "archived"), default=None, help="Filter by lifecycle status.")
     _add_common_state_args(p_exp_list)
 
+    p_exp_sum = exp_sub.add_parser("summary", help="Export a PR/CI-ready per-island leaderboard summary for an experiment.")
+    p_exp_sum.add_argument("--run-id", required=True, help="Experiment run ID.")
+    p_exp_sum.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
+    p_exp_sum.add_argument("--state-dir", type=Path, default=None, help="External mallet state directory.")
+    p_exp_sum.add_argument("--format", choices=("markdown", "text", "json"), default="markdown")
+
     # mallet issue
     p_iss = subparsers.add_parser("issue", help="Validate issues, check budgets, and manage multiplayer claim leases.")
     iss_sub = p_iss.add_subparsers(dest="issue_cmd", required=True)
@@ -574,6 +582,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_iss_list.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs.")
     _add_common_state_args(p_iss_list)
 
+    p_iss_create = iss_sub.add_parser("create", help="Deterministically scaffold a schema-valid multiplayer issue with fingerprint.")
+    p_iss_create.add_argument("--lens", required=True, help="Audit lens name.")
+    p_iss_create.add_argument("--title", required=True, help="Concise issue title.")
+    p_iss_create.add_argument("--scope", nargs="+", required=True, help="Repo-relative scope file paths.")
+    p_iss_create.add_argument("--evidence", required=True, help="Concrete evidence or reproduction trace.")
+    p_iss_create.add_argument("--acceptance", required=True, help="Acceptance criteria.")
+    p_iss_create.add_argument("--verify-cmd", required=True, help="Verification command.")
+    p_iss_create.add_argument("--priority", choices=("P0", "P1", "P2", "P3"), default="P1")
+    p_iss_create.add_argument("--evidence-type", default="repro_test")
+    p_iss_create.add_argument("--out-of-scope", default=None, help="Explicit out-of-scope note.")
+    p_iss_create.add_argument("--output", type=Path, default=None, help="Explicit output file path.")
+    p_iss_create.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
+    p_iss_create.add_argument("--state-dir", type=Path, default=None, help="External mallet state directory.")
+    p_iss_create.add_argument("--format", choices=("json", "markdown"), default="json")
+
     return parser
 
 
@@ -601,7 +624,13 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if res["ok"] else 1
 
         if args.command == "audit-compact":
-            res = compact_audits(repo=args.repo, lens=args.lens, state_dir=state_dir, dry_run=args.dry_run)
+            res = compact_audits(
+                repo=args.repo,
+                lens=args.lens,
+                state_dir=state_dir,
+                dry_run=args.dry_run,
+                prune_deleted=args.prune_deleted,
+            )
             _emit(res, args.format, _render_audit_compact_text)
             return 0
 
@@ -626,6 +655,7 @@ def main(argv: list[str] | None = None) -> int:
                 repo=args.repo,
                 state_dir=state_dir,
                 max_age_days=args.max_age_days,
+                min_lens_version=args.min_lens_version,
             )
             _emit(res, args.format, _render_next_text)
             return 0
@@ -843,6 +873,20 @@ def main(argv: list[str] | None = None) -> int:
                 _emit(res, args.format, _render_experiment_list_text)
                 return 0
 
+            if args.exp_cmd == "summary":
+                from .experiment_ledger import summarize_experiment
+
+                res = summarize_experiment(
+                    run_id=args.run_id,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                )
+                if args.format == "json":
+                    print(json.dumps(res, indent=2))
+                else:
+                    print(res.get("markdown", ""))
+                return 0
+
         if args.command == "issue":
             if args.issue_cmd == "validate":
                 res = validate_issue(
@@ -903,6 +947,27 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 _emit(res, args.format, _render_issue_list_text)
                 return 0
+
+            if args.issue_cmd == "create":
+                from .issue_validator import create_issue
+
+                res = create_issue(
+                    lens=args.lens,
+                    title=args.title,
+                    scope=args.scope,
+                    evidence=args.evidence,
+                    acceptance_criteria=args.acceptance,
+                    verification_command=args.verify_cmd,
+                    priority=args.priority,
+                    evidence_type=args.evidence_type,
+                    out_of_scope=args.out_of_scope,
+                    output=args.output,
+                    fmt=args.format,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                )
+                print(json.dumps(res, indent=2))
+                return 0 if res.get("ok", True) else 2
 
     except (GitError, ValueError, FileNotFoundError) as exc:
         print(f"mallet error: {exc}", file=sys.stderr)

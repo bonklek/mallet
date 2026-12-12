@@ -10,8 +10,10 @@ MALLET_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 TARGET_REPO="${TARGET_REPO:-$(pwd)}"
 LENS="${LENS:-bug-audit}"
 LENSES="${LENSES:-}"
+MIN_LENS_VERSION="${MIN_LENS_VERSION:-}"
 MODE="${MODE:-hybrid}"
 MAX_ITERATIONS="${MAX_ITERATIONS:-10}"
+MAX_CONSECUTIVE_FAILURES="${MAX_CONSECUTIVE_FAILURES:-3}"
 STATE_DIR="${MALLET_STATE_DIR:-}"
 FORGE_JSON="${FORGE_JSON:-}"
 PRS_JSON="${PRS_JSON:-}"
@@ -33,13 +35,15 @@ in fresh-context iterations with Zero-Pollution --state-dir and fail-closed veri
 Options:
   --repo PATH              Target repository path (default: cwd or \$TARGET_REPO)
   --lens LENS              Mallet audit lens (default: bug-audit or \$LENS)
-  --lenses LENSES          Comma-separated lens rotation queue (forwarded to mallet next --lenses)
-  --mode MODE              Routing mode: hybrid | pr | issue-only (default: hybrid)
+  --lenses LENSES                Comma-separated lens rotation queue (forwarded to mallet next --lenses)
+  --min-lens-version N           Minimum lens_version required (forwarded to mallet next)
+  --mode MODE                    Routing mode: hybrid | pr | issue-only (default: hybrid)
   --path PREFIX            Restrict scope to a subtree prefix or glob (repeatable)
   --state-dir PATH         External mallet state dir for Zero-Pollution mode (default: \$MALLET_STATE_DIR)
   --forge-json PATH        JSON snapshot of live forge issues (forwarded to mallet next)
   --prs-json PATH          JSON snapshot of live open PRs (forwarded to mallet next)
-  --max-iterations N       Maximum fresh-context iterations (default: 10)
+  --max-iterations N             Maximum fresh-context iterations (default: 10)
+  --max-consecutive-failures N   Abort after N consecutive agent failures (default: 3)
   --worker-id ID           Worker label injected into prompt (default: ralph-gemini)
   --prompt-template PATH   Prompt template file (default: integrations/prompts/iteration-prompt.md)
   --gemini-bin PATH        Gemini CLI binary (default: gemini)
@@ -54,13 +58,15 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --repo)            TARGET_REPO="$2"; shift 2 ;;
     --lens)            LENS="$2"; shift 2 ;;
-    --lenses)          LENSES="$2"; shift 2 ;;
-    --mode)            MODE="$2"; shift 2 ;;
+    --lenses)                   LENSES="$2"; shift 2 ;;
+    --min-lens-version)         MIN_LENS_VERSION="$2"; shift 2 ;;
+    --mode)                     MODE="$2"; shift 2 ;;
     --path)            PATHS+=("$2"); shift 2 ;;
     --state-dir)       STATE_DIR="$2"; shift 2 ;;
     --forge-json)      FORGE_JSON="$2"; shift 2 ;;
     --prs-json)        PRS_JSON="$2"; shift 2 ;;
-    --max-iterations)  MAX_ITERATIONS="$2"; shift 2 ;;
+    --max-iterations)           MAX_ITERATIONS="$2"; shift 2 ;;
+    --max-consecutive-failures) MAX_CONSECUTIVE_FAILURES="$2"; shift 2 ;;
     --worker-id)       WORKER_ID="$2"; shift 2 ;;
     --prompt-template) PROMPT_TEMPLATE="$2"; shift 2 ;;
     --gemini-bin)      GEMINI_BIN="$2"; shift 2 ;;
@@ -86,6 +92,11 @@ esac
 
 if ! [[ "$MAX_ITERATIONS" =~ ^[0-9]+$ ]] || [ "$MAX_ITERATIONS" -lt 1 ]; then
   echo "[mallet-gemini] --max-iterations must be a positive integer (got: $MAX_ITERATIONS)." >&2
+  exit 2
+fi
+
+if ! [[ "$MAX_CONSECUTIVE_FAILURES" =~ ^[0-9]+$ ]] || [ "$MAX_CONSECUTIVE_FAILURES" -lt 1 ]; then
+  echo "[mallet-gemini] --max-consecutive-failures must be a positive integer (got: $MAX_CONSECUTIVE_FAILURES)." >&2
   exit 2
 fi
 
@@ -127,6 +138,9 @@ if [ -n "$LENSES" ]; then
   NEXT_EXTRA_ARGS+=(--lenses "$LENSES")
 else
   NEXT_EXTRA_ARGS+=(--lens "$LENS")
+fi
+if [ -n "$MIN_LENS_VERSION" ]; then
+  NEXT_EXTRA_ARGS+=(--min-lens-version "$MIN_LENS_VERSION")
 fi
 if [ "${#PATHS[@]}" -gt 0 ]; then
   for p in "${PATHS[@]}"; do
@@ -224,6 +238,7 @@ echo "=== [mallet-gemini] Preflight: mallet doctor (repo=$TARGET_REPO) ==="
 "${MALLET_CMD[@]}" doctor --repo "$TARGET_REPO" ${STATE_ARGS[@]+"${STATE_ARGS[@]}"}
 
 ACTIVE_LENS_LABEL="${LENSES:-$LENS}"
+CONSECUTIVE_FAILURES=0
 
 for ((iter = 1; iter <= MAX_ITERATIONS; iter++)); do
   echo "=== [mallet-gemini] Iteration $iter / $MAX_ITERATIONS (lens=$ACTIVE_LENS_LABEL, mode=$MODE, worker=$WORKER_ID) ==="
@@ -267,8 +282,23 @@ for ((iter = 1; iter <= MAX_ITERATIONS; iter++)); do
 
   echo "[mallet-gemini] Dispatching fresh-context Gemini CLI iteration..."
   PROMPT_TEXT="$(cat "$PROMPT_FILE")"
+  set +e
   # shellcheck disable=SC2086
   (cd "$TARGET_REPO" && "$GEMINI_BIN" -p "$PROMPT_TEXT" $GEMINI_FLAGS)
+  AGENT_EXIT=$?
+  set -e
+
+  if [ "$AGENT_EXIT" -ne 0 ]; then
+    CONSECUTIVE_FAILURES=$((CONSECUTIVE_FAILURES + 1))
+    echo "[mallet-gemini] Agent exited with code $AGENT_EXIT (consecutive failures: $CONSECUTIVE_FAILURES / $MAX_CONSECUTIVE_FAILURES)." >&2
+    verify_all_locks
+    if [ "$CONSECUTIVE_FAILURES" -ge "$MAX_CONSECUTIVE_FAILURES" ]; then
+      echo "[mallet-gemini] Reached MAX_CONSECUTIVE_FAILURES=$MAX_CONSECUTIVE_FAILURES. Aborting." >&2
+      exit "$AGENT_EXIT"
+    fi
+    continue
+  fi
+  CONSECUTIVE_FAILURES=0
 
   # Fail-closed verifier lock check after every iteration
   verify_all_locks

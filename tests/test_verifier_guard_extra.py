@@ -233,6 +233,36 @@ class TestVerifierGuardExtra(unittest.TestCase):
                     repo=self.repo,
                 )
 
+    def test_create_lock_rejects_locked_mutable_glob_overlap(self) -> None:
+        # Wildcard glob overlapping a locked verifier file MUST be rejected
+        with self.assertRaises(ValueError) as ctx:
+            create_lock(
+                run_id="overlap-glob-1",
+                files=["bench/verifier.sh"],
+                repo=self.repo,
+                allow_mutable=["*.sh"],
+            )
+        self.assertIn("bench/verifier.sh", str(ctx.exception))
+        self.assertIn("*.sh", str(ctx.exception))
+
+        # Exact path overlap MUST also be rejected
+        with self.assertRaises(ValueError):
+            create_lock(
+                run_id="overlap-exact-1",
+                files=["bench/verifier.sh"],
+                repo=self.repo,
+                allow_mutable=["bench/verifier.sh"],
+            )
+
+        # Disjoint allow_mutable succeeds
+        ok_res = create_lock(
+            run_id="overlap-disjoint-1",
+            files=["bench/verifier.sh"],
+            repo=self.repo,
+            allow_mutable=["src/*.py"],
+        )
+        self.assertEqual(ok_res["file_count"], 1)
+
     def test_paired_interleaved_compare_defeats_thermal_drift(self) -> None:
         # +50% linear thermal drift across 6 trials, with a consistent 5% per-trial speedup
         base_samples = [100.0, 110.0, 120.0, 130.0, 140.0, 150.0]

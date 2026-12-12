@@ -89,6 +89,43 @@ class TestDoctor(unittest.TestCase):
             self.assertFalse({c["name"]: c["ok"] for c in tdata["checks"]}["active_locks"])
             self.assertEqual(len(tdata["broken_locks"]), 1)
 
+    def test_doctor_flags_invalid_config_types_and_corrupt_state_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
+            (repo / "a.py").write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "a.py"], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "init"], check=True)
+            run_mallet("init", "--repo", str(repo))
+
+            # 1. Invalid config field types (string max_open_issues, non-list lenses)
+            cfg_path = repo / ".mallet" / "config.json"
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            cfg["max_open_issues"] = "fifteen"
+            cfg["lenses"] = "bug-audit"
+            cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+            bad_cfg = run_mallet("doctor", "--repo", str(repo), "--format", "json", check=False)
+            self.assertEqual(bad_cfg.returncode, 1)
+            cdata = json.loads(bad_cfg.stdout)
+            self.assertFalse(cdata["ok"])
+            self.assertFalse({c["name"]: c["ok"] for c in cdata["checks"]}["config_json"])
+
+            # 2. Restore valid config, then add a corrupt JSON file in audits/
+            cfg["max_open_issues"] = 15
+            cfg["lenses"] = ["bug-audit"]
+            cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+            (repo / ".mallet" / "audits" / "broken.json").write_text("{truncated", encoding="utf-8")
+
+            bad_state = run_mallet("doctor", "--repo", str(repo), "--format", "json", check=False)
+            self.assertEqual(bad_state.returncode, 1)
+            sdata = json.loads(bad_state.stdout)
+            self.assertFalse(sdata["ok"])
+            self.assertFalse({c["name"]: c["ok"] for c in sdata["checks"]}["state_json_integrity"])
+            self.assertEqual(len(sdata["corrupt_state_files"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
