@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "campaign_id": "camp-zero-1k-monoliths",
+  "title": "Eliminate All >1000-LOC Monoliths in tools/mallet_cli (cli_parser, audit_manifests, issue_leases)",
+  "area": "3 remaining >1000-LOC modules (cli.py 1385, git_audit.py 1258, issue_validator.py 1053)",
+  "north_star": "Reduce max_file_loc in tools/mallet_cli from 1385 to < 900 (zero files >= 1000 LOC) with 100% re-export parity and 30/30 tests green",
+  "impact_tier": "breakthrough",
+  "blast_radius": "subsystem",
+  "status": "completed",
+  "lenses": [
+    "loc-reduction",
+    "architecture"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/cli.py",
+    "tools/mallet_cli/git_audit.py",
+    "tools/mallet_cli/issue_validator.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Extract cli_parser.py from cli.py (1385 -> <850 LOC, 100% re-export parity)",
+      "lens": "loc-reduction",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_cli_readme_parity.py tests/test_owner_cli.py tests/test_control_plane_v2.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Extracted tools/mallet_cli/cli_parser.py (556 LOC); cli.py cut 1385 -> 842 LOC (-543 LOC, 9/9 pass)",
+      "created_at": "2026-12-12T23:45:46Z",
+      "updated_at": "2026-12-12T23:51:09Z"
+    },
+    {
+      "index": 1,
+      "title": "Extract audit_manifests.py from git_audit.py (1258 -> <900 LOC, 100% re-export parity)",
+      "lens": "loc-reduction",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_git_audit.py tests/test_monorepo_feedback.py tests/test_status.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Extracted tools/mallet_cli/audit_manifests.py (483 LOC); git_audit.py cut 1258 -> 818 LOC (-440 LOC, 25/25 pass)",
+      "created_at": "2026-12-12T23:45:46Z",
+      "updated_at": "2026-12-12T23:51:09Z"
+    },
+    {
+      "index": 2,
+      "title": "Extract issue_leases.py from issue_validator.py (1053 -> <750 LOC, 100% re-export parity)",
+      "lens": "loc-reduction",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_verifier_and_issues.py tests/test_issue_collab.py tests/test_issue_redact.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Extracted tools/mallet_cli/issue_leases.py (485 LOC); issue_validator.py cut 1053 -> 613 LOC (-440 LOC, 21/21 pass)",
+      "created_at": "2026-12-12T23:45:46Z",
+      "updated_at": "2026-12-12T23:51:09Z"
+    }
+  ],
+  "closed_at": "2026-12-12T23:51:09Z",
+  "close_reason": "All 3 parallel milestones complete: zero files >= 1000 LOC in tools/mallet_cli (max 842 LOC), 30/30 test modules pass in 29.6s.",
+  "created_at": "2026-12-12T23:45:46Z",
+  "updated_at": "2026-12-12T23:51:09Z"
+}
