@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "campaign_id": "camp-control-plane-v2",
+  "title": "Control Plane v2: Path Overlays, Strategy Profiles, Risk Envelope & Close-the-Loop Enforcement",
+  "area": "Global-only ambition lacks monorepo path overlays, strategy direction, risk envelopes, and enforcement in issue_validator/experiment_ledger",
+  "north_star": "Support path_policies, 5 strategy profiles, risk envelope gates, explain provenance, issue/experiment enforcement, and anti-drift auto-ratchet with 100% pass across >= 21 test modules",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "efficiency",
+    "security"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/",
+    "tests/"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Add strategy profiles, risk envelope, path_policies overlays, and explain provenance to ambition_policy.py",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_ambition_policy.py tests/test_control_plane_v2.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added 5 strategy profiles, risk envelope gates, glob-keyed path_policies overlays, and explain provenance trace to ambition_policy.py",
+      "created_at": "2026-12-12T21:56:01Z",
+      "updated_at": "2026-12-12T22:00:43Z"
+    },
+    {
+      "index": 1,
+      "title": "Close-the-loop enforcement in issue_validator, experiment_ledger, campaign, autocritique, and next (including auto-ratchet)",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": "python3 tools/run_tests.py",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Closed enforcement loop across issue_validator, experiment_ledger, campaign, autocritique, and next (including anti-drift auto-ratchet)",
+      "created_at": "2026-12-12T21:56:01Z",
+      "updated_at": "2026-12-12T22:00:43Z"
+    },
+    {
+      "index": 2,
+      "title": "Expose mallet ambition explain|set-path|rm-path and --strategy flags in cli.py with full test coverage",
+      "lens": "efficiency",
+      "status": "done",
+      "verify_cmd": "python3 tools/run_tests.py",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Exposed mallet ambition explain|set-path|rm-path, --strategy flags, and risk-envelope CLI knobs with full regression coverage in tests/test_control_plane_v2.py",
+      "created_at": "2026-12-12T21:56:01Z",
+      "updated_at": "2026-12-12T22:00:43Z"
+    }
+  ],
+  "closed_at": "2026-12-12T22:00:44Z",
+  "close_reason": "All 3 milestones complete: Control Plane v2 shipped and verified across 21 test modules.",
+  "created_at": "2026-12-12T21:56:00Z",
+  "updated_at": "2026-12-12T22:00:44Z"
+}

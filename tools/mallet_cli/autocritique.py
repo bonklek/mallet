@@ -14,9 +14,10 @@ from pathlib import Path
 from typing import Any
 
 from .ambition_policy import (
+    STRATEGY_AREA_PRIORITY,
+    explain_ambition_policy,
     meets_blast_radius_floor,
     meets_impact_floor,
-    resolve_ambition_policy,
 )
 from .git_audit import (
     _extract_manifest_files,
@@ -290,12 +291,20 @@ def generate_autocritique_dossier(
     paths: list[str] | None = None,
     max_areas: int = 5,
     ambition: str | None = None,
+    strategy: str | None = None,
 ) -> dict[str, Any]:
     """Build a deterministic strategic repository dossier and 3-5 candidate AREAS."""
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
     cfg = load_config(root, state_dir=resolved_state)
-    policy = resolve_ambition_policy(cfg, cli_ambition=ambition)
+    scoped_paths = [p for p in (paths or []) if p.strip()]
+    explained = explain_ambition_policy(
+        cfg,
+        cli_ambition=ambition,
+        cli_strategy=strategy,
+        paths=scoped_paths or None,
+    )
+    policy = explained["effective_policy"]
     ignore_patterns = load_ignore_patterns(root, state_dir=resolved_state)
 
     raw_blobs = list_snapshot_blobs(
@@ -304,7 +313,6 @@ def generate_autocritique_dossier(
         paths=paths,
         ignore_patterns=ignore_patterns,
     )
-    scoped_paths = [p for p in (paths or []) if p.strip()]
     # Filter out ignored files and out-of-scope tracked files (list_snapshot_blobs keeps all tracked
     # files for rename detection in scan_repo, so the profiler must narrow its own inventory).
     blobs = {
@@ -605,12 +613,20 @@ def generate_autocritique_dossier(
         )
         filtered_areas = [top]
 
+    # Reorder candidate AREAS according to strategy profile boost
+    strat_boost = STRATEGY_AREA_PRIORITY.get(policy.get("strategy", "balanced"), {})
+    if strat_boost:
+        filtered_areas.sort(key=lambda a: -strat_boost.get(a.get("area_id", ""), 0))
+
     return {
         "repo": str(root),
         "state_dir": str(resolved_state),
         "snapshot": snapshot,
         "ambition": policy["tier"],
+        "strategy": policy["strategy"],
+        "matched_path_policy": explained["matched_path_policy"],
         "ambition_policy": policy,
+        "policy_sources": explained["sources"],
         "scoped_paths": scoped_paths,
         "unmatched_paths": unmatched_paths,
         "summary": {

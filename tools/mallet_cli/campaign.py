@@ -97,7 +97,7 @@ def init_campaign(
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
     cfg = load_config(root, state_dir=resolved_state)
-    policy = resolve_ambition_policy(cfg)
+    policy = resolve_ambition_policy(cfg, paths=target_paths or None)
     if policy["require_quantified_north_star"] and not is_north_star_quantified(north_star):
         raise ValueError(
             "NORTH_STAR_NOT_QUANTIFIED: active ambition policy "

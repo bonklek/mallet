@@ -10,6 +10,10 @@ from pathlib import Path
 from typing import Any
 
 from .forge_sync import normalize_forge_issues, normalize_open_prs
+from .ambition_policy import (
+    meets_blast_radius_floor,
+    resolve_ambition_policy,
+)
 from .git_audit import (
     _match_pattern,
     atomic_write_json,
@@ -423,13 +427,6 @@ def validate_issue(
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
     cfg = load_config(root, state_dir=resolved_state)
-    effective_min_impact = (
-        min_impact_tier if min_impact_tier is not None else str(cfg.get("min_impact_tier") or "incremental")
-    ).strip().lower()
-    if effective_min_impact not in _IMPACT_TIER_RANK:
-        raise ValueError(
-            f"Invalid min_impact_tier {effective_min_impact!r}; expected one of {VALID_IMPACT_TIERS}."
-        )
 
     try:
         fmt, fields = parse_issue_file(target)
@@ -474,6 +471,17 @@ def validate_issue(
     if blast_radius and blast_radius not in VALID_BLAST_RADII:
         errors.append(f"Invalid blast_radius {blast_radius!r}; expected one of {VALID_BLAST_RADII}.")
 
+    policy = resolve_ambition_policy(cfg, paths=scope_files or None)
+    effective_min_impact = (
+        min_impact_tier
+        if min_impact_tier is not None
+        else str(cfg.get("min_impact_tier") or policy["min_impact_tier"] or "incremental")
+    ).strip().lower()
+    if effective_min_impact not in _IMPACT_TIER_RANK:
+        raise ValueError(
+            f"Invalid min_impact_tier {effective_min_impact!r}; expected one of {VALID_IMPACT_TIERS}."
+        )
+
     too_marginal = False
     effective_issue_tier = impact_tier or "incremental"
     if (
@@ -485,6 +493,13 @@ def validate_issue(
             f"ISSUE_TOO_MARGINAL: impact_tier '{effective_issue_tier}' is below floor "
             f"'{effective_min_impact}'. Consolidate related findings or escalate into a structural AREA "
             "via `skills/mallet-autocritique/SKILL.md` and `mallet campaign init`."
+        )
+    effective_issue_br = blast_radius or "file"
+    if not meets_blast_radius_floor(effective_issue_br, policy["min_blast_radius"]):
+        too_marginal = True
+        errors.append(
+            f"ISSUE_BLAST_RADIUS_TOO_NARROW: blast_radius '{effective_issue_br}' is below policy floor "
+            f"'{policy['min_blast_radius']}' (tier={policy['tier']})."
         )
 
     search_dirs: list[Path] = []
@@ -1163,8 +1178,11 @@ def create_issue(
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
     cfg = load_config(root, state_dir=resolved_state)
+    policy = resolve_ambition_policy(cfg, paths=norm_scope or None)
     effective_min_impact = (
-        min_impact_tier if min_impact_tier is not None else str(cfg.get("min_impact_tier") or "incremental")
+        min_impact_tier
+        if min_impact_tier is not None
+        else str(cfg.get("min_impact_tier") or policy["min_impact_tier"] or "incremental")
     ).strip().lower()
     if effective_min_impact not in _IMPACT_TIER_RANK:
         raise ValueError(
@@ -1189,6 +1207,19 @@ def create_issue(
                 f"ISSUE_TOO_MARGINAL: impact_tier '{norm_impact_tier}' is below floor "
                 f"'{effective_min_impact}'. Consolidate related findings or escalate into a structural AREA "
                 "via `skills/mallet-autocritique/SKILL.md` and `mallet campaign init`."
+            ],
+        }
+    if not meets_blast_radius_floor(norm_blast_radius, policy["min_blast_radius"]):
+        return {
+            "ok": False,
+            "status": "ISSUE_BLAST_RADIUS_TOO_NARROW",
+            "fingerprint": fingerprint,
+            "path": str(target_path),
+            "blast_radius": norm_blast_radius,
+            "min_blast_radius": policy["min_blast_radius"],
+            "errors": [
+                f"ISSUE_BLAST_RADIUS_TOO_NARROW: blast_radius '{norm_blast_radius}' is below policy floor "
+                f"'{policy['min_blast_radius']}' (tier={policy['tier']})."
             ],
         }
 

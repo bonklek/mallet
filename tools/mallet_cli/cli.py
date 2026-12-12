@@ -11,8 +11,12 @@ from typing import Any
 from . import __version__
 from .ambition_policy import (
     AMBITION_PRESETS,
+    VALID_STRATEGIES,
+    explain_ambition_policy,
+    remove_path_policy,
     resolve_ambition_policy,
     set_ambition_policy,
+    set_path_policy,
 )
 from .autocritique import generate_autocritique_dossier
 from .campaign import (
@@ -61,21 +65,41 @@ def _emit(data: dict[str, Any], fmt: str, text_renderer: Any) -> None:
 
 
 def _render_ambition_text(data: dict[str, Any]) -> str:
+    if "removed" in data and "effective_policy" not in data:
+        verb = "Removed" if data["removed"] else "No path policy found for"
+        return f"{verb} pattern '{data['pattern']}' in {data['repo']}."
     pol = data["effective_policy"]
+    sources = data.get("sources") or {}
     lines = [
-        f"Mallet Ambition Policy (tier={pol['tier']}, repo={data['repo']})",
-        f"  min_impact_tier:               {pol['min_impact_tier']}",
-        f"  min_blast_radius:              {pol['min_blast_radius']}",
-        f"  require_campaign:              {pol['require_campaign']}",
-        f"  require_quantified_north_star: {pol['require_quantified_north_star']}",
-        f"  allow_breaking_refactor:       {pol['allow_breaking_refactor']}",
-        f"  min_churn_90d:                 {pol['min_churn_90d']}",
-        f"  min_file_loc:                  {pol['min_file_loc']}",
-        f"  prioritize_lenses:             {', '.join(pol['prioritize_lenses'])}",
-        f"  plateau_escalation_after:      {pol['plateau_escalation_after']}",
+        f"Mallet Ambition Policy (tier={pol['tier']}, strategy={pol.get('strategy', 'balanced')}, repo={data['repo']})",
     ]
+    if data.get("matched_path_policy"):
+        lines.append(f"  matched_path_policy:           {data['matched_path_policy']}")
+    for key in (
+        "min_impact_tier",
+        "min_blast_radius",
+        "require_campaign",
+        "require_quantified_north_star",
+        "allow_breaking_refactor",
+        "allow_public_api_break",
+        "allow_schema_migration",
+        "allow_new_dependencies",
+        "max_files_per_pr",
+        "required_gates",
+        "min_churn_90d",
+        "min_file_loc",
+        "prioritize_lenses",
+        "plateau_escalation_after",
+        "max_consecutive_incremental",
+    ):
+        val = pol.get(key)
+        rendered = ", ".join(val) if isinstance(val, list) else str(val)
+        src = f"  [{sources[key]}]" if key in sources else ""
+        lines.append(f"  {key + ':':31s}{rendered}{src}")
     if data.get("overrides"):
         lines.append("  custom_overrides:              " + ", ".join(sorted(data["overrides"].keys())))
+    if data.get("path_policies"):
+        lines.append("  path_policies:                 " + ", ".join(sorted(data["path_policies"].keys())))
     return "\n".join(lines)
 
 
@@ -535,7 +559,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_next.add_argument("--mode", choices=VALID_NEXT_MODES, default="hybrid")
     p_next.add_argument("--min-lens-version", type=int, default=None, help="Minimum lens_version required before files are considered up_to_date.")
     p_next.add_argument("--snapshot", choices=VALID_SNAPSHOTS, default=None, help="Evaluate against HEAD or on-disk worktree.")
-    p_next.add_argument("--ambition", choices=VALID_AMBITIONS, default=None, help="Routing ambition: 'high' prioritizes campaigns & autocritique over file-level nits.")
+    p_next.add_argument("--ambition", choices=VALID_AMBITIONS, default=None, help="Routing ambition tier (conservative|standard|high|moonshot).")
+    p_next.add_argument("--strategy", choices=VALID_STRATEGIES, default=None, help="Orthogonal strategy profile (balanced|speed|hardening|modernize|cost).")
     p_next.add_argument("--path", dest="paths", action="append", default=None, help="Subtree prefix or glob (repeatable).")
     p_next.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues.")
     p_next.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs.")
@@ -723,7 +748,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp_init.add_argument("--run-id", required=True, help="Unique experiment run ID.")
     p_exp_init.add_argument("--metric", required=True, help="Target scalar metric name.")
     p_exp_init.add_argument("--direction", choices=VALID_DIRECTIONS, required=True)
-    p_exp_init.add_argument("--plateau-threshold", type=int, default=5, help="Consecutive non-improving iterations before plateau (default: 5).")
+    p_exp_init.add_argument("--plateau-threshold", type=int, default=None, help="Consecutive non-improving iterations before plateau (defaults to ambition policy or 5).")
     p_exp_init.add_argument("--island", default="main", help="Initial island branch name (default: main).")
     _add_common_state_args(p_exp_init)
 
@@ -898,18 +923,32 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Override ambition tier for AREA filtering (conservative|standard|high|moonshot).",
     )
+    p_auto.add_argument(
+        "--strategy",
+        choices=VALID_STRATEGIES,
+        default=None,
+        help="Override strategy profile for AREA ranking (balanced|speed|hardening|modernize|cost).",
+    )
     _add_common_state_args(p_auto)
 
     # mallet ambition
     p_amb = subparsers.add_parser(
         "ambition",
-        help="Inspect or configure mechanical ambition tiers and per-repo policy gates.",
+        help="Inspect or configure mechanical ambition tiers, strategies, risk envelopes, and per-path policy overlays.",
     )
     amb_sub = p_amb.add_subparsers(dest="amb_cmd", required=True)
 
     p_amb_show = amb_sub.add_parser("show", help="Show resolved effective ambition policy and all 4 tier presets.")
     p_amb_show.add_argument("--ambition", choices=VALID_AMBITIONS, default=None, help="Preview a specific tier preset.")
+    p_amb_show.add_argument("--strategy", choices=VALID_STRATEGIES, default=None, help="Preview a specific strategy profile.")
+    p_amb_show.add_argument("--path", action="append", default=[], help="Preview effective policy for a path selector.")
     _add_common_state_args(p_amb_show)
+
+    p_amb_explain = amb_sub.add_parser("explain", help="Explain effective policy provenance (preset -> repo -> path overlay -> CLI).")
+    p_amb_explain.add_argument("--ambition", choices=VALID_AMBITIONS, default=None, help="Preview a specific tier preset.")
+    p_amb_explain.add_argument("--strategy", choices=VALID_STRATEGIES, default=None, help="Preview a specific strategy profile.")
+    p_amb_explain.add_argument("--path", action="append", default=[], help="Path selector(s) to evaluate path_policies against.")
+    _add_common_state_args(p_amb_explain)
 
     def _parse_bool_flag(val: str) -> bool:
         low = val.strip().lower()
@@ -919,19 +958,38 @@ def build_parser() -> argparse.ArgumentParser:
             return False
         raise argparse.ArgumentTypeError(f"Expected true|false, got {val!r}")
 
+    def _add_policy_knob_args(target_parser: argparse.ArgumentParser) -> None:
+        target_parser.add_argument("--tier", choices=VALID_AMBITIONS, default=None, help="Ambition tier preset.")
+        target_parser.add_argument("--strategy", choices=VALID_STRATEGIES, default=None, help="Orthogonal strategy profile.")
+        target_parser.add_argument("--min-impact", choices=VALID_IMPACT_TIERS, default=None, help="Minimum impact_tier gate.")
+        target_parser.add_argument("--min-blast-radius", choices=VALID_BLAST_RADII, default=None, help="Minimum blast_radius gate.")
+        target_parser.add_argument("--require-campaign", type=_parse_bool_flag, default=None, help="Force campaign/autocritique before file scans (true|false).")
+        target_parser.add_argument("--require-quantified-north-star", type=_parse_bool_flag, default=None, help="Require numeric/comparative/zero north_star in campaign init (true|false).")
+        target_parser.add_argument("--allow-breaking-refactor", type=_parse_bool_flag, default=None, help="Allow breaking architectural refactors in autocritique (true|false).")
+        target_parser.add_argument("--allow-public-api-break", type=_parse_bool_flag, default=None, help="Allow public API breaking changes (true|false).")
+        target_parser.add_argument("--allow-schema-migration", type=_parse_bool_flag, default=None, help="Allow DB/schema migrations (true|false).")
+        target_parser.add_argument("--allow-new-dependencies", type=_parse_bool_flag, default=None, help="Allow introducing new third-party dependencies (true|false).")
+        target_parser.add_argument("--max-files-per-pr", type=int, default=None, help="Max files modified per PR iteration.")
+        target_parser.add_argument("--required-gates", nargs="+", default=None, help="Required verification gates (e.g. tests verify_lock benchmark_delta).")
+        target_parser.add_argument("--min-churn", type=int, default=None, help="Skip never_audited files below this 90d commit churn count.")
+        target_parser.add_argument("--min-file-loc", type=int, default=None, help="Minimum LOC threshold for strategic profiling.")
+        target_parser.add_argument("--prioritize-lenses", nargs="+", default=None, help="Ordered default lens priority queue.")
+        target_parser.add_argument("--plateau-escalation-after", type=int, default=None, help="Consecutive flat iterations before plateau escalation.")
+        target_parser.add_argument("--max-consecutive-incremental", type=int, default=None, help="Auto-ratchet to autocritique after N consecutive file-level audits.")
+
     p_amb_set = amb_sub.add_parser("set", help="Set default ambition tier and/or custom mechanical policy overrides.")
-    p_amb_set.add_argument("--tier", choices=VALID_AMBITIONS, default=None, help="Ambition tier preset.")
-    p_amb_set.add_argument("--min-impact", choices=VALID_IMPACT_TIERS, default=None, help="Minimum impact_tier gate.")
-    p_amb_set.add_argument("--min-blast-radius", choices=VALID_BLAST_RADII, default=None, help="Minimum blast_radius gate.")
-    p_amb_set.add_argument("--require-campaign", type=_parse_bool_flag, default=None, help="Force campaign/autocritique before file scans (true|false).")
-    p_amb_set.add_argument("--require-quantified-north-star", type=_parse_bool_flag, default=None, help="Require numeric/comparative/zero north_star in campaign init (true|false).")
-    p_amb_set.add_argument("--allow-breaking-refactor", type=_parse_bool_flag, default=None, help="Allow breaking architectural refactors in autocritique (true|false).")
-    p_amb_set.add_argument("--min-churn", type=int, default=None, help="Skip never_audited files below this 90d commit churn count.")
-    p_amb_set.add_argument("--min-file-loc", type=int, default=None, help="Minimum LOC threshold for strategic profiling.")
-    p_amb_set.add_argument("--prioritize-lenses", nargs="+", default=None, help="Ordered default lens priority queue.")
-    p_amb_set.add_argument("--plateau-escalation-after", type=int, default=None, help="Consecutive flat iterations before plateau escalation.")
+    _add_policy_knob_args(p_amb_set)
     p_amb_set.add_argument("--reset-overrides", action="store_true", help="Clear custom overrides and use the tier preset cleanly.")
     _add_common_state_args(p_amb_set)
+
+    p_amb_set_path = amb_sub.add_parser("set-path", help="Configure a glob-keyed per-path policy overlay (e.g. packages/billing/**).")
+    p_amb_set_path.add_argument("pattern", help="Repo-relative glob or directory prefix (e.g. packages/billing/**).")
+    _add_policy_knob_args(p_amb_set_path)
+    _add_common_state_args(p_amb_set_path)
+
+    p_amb_rm_path = amb_sub.add_parser("rm-path", help="Remove a glob-keyed per-path policy overlay.")
+    p_amb_rm_path.add_argument("pattern", help="Exact glob pattern previously registered with set-path.")
+    _add_common_state_args(p_amb_rm_path)
 
     return parser
 
@@ -973,6 +1031,7 @@ def main(argv: list[str] | None = None) -> int:
                 paths=args.path or None,
                 max_areas=args.max_areas,
                 ambition=args.ambition,
+                strategy=args.strategy,
             )
             _emit(res, args.format, _render_autocritique_text)
             return 0
@@ -980,19 +1039,28 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "ambition":
             from .git_audit import load_config, resolve_repo_root, resolve_state_dir
 
-            if args.amb_cmd == "show":
+            if args.amb_cmd in ("show", "explain"):
                 root = resolve_repo_root(args.repo, require_git=False)
                 resolved_state = resolve_state_dir(root, state_dir)
                 cfg = load_config(root, state_dir=resolved_state)
-                effective = resolve_ambition_policy(cfg, cli_ambition=args.ambition)
+                explained = explain_ambition_policy(
+                    cfg,
+                    cli_ambition=args.ambition,
+                    cli_strategy=args.strategy,
+                    paths=args.path or None,
+                )
                 res = {
                     "repo": str(root),
                     "state_dir": str(resolved_state),
                     "default_ambition": cfg.get("default_ambition", "standard"),
                     "overrides": cfg.get("ambition_policy") or {},
-                    "effective_policy": effective,
-                    "presets": AMBITION_PRESETS,
+                    "path_policies": cfg.get("path_policies") or {},
+                    "matched_path_policy": explained["matched_path_policy"],
+                    "effective_policy": explained["effective_policy"],
+                    "sources": explained["sources"],
                 }
+                if args.amb_cmd == "show":
+                    res["presets"] = AMBITION_PRESETS
                 _emit(res, args.format, _render_ambition_text)
                 return 0
 
@@ -1001,16 +1069,58 @@ def main(argv: list[str] | None = None) -> int:
                     repo=args.repo,
                     state_dir=state_dir,
                     tier=args.tier,
+                    strategy=args.strategy,
                     min_impact_tier=args.min_impact,
                     min_blast_radius=args.min_blast_radius,
                     require_campaign=args.require_campaign,
                     require_quantified_north_star=args.require_quantified_north_star,
                     allow_breaking_refactor=args.allow_breaking_refactor,
+                    allow_public_api_break=args.allow_public_api_break,
+                    allow_schema_migration=args.allow_schema_migration,
+                    allow_new_dependencies=args.allow_new_dependencies,
+                    max_files_per_pr=args.max_files_per_pr,
+                    required_gates=args.required_gates,
                     min_churn_90d=args.min_churn,
                     min_file_loc=args.min_file_loc,
                     prioritize_lenses=args.prioritize_lenses,
                     plateau_escalation_after=args.plateau_escalation_after,
+                    max_consecutive_incremental=args.max_consecutive_incremental,
                     reset_overrides=args.reset_overrides,
+                )
+                _emit(res, args.format, _render_ambition_text)
+                return 0
+
+            if args.amb_cmd == "set-path":
+                res = set_path_policy(
+                    pattern=args.pattern,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                    tier=args.tier,
+                    strategy=args.strategy,
+                    min_impact_tier=args.min_impact,
+                    min_blast_radius=args.min_blast_radius,
+                    require_campaign=args.require_campaign,
+                    require_quantified_north_star=args.require_quantified_north_star,
+                    allow_breaking_refactor=args.allow_breaking_refactor,
+                    allow_public_api_break=args.allow_public_api_break,
+                    allow_schema_migration=args.allow_schema_migration,
+                    allow_new_dependencies=args.allow_new_dependencies,
+                    max_files_per_pr=args.max_files_per_pr,
+                    required_gates=args.required_gates,
+                    min_churn_90d=args.min_churn,
+                    min_file_loc=args.min_file_loc,
+                    prioritize_lenses=args.prioritize_lenses,
+                    plateau_escalation_after=args.plateau_escalation_after,
+                    max_consecutive_incremental=args.max_consecutive_incremental,
+                )
+                _emit(res, args.format, _render_ambition_text)
+                return 0
+
+            if args.amb_cmd == "rm-path":
+                res = remove_path_policy(
+                    pattern=args.pattern,
+                    repo=args.repo,
+                    state_dir=state_dir,
                 )
                 _emit(res, args.format, _render_ambition_text)
                 return 0
@@ -1068,6 +1178,7 @@ def main(argv: list[str] | None = None) -> int:
                 min_lens_version=args.min_lens_version,
                 snapshot=args.snapshot,
                 ambition=args.ambition,
+                strategy=args.strategy,
             )
             _emit(res, args.format, _render_next_text)
             return 0
