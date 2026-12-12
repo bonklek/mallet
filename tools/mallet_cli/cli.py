@@ -189,6 +189,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_next.add_argument("--ambition", choices=VALID_AMBITIONS, default=None, help="Routing ambition tier (conservative|standard|high|moonshot).")
     p_next.add_argument("--strategy", choices=VALID_STRATEGIES, default=None, help="Orthogonal strategy profile (balanced|speed|hardening|modernize|cost).")
     p_next.add_argument("--path", dest="paths", action="append", default=None, help="Subtree prefix or glob (repeatable).")
+    p_next.add_argument("--owner", dest="owners", action="append", default=None, help="CODEOWNERS handle (e.g. @org/team) to scope files (repeatable).")
     p_next.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues.")
     p_next.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs.")
     p_next.add_argument("--max-age-days", type=int, default=90)
@@ -204,6 +205,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         default=None,
         help="Restrict scan to a subtree prefix or glob (repeatable).",
+    )
+    p_scan.add_argument(
+        "--owner",
+        dest="owners",
+        action="append",
+        default=None,
+        help="Restrict scan to files owned by a CODEOWNERS handle (e.g. @org/team, repeatable).",
     )
     p_scan.add_argument(
         "--history-depth",
@@ -539,6 +547,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Limit strategic dossier to a repo-relative path prefix or glob (repeatable).",
     )
     p_auto.add_argument(
+        "--owner",
+        dest="owners",
+        action="append",
+        default=None,
+        help="Limit strategic dossier to files owned by a CODEOWNERS handle (e.g. @org/team, repeatable).",
+    )
+    p_auto.add_argument(
         "--max-areas",
         type=int,
         default=5,
@@ -656,6 +671,7 @@ def main(argv: list[str] | None = None) -> int:
                 state_dir=state_dir,
                 snapshot=args.snapshot,
                 paths=args.path or None,
+                owners=args.owners,
                 max_areas=args.max_areas,
                 ambition=args.ambition,
                 strategy=args.strategy,
@@ -797,6 +813,7 @@ def main(argv: list[str] | None = None) -> int:
                 lenses=args.lenses,
                 mode=args.mode,
                 paths=args.paths,
+                owners=args.owners,
                 forge_json=args.forge_json,
                 prs_json=args.prs_json,
                 repo=args.repo,
@@ -811,17 +828,100 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "scan":
-            res = scan_repo(
-                repo=args.repo,
-                lens=args.lens,
-                limit=args.limit,
-                include_up_to_date=args.include_up_to_date,
-                min_lens_version=args.min_lens_version,
-                state_dir=state_dir,
-                paths=args.paths,
-                history_depth=args.history_depth,
-                snapshot=args.snapshot,
+            scoped_owners = list(
+                dict.fromkeys(o.strip() for o in (args.owners or []) if o and o.strip())
             )
+            if scoped_owners:
+                from .codeowners import discover_codeowners, resolve_owner_paths
+                from .git_audit import (
+                    _all_contract_patterns,
+                    _matches_path_scope,
+                    is_ignored,
+                    list_snapshot_blobs,
+                    load_config,
+                    load_ignore_patterns,
+                    resolve_repo_root,
+                    resolve_snapshot,
+                    resolve_state_dir,
+                )
+
+                root = resolve_repo_root(args.repo, require_git=True)
+                resolved_state = resolve_state_dir(root, state_dir)
+                cfg = load_config(root, state_dir=resolved_state)
+                resolved_snapshot = resolve_snapshot(args.snapshot, cfg)
+                ignore_patterns = load_ignore_patterns(root, state_dir=resolved_state)
+                all_blobs = list_snapshot_blobs(
+                    root,
+                    snapshot=resolved_snapshot,
+                    paths=None,
+                    ignore_patterns=ignore_patterns,
+                    contract_patterns=_all_contract_patterns(cfg, lens=args.lens),
+                )
+                non_ignored_tracked = sorted(
+                    rel for rel in all_blobs.keys() if not is_ignored(rel, ignore_patterns)
+                )
+                codeowners_path = discover_codeowners(root)
+                owner_file_set: set[str] = set()
+                unmatched_owners: list[str] = []
+                owner_warnings: list[str] = []
+                for owner in scoped_owners:
+                    matched = resolve_owner_paths(root, owner, non_ignored_tracked)
+                    if not matched:
+                        unmatched_owners.append(owner)
+                    else:
+                        owner_file_set.update(matched)
+                if unmatched_owners:
+                    if codeowners_path is None:
+                        owner_warnings.append(
+                            f"No CODEOWNERS file found; no files matched owner(s): {', '.join(unmatched_owners)}"
+                        )
+                    else:
+                        owner_warnings.append(
+                            f"No files matched owner(s): {', '.join(unmatched_owners)}"
+                        )
+                scoped_paths = [p for p in (args.paths or []) if p.strip()]
+                if scoped_paths:
+                    effective_owner_set = {
+                        rel for rel in owner_file_set if _matches_path_scope(rel, scoped_paths)
+                    }
+                    if owner_file_set and not effective_owner_set:
+                        owner_warnings.append(
+                            f"No files matched intersection of owner(s) ({', '.join(scoped_owners)}) "
+                            f"and path(s) ({', '.join(scoped_paths)})"
+                        )
+                else:
+                    effective_owner_set = owner_file_set
+
+                filtered_blobs = {
+                    rel: sha for rel, sha in all_blobs.items() if rel in effective_owner_set
+                }
+                res = scan_repo(
+                    repo=args.repo,
+                    lens=args.lens,
+                    limit=args.limit,
+                    include_up_to_date=args.include_up_to_date,
+                    min_lens_version=args.min_lens_version,
+                    state_dir=state_dir,
+                    paths=args.paths,
+                    history_depth=args.history_depth,
+                    precomputed_blobs=filtered_blobs,
+                    snapshot=args.snapshot,
+                )
+                res["owners"] = scoped_owners
+                res["unmatched_owners"] = unmatched_owners
+                res["warnings"] = list(res.get("warnings", [])) + owner_warnings
+            else:
+                res = scan_repo(
+                    repo=args.repo,
+                    lens=args.lens,
+                    limit=args.limit,
+                    include_up_to_date=args.include_up_to_date,
+                    min_lens_version=args.min_lens_version,
+                    state_dir=state_dir,
+                    paths=args.paths,
+                    history_depth=args.history_depth,
+                    snapshot=args.snapshot,
+                )
             _emit(res, args.format, _render_scan_text)
             return 0
 

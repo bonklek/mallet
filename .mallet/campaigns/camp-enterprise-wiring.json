@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "campaign_id": "camp-enterprise-wiring",
+  "title": "Enterprise Monorepo Wiring: CODEOWNERS --owner Scoping & Collision-Safe Auto-Redaction",
+  "area": "codeowners.py and redact.py are standalone libraries not yet wired into CLI workflows, and redact.py needs key-collision safety + spaced Windows username handling",
+  "north_star": "Wire --owner into scan/next/autocritique, wire auto-redaction into research_dedup & issue_validator, fix redact_obj key collisions & spaced Windows paths, with 100% pass across >= 27 test modules",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "security",
+    "architecture",
+    "efficiency"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/redact.py",
+    "tools/mallet_cli/research_dedup.py",
+    "tools/mallet_cli/issue_validator.py",
+    "tools/mallet_cli/cli.py",
+    "tools/mallet_cli/next_action.py",
+    "tools/mallet_cli/autocritique.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Fix redact.py dict-key collisions & spaced Windows home paths, and wire auto-redaction into research_dedup.py",
+      "lens": "security",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_redact.py tests/test_redact_integration.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Fixed redact_obj dict-key collisions and spaced Windows/Unix home paths; wired auto-redaction into research_dedup.py (18/18 pass)",
+      "created_at": "2026-12-12T23:15:43Z",
+      "updated_at": "2026-12-12T23:20:03Z"
+    },
+    {
+      "index": 1,
+      "title": "Wire --owner <@team> CODEOWNERS scoping into scan, next, and autocritique CLI",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_owner_cli.py tests/test_codeowners.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Wired repeatable --owner CODEOWNERS scoping into scan, next, and autocritique with --path intersection and unmatched_owners warnings (16/16 pass)",
+      "created_at": "2026-12-12T23:15:43Z",
+      "updated_at": "2026-12-12T23:20:03Z"
+    },
+    {
+      "index": 2,
+      "title": "Wire auto-redaction into issue_validator.py (create_issue)",
+      "lens": "security",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_issue_redact.py tests/test_verifier_and_issues.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Wired auto-redaction into issue_validator.py create_issue for JSON and Markdown issues (21/21 pass)",
+      "created_at": "2026-12-12T23:15:43Z",
+      "updated_at": "2026-12-12T23:20:03Z"
+    }
+  ],
+  "closed_at": "2026-12-12T23:20:03Z",
+  "close_reason": "All 3 parallel milestones complete: 27/27 test modules pass and strict verifier lock valid.",
+  "created_at": "2026-12-12T23:15:43Z",
+  "updated_at": "2026-12-12T23:20:03Z"
+}
