@@ -230,6 +230,8 @@ def compute_next_action(
                 "details": {"claimable_count": len(claimable), "top_issue": top},
             }
 
+    snap_flag = f" --snapshot {resolved_snapshot}" if resolved_snapshot != "head" else ""
+
     # 4. Issue budget cap check (for issue-only generation mode)
     budget = check_issue_budget(repo=root, state_dir=resolved_state, forge_json=forge_json)
     if mode == "issue-only" and not budget["ok"]:
@@ -242,7 +244,7 @@ def compute_next_action(
                 "halt work-generation or flip to PR execution mode."
             ),
             "targets": [],
-            "recommended_command": f"mallet next --lens {primary_lens} --mode pr",
+            "recommended_command": f"mallet next --lens {primary_lens} --mode pr{snap_flag}",
             "warnings": warnings,
             "details": budget,
         }
@@ -270,7 +272,7 @@ def compute_next_action(
             top_targets = [item["path"] for item in candidates[:5]]
             path_flags = " ".join(f"--path {p}" for p in (paths or []))
             lv_flag = f" --min-lens-version {resolved_min_lv}" if resolved_min_lv > 1 else ""
-            cmd = f"mallet scan --lens {candidate_lens}{lv_flag}" + (f" {path_flags}" if path_flags else "")
+            cmd = f"mallet scan --lens {candidate_lens}{lv_flag}{snap_flag}" + (f" {path_flags}" if path_flags else "")
             return {
                 "action": "audit_files",
                 "lens": candidate_lens,
@@ -295,7 +297,7 @@ def compute_next_action(
         "mode": mode,
         "reason": f"All tracked files across lens(es) {', '.join(checked_lenses)} are up_to_date or covered by open PRs.",
         "targets": [],
-        "recommended_command": "mallet status",
+        "recommended_command": f"mallet status{snap_flag}",
         "warnings": warnings,
         "details": {"checked_lenses": checked_lenses, "summary": last_summary},
     }

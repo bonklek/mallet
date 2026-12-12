@@ -116,6 +116,10 @@ class TestMonorepoFeedback(unittest.TestCase):
             scan_wt3 = json.loads(run_mallet("scan", "--lens", "bug-audit", "--snapshot", "worktree", *common).stdout)
             wt3_by_path = {f["path"]: f["status"] for f in scan_wt3["files"]}
             self.assertEqual(wt3_by_path["packages/web/src/app.ts"], "modified_since_audit")
+            next_wt3 = json.loads(
+                run_mallet("next", "--lens", "bug-audit", "--path", "packages/web/src/app.ts", "--snapshot", "worktree", *common).stdout
+            )
+            self.assertIn("--snapshot worktree", next_wt3["recommended_command"])
 
     def test_portable_state_uri_across_two_checkouts_with_zero_home_path_in_trailers(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
