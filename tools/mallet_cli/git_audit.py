@@ -236,7 +236,13 @@ def _display_path(path: Path, root: Path) -> str:
         return str(path.resolve())
 
 
-def init_repo(repo: Path | None = None, state_dir: Path | None = None) -> dict[str, Any]:
+def init_repo(
+    repo: Path | None = None,
+    state_dir: Path | None = None,
+    detect: bool = False,
+    ambition: str | None = None,
+    snapshot: str = "head",
+) -> dict[str, Any]:
     root = resolve_repo_root(repo, require_git=False)
     mallet_dir = resolve_state_dir(root, state_dir)
     created_dirs: list[str] = []
@@ -248,19 +254,51 @@ def init_repo(repo: Path | None = None, state_dir: Path | None = None) -> dict[s
         else:
             path.mkdir(parents=True, exist_ok=True)
 
+    detected_stack: dict[str, Any] | None = None
+    if detect:
+        from .autocritique import _detect_stack_and_oracles
+
+        ignore_patterns = load_ignore_patterns(root, state_dir=mallet_dir)
+        blobs = list_snapshot_blobs(root, snapshot=snapshot, ignore_patterns=ignore_patterns)
+        tracked_files = sorted(
+            rel for rel in blobs.keys() if not is_ignored(rel, ignore_patterns)
+        )
+        detected_stack = _detect_stack_and_oracles(root, tracked_files, mallet_dir)
+
     config_path = mallet_dir / "config.json"
     config_created = False
+    config_updated = False
     if not config_path.exists():
-        atomic_write_json(config_path, DEFAULT_CONFIG)
+        cfg = dict(DEFAULT_CONFIG)
+        if detected_stack is not None:
+            cfg["default_lenses"] = list(detected_stack["recommended_lenses"])
+            cfg["detected_stack"] = detected_stack
+        if ambition is not None:
+            cfg["ambition"] = ambition
+        atomic_write_json(config_path, cfg)
         config_created = True
+    elif detect or ambition is not None:
+        cfg = load_config(root, state_dir=mallet_dir)
+        if detected_stack is not None:
+            cfg["default_lenses"] = list(detected_stack["recommended_lenses"])
+            cfg["detected_stack"] = detected_stack
+        if ambition is not None:
+            cfg["ambition"] = ambition
+        atomic_write_json(config_path, cfg)
+        config_updated = True
 
-    return {
+    res: dict[str, Any] = {
         "repo": str(root),
         "state_dir": str(mallet_dir),
         "created_dirs": created_dirs,
         "config_path": _display_path(config_path, root),
         "config_created": config_created,
+        "config_updated": config_updated,
     }
+    if detected_stack is not None:
+        res["detected_stack"] = detected_stack
+        res["recommended_lenses"] = list(detected_stack["recommended_lenses"])
+    return res
 
 
 def load_config(repo: Path, state_dir: Path | None = None) -> dict[str, Any]:

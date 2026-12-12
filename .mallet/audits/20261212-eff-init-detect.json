@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "run_id": "20261212-eff-init-detect",
+  "lens": "efficiency",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-12T21:31:36Z",
+  "head_commit": "c154ef36f439fe7ba5182a22e518280f38f879f0",
+  "files": {
+    "tests/test_autocritique.py": "b1e94615a8501a921f1a7681ebb3efed73fe9bc0",
+    "tools/mallet_cli/cli.py": "77670b359fb01970bfc91b7bb394d053fdc28274",
+    "tools/mallet_cli/git_audit.py": "3099227e16efe61d08f83bd46a4559d0a863e46d"
+  },
+  "findings_summary": "Implemented mallet init --detect [--ambition] [--snapshot] reusing shared stack profiler and completed camp-strategic-workgen."
+}
