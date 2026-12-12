@@ -14,6 +14,7 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 from mallet_cli.benchmark_harness import run_interleaved_bench
+from mallet_cli.verifier_guard import compare_benchmarks
 
 
 class TestBenchmarkHarness(unittest.TestCase):
@@ -172,6 +173,65 @@ class TestBenchmarkHarness(unittest.TestCase):
                 min_effect_pct=float("nan"),
                 repo=self.repo,
             )
+
+    def test_hw_fingerprint_emitted_and_drift_detected_in_compare_benchmarks(self) -> None:
+        b_out = self.repo / "hw_base.json"
+        c_out = self.repo / "hw_cand.json"
+        noop = f"{sys.executable} -c 'pass'"
+        res = run_interleaved_bench(
+            baseline_cmd=noop,
+            candidate_cmd=noop,
+            runs=5,
+            baseline_out=b_out,
+            candidate_out=c_out,
+            repo=self.repo,
+        )
+        self.assertIn("hw_fingerprint", res)
+        self.assertEqual(len(res["hw_fingerprint"]["fingerprint_sha256"]), 64)
+        self.assertEqual(json.loads(b_out.read_text(encoding="utf-8"))["hw_fingerprint"], res["hw_fingerprint"])
+        self.assertEqual(json.loads(c_out.read_text(encoding="utf-8"))["hw_fingerprint"], res["hw_fingerprint"])
+        self.assertTrue(res["comparison"]["hw_compatibility"]["compatible"])
+        self.assertEqual(res["comparison"]["hw_compatibility"]["severity"], "none")
+        self.assertNotIn("warnings", res["comparison"])
+
+        # Soft drift (cpu_model / python_patch) emits warn + warnings[]
+        base_fp = {
+            "os": "linux",
+            "arch": "x86_64",
+            "cpu_count": 8,
+            "cpu_model": "AMD EPYC 7763",
+            "python_version": "3.12.1",
+            "python_major_minor": "3.12",
+            "python_patch": "1",
+            "fingerprint_sha256": "a" * 64,
+        }
+        soft_fp = dict(base_fp, cpu_model="AMD EPYC 9654", python_patch="4", python_version="3.12.4")
+        hard_fp = dict(base_fp, os="darwin", arch="arm64")
+
+        b_file = self.repo / "cmp_b.json"
+        c_soft = self.repo / "cmp_soft.json"
+        c_hard = self.repo / "cmp_hard.json"
+        b_file.write_text(json.dumps({"samples": [100.0, 100.1, 100.2, 99.9, 100.0], "hw_fingerprint": base_fp}), encoding="utf-8")
+        c_soft.write_text(json.dumps({"samples": [80.0, 80.1, 80.2, 79.9, 80.0], "hw_fingerprint": soft_fp}), encoding="utf-8")
+        c_hard.write_text(json.dumps({"samples": [80.0, 80.1, 80.2, 79.9, 80.0], "hw_fingerprint": hard_fp}), encoding="utf-8")
+
+        cmp_soft = compare_benchmarks(b_file, c_soft, min_runs=5, min_effect_pct=2.0, direction="minimize")
+        self.assertTrue(cmp_soft["hw_compatibility"]["compatible"])
+        self.assertEqual(cmp_soft["hw_compatibility"]["severity"], "warn")
+        self.assertTrue(cmp_soft.get("warnings"))
+
+        cmp_hard = compare_benchmarks(b_file, c_hard, min_runs=5, min_effect_pct=2.0, direction="minimize")
+        self.assertFalse(cmp_hard["hw_compatibility"]["compatible"])
+        self.assertEqual(cmp_hard["hw_compatibility"]["severity"], "mismatch")
+        self.assertTrue(any("mismatch" in w for w in cmp_hard.get("warnings", [])))
+
+        # Legacy payloads without hw_fingerprint remain unaffected
+        b_legacy = self.repo / "legacy_b.json"
+        c_legacy = self.repo / "legacy_c.json"
+        b_legacy.write_text(json.dumps([100.0, 100.1, 100.2, 99.9, 100.0]), encoding="utf-8")
+        c_legacy.write_text(json.dumps([80.0, 80.1, 80.2, 79.9, 80.0]), encoding="utf-8")
+        cmp_legacy = compare_benchmarks(b_legacy, c_legacy, min_runs=5, min_effect_pct=2.0, direction="minimize")
+        self.assertNotIn("hw_compatibility", cmp_legacy)
 
 
 if __name__ == "__main__":

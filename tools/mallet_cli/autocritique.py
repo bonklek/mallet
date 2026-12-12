@@ -216,6 +216,8 @@ def _count_source_loc(repo: Path, rel_path: str) -> int:
     if ext not in SOURCE_EXTENSIONS:
         return 0
     full = repo / rel_path
+    if full.is_symlink():
+        return 0
     try:
         st = full.stat()
         if st.st_size > MAX_LOC_FILE_BYTES or st.st_size == 0:

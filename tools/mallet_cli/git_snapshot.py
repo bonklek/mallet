@@ -269,38 +269,66 @@ def resolve_snapshot(snapshot: str | None, cfg: dict[str, Any] | None = None) ->
     return norm
 
 
+def _hash_symlink_blob(full: Path) -> str:
+    """Hash a symlink using exact Git symlink blob semantics without following the target."""
+    raw = os.fsencode(os.readlink(full))
+    return hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\x00" + raw).hexdigest()
+
+
 def _batch_hash_object(
     repo: Path,
     rel_paths: list[str],
     *,
     allow_vanished: bool = False,
 ) -> dict[str, str]:
-    """Compute git blob SHAs for repo-relative on-disk files in a single subprocess.
+    """Compute git blob SHAs for repo-relative on-disk files and symlinks.
 
-    When allow_vanished=True, files that disappear from disk between inventory and
-    hashing are dropped and the batch is retried (up to 3 attempts), while genuine
+    Symlinks (including dangling symlinks) are hashed directly via Git symlink blob
+    semantics without following the link target. Regular files are hashed in a single
+    `git hash-object --stdin-paths` subprocess.
+
+    When allow_vanished=True, files/symlinks that disappear from disk between inventory
+    and hashing are dropped and the batch is retried (up to 3 attempts), while genuine
     read failures on still-existing files raise GitError immediately.
     """
     if not rel_paths:
         return {}
-    if any("\n" in p or "\r" in p for p in rel_paths):
-        file_blobs: dict[str, str] = {}
-        for rel_path in rel_paths:
-            if allow_vanished and not (repo / rel_path).is_file():
+
+    result: dict[str, str] = {}
+    regular_paths: list[str] = []
+    for rel_path in rel_paths:
+        full = repo / rel_path
+        if full.is_symlink():
+            try:
+                result[rel_path] = _hash_symlink_blob(full)
+            except OSError as exc:
+                if allow_vanished and not full.is_symlink():
+                    continue
+                raise GitError(f"Failed to read symlink {rel_path}: {exc}") from exc
+        else:
+            regular_paths.append(rel_path)
+
+    if not regular_paths:
+        return result
+
+    if any("\n" in p or "\r" in p for p in regular_paths):
+        for rel_path in regular_paths:
+            full = repo / rel_path
+            if allow_vanished and not full.is_file():
                 continue
             try:
-                blob_proc = run_git(repo, ["hash-object", str(repo / rel_path)], check=True)
+                blob_proc = run_git(repo, ["hash-object", str(full)], check=True)
             except GitError:
-                if allow_vanished and not (repo / rel_path).is_file():
+                if allow_vanished and not full.is_file():
                     continue
                 raise
-            file_blobs[rel_path] = blob_proc.stdout.strip()
-        return file_blobs
+            result[rel_path] = blob_proc.stdout.strip()
+        return result
 
-    remaining = list(rel_paths)
+    remaining = list(regular_paths)
     for _attempt in range(3):
         if not remaining:
-            return {}
+            return result
         stdin_text = "\n".join(remaining) + "\n"
         proc = subprocess.run(
             ["git", "-C", str(repo), "hash-object", "--stdin-paths"],
@@ -316,10 +344,13 @@ def _batch_hash_object(
                 raise GitError(
                     f"git hash-object --stdin-paths returned {len(shas)} SHAs for {len(remaining)} files"
                 )
-            return dict(zip(remaining, shas))
+            result.update(zip(remaining, shas))
+            return result
 
         if allow_vanished:
-            still_present = [p for p in remaining if (repo / p).is_file()]
+            still_present = [
+                p for p in remaining if not (repo / p).is_symlink() and (repo / p).is_file()
+            ]
             if len(still_present) < len(remaining):
                 remaining = still_present
                 continue
@@ -370,7 +401,8 @@ def list_snapshot_blobs(
                 in_contracts = bool(c_pats) and any(_match_pattern(entry, cp) for cp in c_pats)
                 if not in_scope and not in_contracts:
                     continue
-            if (repo / entry).is_file():
+            full = repo / entry
+            if full.is_symlink() or full.is_file():
                 seen[entry] = None
     return _batch_hash_object(repo, sorted(seen.keys()), allow_vanished=True)
 

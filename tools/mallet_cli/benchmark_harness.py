@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .git_audit import atomic_write_json, resolve_repo_root
+from .hw_fingerprint import collect_hw_fingerprint
 from .verifier_guard import compare_benchmarks
 
 VALID_ORDERS = ("abba", "random")
@@ -150,12 +151,14 @@ def run_interleaved_bench(
         candidate_samples.append(trial_values["candidate"])
 
     metric_label = "stdout_value" if parse_stdout else "wall_time_ms"
+    hw_fingerprint = collect_hw_fingerprint()
     baseline_payload: dict[str, Any] = {
         "interleaved": True,
         "order": order,
         "direction": direction,
         "metric": metric_label,
         "command": baseline_cmd,
+        "hw_fingerprint": hw_fingerprint,
         "samples": baseline_samples,
     }
     candidate_payload: dict[str, Any] = {
@@ -164,6 +167,7 @@ def run_interleaved_bench(
         "direction": direction,
         "metric": metric_label,
         "command": candidate_cmd,
+        "hw_fingerprint": hw_fingerprint,
         "samples": candidate_samples,
     }
 
@@ -202,5 +206,6 @@ def run_interleaved_bench(
         "candidate_samples": candidate_samples,
         "baseline_out": str(b_out_abs) if b_out_abs is not None else None,
         "candidate_out": str(c_out_abs) if c_out_abs is not None else None,
+        "hw_fingerprint": hw_fingerprint,
         "comparison": comparison,
     }
