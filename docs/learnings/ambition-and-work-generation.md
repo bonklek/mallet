@@ -38,19 +38,23 @@ Left to default file-by-file scanning, autonomous coding swarms reliably degener
 
 ## Concrete Patterns Mallet Adopts
 
-1. **AREAS-Only Strategic Critique (`mallet-autocritique`)**:
-   - Strictly separates **high-level opportunity discovery** from coding. When no active campaign exists, the agent zooms out across repository purpose, architecture, hottest subsystems, test/CI critical paths, and external prior art to propose 3–5 structural **AREAS** with 5x–10x leverage.
+1. **Automated Strategic Profiling (`mallet autocritique` + `mallet-autocritique`)**:
+   - Strictly separates **high-level opportunity discovery** from coding. `mallet autocritique --repo <target>` deterministically computes stack/monorepo/oracle detection, subsystem leverage rollups (LOC, 90d churn, monoliths ≥ 500 LOC, uncovered lenses), single-pass git co-change coupling pairs, and 3–5 concrete candidate **AREAS** with ready-to-run `mallet campaign init` commands (also embedded as `details.strategic_dossier` inside `mallet next --ambition high|moonshot`).
 2. **Persistent Multi-Step Campaigns (`mallet campaign`)**:
    - Stored atomically in `.mallet/campaigns/<campaign-id>.json` (schema: [campaign.schema.json](../../schemas/campaign.schema.json)) and surfaced in `mallet status`.
    - Captures `title`, `area`, measurable `north_star`, `impact_tier` (`breakthrough | major | incremental`), `blast_radius` (`repo | subsystem | file`), `lenses[]`, `target_paths[]`, and ordered `milestones[]` (each with its own `lens`, executable `verify_cmd`, `issue_ref`, `status`, `pr_url`, and `outcome`).
    - Preserves **Ralph hygiene** without sacrificing ambition: the *campaign* is multi-PR and repo-wide, while each *milestone* remains a bounded, verifiable single-turn unit of work.
-3. **High-Ambition Turn Routing (`mallet next --ambition high`)**:
-   - Configurable repo-wide via `.mallet/config.json` (`default_ambition: "high"`) or per-invocation via `--ambition high`:
-     - If an active campaign has a `pending` or `in_progress` milestone, `mallet next` emits `action: "advance_campaign"` with the exact milestone and `recommended_command` — prioritizing north-star execution over random file scanning.
-     - If no active campaign and no `P0`/`breakthrough`/`major` claimable issue exists, `mallet next` emits `action: "run_autocritique"` pointing directly to [mallet-autocritique](../../skills/mallet-autocritique/SKILL.md) and `mallet campaign init`.
-4. **Anti-Triviality Impact Floor (`min_impact_tier`)**:
+3. **4-Tier Mechanical Ambition Ladder, Strategy Profiles & Per-Path Overlays (`mallet ambition`)**:
+   - Rather than a binary switch, Mallet compiles **4 ambition tiers** (`conservative | standard | high | moonshot`), **5 orthogonal strategy profiles** (`balanced | speed | hardening | modernize | cost`), **risk envelopes** (`allow_public_api_break`, `allow_schema_migration`, `allow_new_dependencies`, `max_files_per_pr`, `required_gates`), and **glob-keyed monorepo `path_policies`** into concrete mechanical gates (see [config-reference.md](../config-reference.md)):
+     - **`require_quantified_north_star`**: `campaign init` fails closed with `NORTH_STAR_NOT_QUANTIFIED` if `--north-star` lacks a numeric, comparative, or zero-defect target.
+     - **`min_impact_tier` & `min_blast_radius`**: enforced fail-closed across `campaign init` (`CAMPAIGN_IMPACT_TOO_LOW`, `CAMPAIGN_BLAST_RADIUS_TOO_NARROW`), `issue create`/`validate` (`ISSUE_TOO_MARGINAL`, `ISSUE_BLAST_RADIUS_TOO_NARROW`), `autocritique` AREA filtering, and `next` campaign/issue selection.
+     - **`min_churn_90d` & `prioritize_lenses`**: skips cold `never_audited` files and reorders lens queues by tier and strategy.
+     - **Anti-Drift Auto-Ratchet (`max_consecutive_incremental`)**: automatically forces `run_autocritique` after N consecutive file-level audits.
+     - **`plateau_escalation_after`**: tightens `mallet experiment init` plateau thresholds (`2` in `high`, `1` in `moonshot`).
+     - **`mallet ambition explain --path <p>`**: prints the exact provenance of every gate (`preset -> strategy -> repo_override -> path_overlay:<glob> -> cli_override`).
+4. **Anti-Triviality Impact & Blast-Radius Floors**:
    - Issues carry `impact_tier` (`breakthrough | major | incremental`), `blast_radius` (`repo | subsystem | file`), `expected_reward`, and optional `campaign_id` ([hillclimb-task.schema.json](../../schemas/hillclimb-task.schema.json)).
-   - Setting `min_impact_tier: "major"` in `.mallet/config.json` (or passing `--min-impact major` to `mallet issue create` / `mallet issue validate`) fails closed with **`ISSUE_TOO_MARGINAL`** on any low-value nit, forcing the agent to consolidate or escalate into a structural AREA / `mallet campaign`.
+   - `mallet issue create` and `mallet issue validate` inherit the effective path-aware `ambition_policy` floors (or explicit `--min-impact`), failing closed with `ISSUE_TOO_MARGINAL` or `ISSUE_BLAST_RADIUS_TOO_NARROW` on low-value nits.
    - `mallet issue list` ranks `breakthrough > major > incremental` alongside `P0 > P1 > P2` so high-reward work always drains first.
 
 ---
@@ -73,9 +77,12 @@ Left to default file-by-file scanning, autonomous coding swarms reliably degener
 - **Campaign Specifier Skill**: [mallet-campaign](../../skills/mallet-campaign/SKILL.md) (AREA → north star → verifiable milestones).
 - **Onboarding & Multiplayer**: [mallet-bootstrap](../../skills/mallet-bootstrap/SKILL.md) and [mallet-multiplayer](../../skills/mallet-multiplayer/SKILL.md).
 - **CLI Commands**:
-  - `mallet next --ambition high --format json` (`advance_campaign` / `run_autocritique`)
+  - `mallet init --detect --ambition high --repo <target>`
+  - `mallet autocritique [--path PREFIX...] [--ambition TIER] [--strategy STRATEGY] --format json`
+  - `mallet ambition show|explain|set|set-path|rm-path`
+  - `mallet next --ambition high --strategy speed --format json` (`advance_campaign` / `run_autocritique`)
   - `mallet campaign init --campaign-id <id> --title <t> --area <a> --north-star <ns> --impact-tier major --blast-radius subsystem`
   - `mallet campaign add-milestone|update-milestone|status|list|close`
   - `mallet issue create --impact-tier major --blast-radius subsystem --expected-reward "..." --campaign-id <id> --min-impact major ...`
   - `mallet issue validate <issue-file> --min-impact major`
-- **Companion Guides**: [token-roi-and-stopping.md](./token-roi-and-stopping.md), [ralph-mode.md](./ralph-mode.md), and [astra-persistent-mode.md](./astra-persistent-mode.md).
+- **Companion Guides**: [config-reference.md](../config-reference.md), [token-roi-and-stopping.md](./token-roi-and-stopping.md), [ralph-mode.md](./ralph-mode.md), and [astra-persistent-mode.md](./astra-persistent-mode.md).

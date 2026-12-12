@@ -13,19 +13,20 @@
    # Option C: Invoke directly with Python 3 (used in skill examples below)
    python3 <mallet>/tools/mallet.py status --repo /path/to/target-repo
    ```
-2. **Initialize your target repository**:
+2. **Initialize your target repository** (add `--detect` to auto-configure stack-matched lenses and `--ambition high` for structural campaigns):
    ```bash
-   python3 <mallet>/tools/mallet.py init --repo /path/to/target-repo
+   python3 <mallet>/tools/mallet.py init --detect --ambition high --repo /path/to/target-repo
    ```
-   This scaffolds `.mallet/{audits,research,locks,issues,experiments,campaigns}` and `.mallet/config.json`.
+   This scaffolds `.mallet/{audits,research,locks,issues,experiments,campaigns}` and `.mallet/config.json`. See [`docs/config-reference.md`](docs/config-reference.md) for all configuration keys.
    > Want a copy-pasteable end-to-end example? Follow [`docs/walkthrough.md`](docs/walkthrough.md) (both Exhaustible Lens and Continuous Metric Grinder cycles in Zero-Pollution `--state-dir` mode).
 3. **Give your agent or swarm its entrypoint**:
    - Point agents at [`AGENTS.md`](AGENTS.md) and start with [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md).
    - For multi-agent queues, add [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md).
-4. **Check environment readiness and ask `mallet next` for your deterministic next action** (use `--ambition high` to drive Autocritique → North-Star Campaigns before file-level scanning, with optional `--lenses` rotation):
+4. **Check environment readiness, profile structural hotspots, and ask `mallet next` for your deterministic next action**:
    ```bash
    python3 <mallet>/tools/mallet.py doctor --repo /path/to/target-repo
-   python3 <mallet>/tools/mallet.py next --ambition high --lenses bug-audit,security,reliability --repo /path/to/target-repo
+   python3 <mallet>/tools/mallet.py autocritique --repo /path/to/target-repo
+   python3 <mallet>/tools/mallet.py next --ambition high --strategy speed --repo /path/to/target-repo
    python3 <mallet>/tools/mallet.py scan --lens bug-audit --repo /path/to/target-repo
    ```
 5. **Verify, record provenance, and exit cleanly**:
@@ -40,7 +41,7 @@ If your target repository forbids committing `.mallet/` files into `main`, pass 
 ### Out-of-Band CI Enforcement, Ralph Outer Loop & Integrations
 Do not rely solely on self-policed checks inside an agent's writable workspace. Drop in Mallet's external verification, outer-loop, and runnable demo assets:
 - **GitHub Actions PR Gate (Target Repos)**: [`templates/ci/mallet-verify.yml`](templates/ci/mallet-verify.yml) — fail-closed CLI install (`MALLET_INSTALL_SPEC`), Zero-Pollution `--state-dir` (`MALLET_STATE_DIR`), `mallet status`, `mallet verify-lock check-all` (with trusted `MALLET_REQUIRED_LOCKS` / `MALLET_STRICT_LOCKS`), `mallet research check-stale`, and `Mallet-*` trailer checks on pull requests.
-- **Self-Hosted Mallet CI**: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — validates `mallet` itself on Python 3.11/3.12 (`unittest`, `pip install -e .`, `mallet --version`, `mallet doctor`, all 5 runnable demos, and all shell/integration adapter dry-runs).
+- **Self-Hosted Mallet CI**: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — validates `mallet` itself on Python 3.11/3.12 (parallel LPT test runner [`tools/run_tests.py`](tools/run_tests.py), strict `mallet verify-lock check-all --strict --require-lock mallet-core-invariants`, `pip install -e .`, `mallet --version`, `mallet doctor`, all 6 runnable demos in parallel, and all shell/integration adapter dry-runs).
 - **Git Pre-Push Hook**: [`templates/ci/pre-push-mallet.sh`](templates/ci/pre-push-mallet.sh) — copy to `.git/hooks/pre-push` for local pre-push enforcement.
 - **Ralph Outer-Loop Runner**: [`templates/loops/ralph-loop.sh`](templates/loops/ralph-loop.sh) — bounded, fresh-context automation loop with startup `mallet doctor`, `MAX_CONSECUTIVE_FAILURES` isolation, `MALLET_LENSES`/`MALLET_PATH_PREFIX`/`MALLET_FORGE_JSON`/`MALLET_PRS_JSON` plumbing, `issue_cap_reached` mode switching, and `mallet verify-lock check`.
 - **Harness Integrations**: [`integrations/README.md`](integrations/README.md) — ready-to-run adapters for Claude Code (Ralph loop), Gemini CLI (Ralph loop), Codex / Astra (persistent mode), cross-platform Python 3 ([`integrations/generic/run-mallet-loop.py`](integrations/generic/run-mallet-loop.py)), GitHub Actions nightly swarm, and parallel multi-worker swarms.
@@ -86,12 +87,34 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 | `privacy-audit` | Exhaustible | [`skills/mallet-privacy-audit/SKILL.md`](skills/mallet-privacy-audit/SKILL.md) | Sentinel PII / deletion / consent regression test failing → passing |
 | `ci-perf` | Hybrid | [`skills/mallet-ci-perf/SKILL.md`](skills/mallet-ci-perf/SKILL.md) | Locked test/check-count invariant + paired cold/warm CI duration delta |
 
+## Ambition & Strategy Control Plane
+
+Mallet enforces work direction mechanically via a **4-tier Ambition Ladder** (`conservative`, `standard`, `high`, `moonshot`), **5 orthogonal Strategy Profiles** (`balanced`, `speed`, `hardening`, `modernize`, `cost`), **risk envelopes**, and **per-path monorepo overlays** (`path_policies`):
+
+```bash
+# Inspect effective policy & provenance for any path
+python3 <mallet>/tools/mallet.py ambition explain --path packages/billing/ledger.ts --repo /path/to/target-repo
+
+# Configure repo-wide tier + strategy, or per-subsystem monorepo overlays
+python3 <mallet>/tools/mallet.py ambition set --tier high --strategy speed --repo /path/to/target-repo
+python3 <mallet>/tools/mallet.py ambition set-path "packages/billing/**" --tier conservative --strategy hardening --max-files-per-pr 3 --repo /path/to/target-repo
+python3 <mallet>/tools/mallet.py ambition set-path "packages/search/**" --tier moonshot --strategy speed --repo /path/to/target-repo
+```
+
+See [`docs/config-reference.md`](docs/config-reference.md) and [`docs/learnings/ambition-and-work-generation.md`](docs/learnings/ambition-and-work-generation.md) for all gates (`NORTH_STAR_NOT_QUANTIFIED`, `ISSUE_TOO_MARGINAL`, `ISSUE_BLAST_RADIUS_TOO_NARROW`, `min_churn_90d`, `plateau_escalation_after`, and `max_consecutive_incremental` auto-ratchet).
+
 ## CLI Reference (`tools/mallet.py`)
 
 ```bash
-python3 <mallet>/tools/mallet.py init [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py init [--detect] [--ambition conservative|standard|high|moonshot] [--snapshot head|worktree] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py doctor [--repo PATH] [--state-dir PATH] [--format text|json]
-python3 <mallet>/tools/mallet.py next [--lens LENS] [--lenses L1,L2,...] [--ambition high|standard] [--min-lens-version N] [--snapshot head|worktree] [--mode hybrid|pr|issue-only] [--path PREFIX...] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py autocritique [--snapshot head|worktree] [--path PREFIX...] [--max-areas 5] [--ambition TIER] [--strategy STRATEGY] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py ambition show [--ambition TIER] [--strategy STRATEGY] [--path PREFIX...] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py ambition explain [--ambition TIER] [--strategy STRATEGY] [--path PREFIX...] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py ambition set [--tier TIER] [--strategy STRATEGY] [--min-impact TIER] [--min-blast-radius R] [--require-campaign BOOL] [--require-quantified-north-star BOOL] [--allow-breaking-refactor BOOL] [--allow-public-api-break BOOL] [--allow-schema-migration BOOL] [--allow-new-dependencies BOOL] [--max-files-per-pr N] [--required-gates G...] [--min-churn N] [--min-file-loc N] [--prioritize-lenses L...] [--plateau-escalation-after N] [--max-consecutive-incremental N] [--reset-overrides] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py ambition set-path <glob> [--tier TIER] [--strategy STRATEGY] [policy knobs...] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py ambition rm-path <glob> [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py next [--lens LENS] [--lenses L1,L2,...] [--ambition conservative|standard|high|moonshot] [--strategy balanced|speed|hardening|modernize|cost] [--min-lens-version N] [--snapshot head|worktree] [--mode hybrid|pr|issue-only] [--path PREFIX...] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py status [--min-lens-version N] [--snapshot head|worktree] [--forge-json PATH] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py report [--forge-json PATH] [--prs-json PATH] [--format markdown|html|json] [--output PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py scan --lens <lens> [--snapshot head|worktree] [--path PREFIX...] [--history-depth N] [--repo PATH] [--state-dir PATH] [--min-lens-version N] [--format json|text] [--limit N]
@@ -131,6 +154,7 @@ python3 <mallet>/tools/mallet.py issue release <issue-file> --worker <id> [--pr-
 
 ## Documentation & Research Foundations
 
+- [`docs/config-reference.md`](docs/config-reference.md) — Complete `.mallet/config.json` schema reference (control plane, `path_policies`, `contract_dependencies`, snapshots, and lens versions).
 - [`docs/walkthrough.md`](docs/walkthrough.md) — Copy-pasteable end-to-end walkthroughs (Exhaustible Lens + Continuous Metric Grinder in Zero-Pollution mode).
 - [`docs/architecture.md`](docs/architecture.md) — Archetypes, 19-lens taxonomy, and Multiplayer Dual-Mode state machine.
 - [`docs/audit-provenance.md`](docs/audit-provenance.md) — `Mallet-*` git trailers, `refs/notes/mallet`, and blob-SHA incremental scanning.

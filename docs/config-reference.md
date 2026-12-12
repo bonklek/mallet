@@ -1,0 +1,98 @@
+# Mallet Configuration Reference (`.mallet/config.json`)
+
+This file lives at `<state-dir>/config.json` (by default `<repo>/.mallet/config.json`, or `<MALLET_STATE_DIR>/config.json` in Zero-Pollution mode). It is created by `mallet init` (or `mallet init --detect --ambition high`) and can be managed safely via `mallet ambition set|set-path|rm-path`.
+
+## Complete Example
+
+```json
+{
+  "version": 1,
+  "default_lenses": ["architecture", "efficiency", "ci-perf", "security", "bug-audit"],
+  "default_snapshot": "head",
+  "min_lens_version": 1,
+  "max_open_issues": 15,
+  "default_ambition": "high",
+  "ambition_policy": {
+    "strategy": "speed",
+    "min_impact_tier": "major",
+    "min_blast_radius": "subsystem",
+    "require_campaign": true,
+    "require_quantified_north_star": true,
+    "allow_breaking_refactor": true,
+    "allow_public_api_break": false,
+    "allow_schema_migration": true,
+    "allow_new_dependencies": true,
+    "max_files_per_pr": 40,
+    "required_gates": ["tests", "verify_lock"],
+    "min_churn_90d": 2,
+    "min_file_loc": 100,
+    "plateau_escalation_after": 2,
+    "max_consecutive_incremental": 3
+  },
+  "path_policies": {
+    "packages/billing/**": {
+      "tier": "conservative",
+      "strategy": "hardening",
+      "max_files_per_pr": 3,
+      "allow_public_api_break": false
+    },
+    "packages/search/**": {
+      "tier": "moonshot",
+      "strategy": "speed"
+    }
+  },
+  "contract_dependencies": {
+    "packages/api/**": ["packages/shared/schema.ts", "openapi/*.yaml"]
+  },
+  "ignore_patterns": [
+    ".mallet/**",
+    ".git/**",
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/build/**"
+  ]
+}
+```
+
+## Key-by-Key Reference
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `default_lenses` | `string[]` | `["bug-audit", "efficiency"]` | Default lens rotation queue when `--lens`/`--lenses` is omitted. Auto-populated by `mallet init --detect`. |
+| `default_snapshot` | `"head" \| "worktree"` | `"head"` | Default snapshot mode for `scan`, `status`, `next`, and `record-audit`. Use `"worktree"` for agents accumulating local edits before committing. |
+| `min_lens_version` | `int` | `1` | Minimum `lens_version` required for audited files to count as `up_to_date` in `scan`, `status`, and `next`. Raising this invalidates older audits. |
+| `max_open_issues` | `int` | `15` | Backpressure budget cap for `mallet issue budget-check` and `mallet next --mode issue-only`. |
+| `default_ambition` | `"conservative" \| "standard" \| "high" \| "moonshot"` | `"standard"` | Base ambition tier preset. Legacy `"ambition"` key is also honored when `default_ambition` is absent. |
+| `ambition_policy` | `object` | `{}` | Repo-wide overrides on top of `default_ambition`. Managed via `mallet ambition set`. |
+| `path_policies` | `Record<glob, object>` | `{}` | Glob-keyed monorepo overlays (most-specific matching glob wins). Managed via `mallet ambition set-path` / `rm-path` and inspected with `mallet ambition explain --path <p>`. |
+| `contract_dependencies` | `Record<glob, glob[]>` | `{}` | Opt-in dependency-aware audit invalidation: when any listed contract file's blob SHA changes, dependent files are reopened as `stale_dependency` in `scan`, `status`, and `next`. |
+| `ignore_patterns` | `string[]` | built-in list | Repo-relative globs excluded from scanning and profiling (combined with optional `.malletignore`). |
+
+## Ambition Tier Presets
+
+| Knob | `conservative` | `standard` | `high` | `moonshot` |
+|---|---|---|---|---|
+| `min_impact_tier` | `incremental` | `incremental` | `major` | `breakthrough` |
+| `min_blast_radius` | `file` | `file` | `subsystem` | `repo` |
+| `require_campaign` | `false` | `false` | `true` | `true` |
+| `require_quantified_north_star` | `false` | `false` | `true` | `true` |
+| `allow_breaking_refactor` | `false` | `false` | `true` | `true` |
+| `allow_public_api_break` | `false` | `false` | `false` | `true` |
+| `allow_schema_migration` | `false` | `false` | `true` | `true` |
+| `allow_new_dependencies` | `false` | `false` | `true` | `true` |
+| `max_files_per_pr` | `5` | `15` | `40` | `null` (unlimited) |
+| `required_gates` | `["tests"]` | `["tests"]` | `["tests", "verify_lock"]` | `["tests", "verify_lock", "benchmark_delta"]` |
+| `min_churn_90d` | `0` | `0` | `2` | `5` |
+| `min_file_loc` | `0` | `0` | `100` | `300` |
+| `plateau_escalation_after` | `3` | `3` | `2` | `1` |
+| `max_consecutive_incremental` | `null` | `null` | `3` | `0` |
+
+## Orthogonal Strategy Profiles (`--strategy`)
+
+| Strategy | Prioritized Lenses | Autocritique AREA Boost |
+|---|---|---|
+| `balanced` | Uses tier preset | Unchanged |
+| `speed` | `efficiency`, `ci-perf`, `query-perf`, `size-mem-grind`, `metric-grind` | CI/verification oracles → monolith decomposition → prior art |
+| `hardening` | `security`, `reliability`, `bug-audit`, `fuzz-pbt`, `formal-verify`, `mutation-test` | Cross-lens blind spots → co-change contracts → verification oracles |
+| `modernize` | `architecture`, `compat-audit`, `prior-art`, `efficiency` | Monolith decomposition → co-change contracts → prior art |
+| `cost` | `finops-grind`, `ci-perf`, `efficiency`, `size-mem-grind` | CI/verification oracles → blind spots → prior art |
