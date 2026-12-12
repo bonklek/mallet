@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from . import MALLET_VERSION
+from .redact import redact_text
 from .git_audit import (
     _display_path,
     _match_pattern,
@@ -537,6 +538,25 @@ def add_research_entry(
     if dead_end and not dead_end_reason:
         raise ValueError("--reason is required when recording a --dead-end.")
 
+    redaction_counts: dict[str, int] = {}
+    if summary is not None:
+        summary, f_sum = redact_text(summary)
+        for item in f_sum:
+            redaction_counts[item["kind"]] = redaction_counts.get(item["kind"], 0) + int(item["count"])
+    if evidence is not None:
+        evidence, f_ev = redact_text(evidence)
+        for item in f_ev:
+            redaction_counts[item["kind"]] = redaction_counts.get(item["kind"], 0) + int(item["count"])
+    if dead_end_reason is not None:
+        dead_end_reason, f_de = redact_text(dead_end_reason)
+        for item in f_de:
+            redaction_counts[item["kind"]] = redaction_counts.get(item["kind"], 0) + int(item["count"])
+    redactions = [
+        {"kind": kind, "count": count}
+        for kind, count in sorted(redaction_counts.items())
+        if count > 0
+    ]
+
     with state_lock(resolved_state, "research"):
         existing_path: Path | None = None
         existing_data: dict[str, Any] | None = None
@@ -618,7 +638,7 @@ def add_research_entry(
             data["updated_at"] = now
             atomic_write_json(existing_path, data)
 
-            return {
+            result: dict[str, Any] = {
                 "ok": True,
                 "action": action,
                 "id": canonical_id,
@@ -627,6 +647,9 @@ def add_research_entry(
                 "dead_end_added": dead_end_added,
                 "entry": data,
             }
+            if redactions:
+                result["redactions"] = redactions
+            return result
 
         if not title:
             raise ValueError(f"Creating a new research entry '{canonical_id}' requires --title.")
@@ -699,13 +722,16 @@ def add_research_entry(
         target_path = entry_path_for_id(root, canonical_id, state_dir=resolved_state)
         atomic_write_json(target_path, data)
 
-        return {
+        result = {
             "ok": True,
             "action": "created",
             "id": canonical_id,
             "path": _display_path(target_path, root),
             "entry": data,
         }
+        if redactions:
+            result["redactions"] = redactions
+        return result
 
 
 def check_research_file(

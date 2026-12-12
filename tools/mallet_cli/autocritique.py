@@ -19,6 +19,7 @@ from .ambition_policy import (
     meets_blast_radius_floor,
     meets_impact_floor,
 )
+from .codeowners import discover_codeowners, resolve_owner_paths
 from .git_audit import (
     _extract_manifest_files,
     _matches_path_scope,
@@ -289,6 +290,7 @@ def generate_autocritique_dossier(
     state_dir: Path | None = None,
     snapshot: str = "head",
     paths: list[str] | None = None,
+    owners: list[str] | None = None,
     max_areas: int = 5,
     ambition: str | None = None,
     strategy: str | None = None,
@@ -298,21 +300,39 @@ def generate_autocritique_dossier(
     resolved_state = resolve_state_dir(root, state_dir)
     cfg = load_config(root, state_dir=resolved_state)
     scoped_paths = [p for p in (paths or []) if p.strip()]
-    explained = explain_ambition_policy(
-        cfg,
-        cli_ambition=ambition,
-        cli_strategy=strategy,
-        paths=scoped_paths or None,
-    )
-    policy = explained["effective_policy"]
+    scoped_owners = list(dict.fromkeys(o.strip() for o in (owners or []) if o and o.strip()))
     ignore_patterns = load_ignore_patterns(root, state_dir=resolved_state)
 
     raw_blobs = list_snapshot_blobs(
         root,
         snapshot=snapshot,
-        paths=paths,
+        paths=None if scoped_owners else paths,
         ignore_patterns=ignore_patterns,
     )
+    all_non_ignored = sorted(
+        rel for rel in raw_blobs.keys() if not is_ignored(rel, ignore_patterns)
+    )
+    warnings: list[str] = []
+    unmatched_owners: list[str] = []
+    owner_file_set: set[str] = set()
+    if scoped_owners:
+        codeowners_path = discover_codeowners(root)
+        for owner in scoped_owners:
+            matched = resolve_owner_paths(root, owner, all_non_ignored)
+            if not matched:
+                unmatched_owners.append(owner)
+            else:
+                owner_file_set.update(matched)
+        if unmatched_owners:
+            if codeowners_path is None:
+                warnings.append(
+                    f"No CODEOWNERS file found; no files matched owner(s): {', '.join(unmatched_owners)}"
+                )
+            else:
+                warnings.append(
+                    f"No files matched owner(s): {', '.join(unmatched_owners)}"
+                )
+
     # Filter out ignored files and out-of-scope tracked files (list_snapshot_blobs keeps all tracked
     # files for rename detection in scan_repo, so the profiler must narrow its own inventory).
     blobs = {
@@ -320,11 +340,27 @@ def generate_autocritique_dossier(
         for rel, sha in raw_blobs.items()
         if not is_ignored(rel, ignore_patterns)
         and (not scoped_paths or _matches_path_scope(rel, scoped_paths))
+        and (not scoped_owners or rel in owner_file_set)
     }
     tracked_files = sorted(blobs.keys())
     unmatched_paths = [
-        p for p in scoped_paths if not any(_matches_path_scope(rel, [p]) for rel in tracked_files)
+        p for p in scoped_paths if not any(_matches_path_scope(rel, [p]) for rel in all_non_ignored)
     ]
+    if unmatched_paths:
+        warnings.append(f"No files matched path selector(s): {', '.join(unmatched_paths)}")
+    if scoped_owners and owner_file_set and scoped_paths and not unmatched_paths and not tracked_files:
+        warnings.append(
+            f"No files matched intersection of owner(s) ({', '.join(scoped_owners)}) "
+            f"and path(s) ({', '.join(scoped_paths)})"
+        )
+
+    explained = explain_ambition_policy(
+        cfg,
+        cli_ambition=ambition,
+        cli_strategy=strategy,
+        paths=scoped_paths or (tracked_files or None),
+    )
+    policy = explained["effective_policy"]
 
     churn_map, coupled_pairs = _compute_churn_and_cochange(root, set(tracked_files))
     stack = _detect_stack_and_oracles(root, tracked_files, resolved_state)
@@ -523,7 +559,7 @@ def generate_autocritique_dossier(
         )
 
     # AREA D: Missing locked verification / benchmark / CI speed oracles
-    if stack["missing_oracles"] or stack["has_ci"]:
+    if tracked_files and (stack["missing_oracles"] or stack["has_ci"]):
         oracles_desc = ", ".join(stack["missing_oracles"]) if stack["missing_oracles"] else "CI critical-path wall-clock"
         title = "Establish locked benchmark & CI wall-clock verification oracles"
         area_desc = (
@@ -560,7 +596,7 @@ def generate_autocritique_dossier(
         )
 
     # AREA E: Prior-art & SOTA capability benchmark (always gives an ambitious outward-looking lever)
-    if len(candidate_areas) < max_areas:
+    if tracked_files and len(candidate_areas) < max_areas:
         title = "Benchmark against external SOTA prior art and close top capability gaps"
         area_desc = "Survey top external implementations for this repository's core problem domain to identify 5-10x algorithmic or UX leaps."
         north_star = "Log >= 3 non-duplicated prior-art claims in .mallet/research/ and ship top structural upgrade"
@@ -632,6 +668,9 @@ def generate_autocritique_dossier(
         "policy_sources": explained["sources"],
         "scoped_paths": scoped_paths,
         "unmatched_paths": unmatched_paths,
+        "scoped_owners": scoped_owners,
+        "unmatched_owners": unmatched_owners,
+        "warnings": warnings,
         "summary": {
             "total_files": len(tracked_files),
             "total_source_loc": total_source_loc,

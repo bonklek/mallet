@@ -16,12 +16,14 @@ from .ambition_policy import (
 )
 from .autocritique import generate_autocritique_dossier
 from .campaign import list_campaigns
+from .codeowners import discover_codeowners, resolve_owner_paths
 from .experiment_ledger import list_experiments
 from .git_audit import (
     _all_contract_patterns,
     _matches_path_scope,
     _parse_lens_version,
     compute_git_churn_90d,
+    is_ignored,
     list_snapshot_blobs,
     load_config,
     load_ignore_patterns,
@@ -47,6 +49,7 @@ def _find_claimable_issues(
     forge_json: Path | None = None,
     prs_json: Path | None = None,
     paths: list[str] | None = None,
+    allowed_files: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Delegate claimable queue discovery to `issue_validator.list_issues` with optional `--path` scoping."""
     sig = inspect.signature(list_issues)
@@ -68,6 +71,9 @@ def _find_claimable_issues(
         scope_files = list(item.get("scope_files") or [])
         if scoped_paths:
             if not scope_files or not any(_matches_path_scope(sf, scoped_paths) for sf in scope_files):
+                continue
+        if allowed_files is not None:
+            if not scope_files or not any(sf in allowed_files for sf in scope_files):
                 continue
 
         target = str(item.get("path") or "")
@@ -141,6 +147,7 @@ def compute_next_action(
     lenses: str | None = None,
     mode: str = "hybrid",
     paths: list[str] | None = None,
+    owners: list[str] | None = None,
     forge_json: Path | None = None,
     prs_json: Path | None = None,
     repo: Path | None = None,
@@ -236,10 +243,97 @@ def compute_next_action(
         }
 
     scoped_paths = [p for p in (paths or []) if p.strip()]
+    scoped_owners = list(dict.fromkeys(o.strip() for o in (owners or []) if o and o.strip()))
     snap_flag = f" --snapshot {resolved_snapshot}" if resolved_snapshot != "head" else ""
     shared_blobs: dict[str, str] | None = None
     unmatched_paths: list[str] = []
-    if scoped_paths:
+    unmatched_owners: list[str] = []
+    effective_owner_set: set[str] | None = None
+
+    if scoped_owners:
+        ignore_patterns = load_ignore_patterns(root, state_dir=resolved_state)
+        all_snapshot_blobs = list_snapshot_blobs(
+            root,
+            snapshot=resolved_snapshot,
+            paths=None,
+            ignore_patterns=ignore_patterns,
+            contract_patterns=_all_contract_patterns(cfg),
+        )
+        non_ignored_tracked = sorted(
+            rel for rel in all_snapshot_blobs.keys() if not is_ignored(rel, ignore_patterns)
+        )
+        codeowners_path = discover_codeowners(root)
+        owner_file_set: set[str] = set()
+        for owner in scoped_owners:
+            matched = resolve_owner_paths(root, owner, non_ignored_tracked)
+            if not matched:
+                unmatched_owners.append(owner)
+            else:
+                owner_file_set.update(matched)
+        if unmatched_owners:
+            if codeowners_path is None:
+                warnings.append(
+                    f"No CODEOWNERS file found; no files matched owner(s): {', '.join(unmatched_owners)}"
+                )
+            else:
+                warnings.append(f"No files matched owner(s): {', '.join(unmatched_owners)}")
+        if scoped_paths:
+            unmatched_paths = [
+                p for p in scoped_paths if not any(_matches_path_scope(rel, [p]) for rel in all_snapshot_blobs)
+            ]
+            if unmatched_paths:
+                warnings.append(
+                    f"No files matched path selector(s): {', '.join(unmatched_paths)}"
+                )
+            effective_owner_set = {
+                rel for rel in owner_file_set if _matches_path_scope(rel, scoped_paths)
+            }
+            if owner_file_set and not unmatched_paths and not effective_owner_set:
+                warnings.append(
+                    f"No files matched intersection of owner(s) ({', '.join(scoped_owners)}) "
+                    f"and path(s) ({', '.join(scoped_paths)})"
+                )
+        else:
+            effective_owner_set = owner_file_set
+
+        if not effective_owner_set:
+            status_cmd = f"mallet status{snap_flag}"
+            if unmatched_owners and not owner_file_set:
+                stop_reason = (
+                    f"No files matched selected owner(s): {', '.join(unmatched_owners)} "
+                    f"(check CODEOWNERS / --owner selector; '{status_cmd}' shows full-repository coverage)."
+                )
+            else:
+                stop_reason = (
+                    f"No files matched intersection of owner(s) ({', '.join(scoped_owners)}) "
+                    f"and path(s) ({', '.join(scoped_paths)}) "
+                    f"('{status_cmd}' shows full-repository coverage)."
+                )
+            return {
+                "action": "stop",
+                "lens": primary_lens,
+                "mode": mode,
+                "ambition": resolved_ambition,
+                "ambition_policy": policy,
+                "reason": stop_reason,
+                "targets": [],
+                "recommended_command": status_cmd,
+                "warnings": warnings,
+                "details": {
+                    "checked_lenses": lens_queue,
+                    "scoped_paths": scoped_paths,
+                    "unmatched_paths": unmatched_paths,
+                    "scoped_owners": scoped_owners,
+                    "unmatched_owners": unmatched_owners,
+                    "scope_complete_only": False,
+                    "recommended_command_scope": "repository",
+                },
+            }
+
+        shared_blobs = {
+            rel: sha for rel, sha in all_snapshot_blobs.items() if rel in effective_owner_set
+        }
+    elif scoped_paths:
         shared_blobs = list_snapshot_blobs(
             root,
             snapshot=resolved_snapshot,
@@ -288,7 +382,10 @@ def compute_next_action(
             if not meets_blast_radius_floor(camp.get("blast_radius"), policy["min_blast_radius"]):
                 continue
             camp_targets = [t for t in (camp.get("target_paths") or []) if isinstance(t, str) and t.strip()]
-            if matched_scoped and camp_targets:
+            if effective_owner_set is not None and camp_targets:
+                if not any(_matches_path_scope(f, camp_targets) for f in effective_owner_set):
+                    continue
+            elif matched_scoped and camp_targets:
                 # Only advance a scoped campaign if its target_paths overlap the caller's --path scope
                 overlaps = any(
                     _matches_path_scope(ct.rstrip("/"), matched_scoped)
@@ -322,6 +419,8 @@ def compute_next_action(
                         "milestone": ms,
                         "scoped_paths": scoped_paths,
                         "unmatched_paths": unmatched_paths,
+                        "scoped_owners": scoped_owners,
+                        "unmatched_owners": unmatched_owners,
                     },
                 }
 
@@ -339,6 +438,7 @@ def compute_next_action(
             forge_json=forge_json,
             prs_json=prs_json,
             paths=paths,
+            allowed_files=effective_owner_set,
         )
         if claimable:
             if policy["min_impact_tier"] != "incremental" or policy["min_blast_radius"] != "file":
@@ -401,6 +501,7 @@ def compute_next_action(
             state_dir=resolved_state,
             snapshot=resolved_snapshot,
             paths=matched_scoped or None,
+            owners=scoped_owners or None,
             max_areas=3,
             ambition=resolved_ambition,
             strategy=policy["strategy"],
@@ -438,6 +539,8 @@ def compute_next_action(
                 "matched_path_policy": matched_path_policy,
                 "scoped_paths": scoped_paths,
                 "unmatched_paths": unmatched_paths,
+                "scoped_owners": scoped_owners,
+                "unmatched_owners": unmatched_owners,
                 "strategic_dossier": {
                     "summary": dossier["summary"],
                     "stack": dossier["stack"],
@@ -504,8 +607,10 @@ def compute_next_action(
         if candidates:
             top_targets = [item["path"] for item in candidates[:5]]
             path_flags = " ".join(f"--path {p}" for p in (paths or []))
+            owner_flags = " ".join(f"--owner {o}" for o in scoped_owners)
             lv_flag = f" --min-lens-version {resolved_min_lv}" if resolved_min_lv > 1 else ""
-            cmd = f"mallet scan --lens {candidate_lens}{lv_flag}{snap_flag}" + (f" {path_flags}" if path_flags else "")
+            extra_flags = " ".join(f for f in (path_flags, owner_flags) if f)
+            cmd = f"mallet scan --lens {candidate_lens}{lv_flag}{snap_flag}" + (f" {extra_flags}" if extra_flags else "")
             return {
                 "action": "audit_files",
                 "lens": candidate_lens,
@@ -526,6 +631,8 @@ def compute_next_action(
                     "filtered_by_min_churn": filtered_by_churn,
                     "scoped_paths": scoped_paths,
                     "unmatched_paths": unmatched_paths,
+                    "scoped_owners": scoped_owners,
+                    "unmatched_owners": unmatched_owners,
                 },
             }
 
@@ -560,7 +667,9 @@ def compute_next_action(
             "summary": last_summary,
             "scoped_paths": scoped_paths,
             "unmatched_paths": unmatched_paths,
-            "scope_complete_only": bool(scoped_paths) and not no_files_matched,
+            "scoped_owners": scoped_owners,
+            "unmatched_owners": unmatched_owners,
+            "scope_complete_only": bool(scoped_paths or scoped_owners) and not no_files_matched,
             "recommended_command_scope": "repository",
         },
     }

@@ -57,7 +57,11 @@ _RULES: tuple[tuple[str, re.Pattern[str], str], ...] = (
     (
         "home_path",
         re.compile(
-            r"(?<![A-Za-z0-9_])(?:/(?:Users|home)/[^/\s\"'<>|`]+|[A-Za-z]:[/\\]Users[/\\][^/\\\s\"'<>|`]+)"
+            r"(?<![A-Za-z0-9_])(?:"
+            r"/(?:Users|home)/(?:[^\s/\\:\"'<>|`]+(?: [^\s/\\:\"'<>|`]+){1,3}(?=/)|[^\s/\\\"'<>|`]+)"
+            r"|"
+            r"[A-Za-z]:[/\\]Users[/\\](?:[^\s/\\:\"'<>|`]+(?: [^\s/\\:\"'<>|`]+){1,3}(?=[/\\])|[^\s/\\\"'<>|`]+)"
+            r")"
         ),
         "[REDACTED:home_path]",
     ),
@@ -91,6 +95,22 @@ def redact_text(text: str) -> tuple[str, list[dict[str, Any]]]:
     return redacted, _merge_counts(counts)
 
 
+def _disambiguate_redacted_key(key: str, used: set[Any]) -> str:
+    n = 2
+    if key.endswith("]") and "[REDACTED:" in key:
+        prefix = key[:-1]
+        while True:
+            cand = f"{prefix}#{n}]"
+            if cand not in used:
+                return cand
+            n += 1
+    while True:
+        cand = f"{key}#{n}"
+        if cand not in used:
+            return cand
+        n += 1
+
+
 def _redact_recursive(obj: Any, counts: dict[str, int]) -> Any:
     if isinstance(obj, str):
         redacted, findings = redact_text(obj)
@@ -103,10 +123,27 @@ def _redact_recursive(obj: Any, counts: dict[str, int]) -> Any:
     if isinstance(obj, tuple):
         return tuple(_redact_recursive(item, counts) for item in obj)
     if isinstance(obj, dict):
-        out: dict[Any, Any] = {}
+        # Pre-compute redacted keys and reserve all unchanged keys so redacted keys never clobber them.
+        entries: list[tuple[Any, Any, Any]] = []
+        unchanged_keys: set[Any] = set()
         for k, v in obj.items():
             new_k = _redact_recursive(k, counts) if isinstance(k, str) else k
-            out[new_k] = _redact_recursive(v, counts)
+            if new_k == k:
+                unchanged_keys.add(k)
+            entries.append((k, new_k, v))
+
+        used_keys: set[Any] = set(unchanged_keys)
+        out: dict[Any, Any] = {}
+        for k, new_k, v in entries:
+            if new_k == k:
+                final_k = k
+            elif new_k not in used_keys:
+                final_k = new_k
+                used_keys.add(final_k)
+            else:
+                final_k = _disambiguate_redacted_key(str(new_k), used_keys)
+                used_keys.add(final_k)
+            out[final_k] = _redact_recursive(v, counts)
         return out
     return obj
 
