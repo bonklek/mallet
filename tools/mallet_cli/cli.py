@@ -9,6 +9,18 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .campaign import (
+    VALID_BLAST_RADII,
+    VALID_CAMPAIGN_STATUSES,
+    VALID_IMPACT_TIERS,
+    VALID_MILESTONE_STATUSES,
+    add_milestone,
+    close_campaign,
+    get_campaign_status,
+    init_campaign,
+    list_campaigns,
+    update_milestone,
+)
 from .doctor import run_doctor
 from .experiment_ledger import (
     VALID_DIRECTIONS,
@@ -19,7 +31,7 @@ from .experiment_ledger import (
 )
 from .git_audit import GitError, VALID_SNAPSHOTS, compact_audits, init_repo, record_audit, scan_repo
 from .issue_validator import check_issue_budget, claim_issue, release_issue, validate_issue
-from .next_action import VALID_NEXT_MODES, compute_next_action
+from .next_action import VALID_AMBITIONS, VALID_NEXT_MODES, compute_next_action
 from .report import write_or_render_report
 from .research_dedup import (
     VALID_DEAD_END_STATUSES,
@@ -199,6 +211,34 @@ def _render_experiment_list_text(data: dict[str, Any]) -> str:
             f"iters={exp.get('total_iterations')}, esc={exp.get('recommended_escalation')})"
         )
     return "\n".join(lines)
+
+
+def _render_campaign_text(data: dict[str, Any]) -> str:
+    if "campaigns" in data:
+        runs = data["campaigns"]
+        if not runs:
+            return "No campaigns found."
+        lines = [f"Campaigns ({len(runs)}):"]
+        for c in runs:
+            lines.append(
+                f"  {c['campaign_id']} [{c.get('status', 'active')}] ({c.get('impact_tier')}/{c.get('blast_radius')}) "
+                f"{c.get('completed_milestones', 0)}/{c.get('total_milestones', 0)} milestones — {c.get('title')}"
+            )
+        return "\n".join(lines)
+    if "milestone" in data and "summary" in data:
+        ms = data["milestone"]
+        return f"Campaign {data['campaign_id']} milestone #{ms['index']} [{ms['status']}]: {ms['title']}"
+    if "milestones" in data:
+        lines = [
+            f"Campaign {data['campaign_id']} [{data['status']}] ({data['impact_tier']}/{data['blast_radius']}): {data['title']}",
+            f"  Area:       {data['area']}",
+            f"  North Star: {data['north_star']}",
+            f"  Progress:   {data['completed_milestones']}/{data['total_milestones']} ({data['progress_pct']}%)",
+        ]
+        for ms in data["milestones"]:
+            lines.append(f"    [{ms['index']}] ({ms['status']}) [{ms['lens']}] {ms['title']}")
+        return "\n".join(lines)
+    return f"Campaign {data.get('campaign_id')} -> {data.get('status', 'ok')} ({data.get('path', '')})"
 
 
 def _render_lock_create_text(data: dict[str, Any]) -> str:
@@ -408,6 +448,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_next.add_argument("--mode", choices=VALID_NEXT_MODES, default="hybrid")
     p_next.add_argument("--min-lens-version", type=int, default=None, help="Minimum lens_version required before files are considered up_to_date.")
     p_next.add_argument("--snapshot", choices=VALID_SNAPSHOTS, default=None, help="Evaluate against HEAD or on-disk worktree.")
+    p_next.add_argument("--ambition", choices=VALID_AMBITIONS, default=None, help="Routing ambition: 'high' prioritizes campaigns & autocritique over file-level nits.")
     p_next.add_argument("--path", dest="paths", action="append", default=None, help="Subtree prefix or glob (repeatable).")
     p_next.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues.")
     p_next.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs.")
@@ -637,6 +678,52 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp_diff.add_argument("--island-b", required=True, help="Second island name.")
     _add_common_state_args(p_exp_diff)
 
+    # mallet campaign
+    p_camp = subparsers.add_parser("campaign", help="Manage high-ambition multi-milestone campaigns from strategic AREAS.")
+    camp_sub = p_camp.add_subparsers(dest="camp_cmd", required=True)
+
+    p_camp_init = camp_sub.add_parser("init", help="Initialize a new strategic campaign.")
+    p_camp_init.add_argument("--campaign-id", required=True, help="Unique campaign ID.")
+    p_camp_init.add_argument("--title", required=True, help="Campaign title.")
+    p_camp_init.add_argument("--area", required=True, help="Strategic AREA this campaign addresses.")
+    p_camp_init.add_argument("--north-star", required=True, help="Measurable north-star target outcome.")
+    p_camp_init.add_argument("--impact-tier", choices=VALID_IMPACT_TIERS, default="major")
+    p_camp_init.add_argument("--blast-radius", choices=VALID_BLAST_RADII, default="subsystem")
+    p_camp_init.add_argument("--lenses", nargs="*", default=None, help="Planned lenses for this campaign.")
+    p_camp_init.add_argument("--target-paths", nargs="*", default=None, help="Target repo paths/subsystems.")
+    _add_common_state_args(p_camp_init)
+
+    p_camp_add = camp_sub.add_parser("add-milestone", help="Append a milestone to an active campaign.")
+    p_camp_add.add_argument("--campaign-id", required=True, help="Campaign ID.")
+    p_camp_add.add_argument("--title", required=True, help="Milestone title.")
+    p_camp_add.add_argument("--lens", required=True, help="Mallet lens executing this milestone.")
+    p_camp_add.add_argument("--verify-cmd", default=None, help="Objective verification command.")
+    p_camp_add.add_argument("--issue-ref", default=None, help="Linked issue path or URL.")
+    p_camp_add.add_argument("--status", choices=VALID_MILESTONE_STATUSES, default="pending")
+    _add_common_state_args(p_camp_add)
+
+    p_camp_upd = camp_sub.add_parser("update-milestone", help="Update a milestone's status, PR URL, or outcome.")
+    p_camp_upd.add_argument("--campaign-id", required=True, help="Campaign ID.")
+    p_camp_upd.add_argument("--index", type=int, required=True, help="Zero-based milestone index.")
+    p_camp_upd.add_argument("--status", choices=VALID_MILESTONE_STATUSES, required=True)
+    p_camp_upd.add_argument("--pr-url", default=None, help="PR URL implementing the milestone.")
+    p_camp_upd.add_argument("--outcome", default=None, help="Measured outcome summary.")
+    _add_common_state_args(p_camp_upd)
+
+    p_camp_st = camp_sub.add_parser("status", help="Inspect a campaign's progress and next pending milestone.")
+    p_camp_st.add_argument("--campaign-id", required=True, help="Campaign ID.")
+    _add_common_state_args(p_camp_st)
+
+    p_camp_ls = camp_sub.add_parser("list", help="List campaigns with optional lifecycle status filter.")
+    p_camp_ls.add_argument("--status", choices=VALID_CAMPAIGN_STATUSES, default=None)
+    _add_common_state_args(p_camp_ls)
+
+    p_camp_cl = camp_sub.add_parser("close", help="Mark a campaign as completed or archived.")
+    p_camp_cl.add_argument("--campaign-id", required=True, help="Campaign ID.")
+    p_camp_cl.add_argument("--status", choices=("completed", "archived"), default="completed")
+    p_camp_cl.add_argument("--reason", default=None, help="Close rationale.")
+    _add_common_state_args(p_camp_cl)
+
     # mallet issue
     p_iss = subparsers.add_parser("issue", help="Validate issues, check budgets, and manage multiplayer claim leases.")
     iss_sub = p_iss.add_subparsers(dest="issue_cmd", required=True)
@@ -646,6 +733,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_iss_val.add_argument("--issues-dir", type=Path, default=None, help="Directory of existing issues to check.")
     p_iss_val.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues (`gh issue list --json`).")
     p_iss_val.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs (`gh pr list --json`).")
+    p_iss_val.add_argument("--min-impact", choices=VALID_IMPACT_TIERS, default=None, help="Minimum required impact_tier (anti-triviality floor).")
     _add_common_state_args(p_iss_val)
 
     p_iss_budget = iss_sub.add_parser("budget-check", help="Check whether open issue count has reached max_open cap.")
@@ -682,6 +770,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_iss_create.add_argument("--acceptance", required=True, help="Acceptance criteria.")
     p_iss_create.add_argument("--verify-cmd", required=True, help="Verification command.")
     p_iss_create.add_argument("--priority", choices=("P0", "P1", "P2", "P3"), default="P1")
+    p_iss_create.add_argument("--impact-tier", choices=VALID_IMPACT_TIERS, default=None, help="Expected impact tier (breakthrough|major|incremental).")
+    p_iss_create.add_argument("--blast-radius", choices=VALID_BLAST_RADII, default=None, help="Expected blast radius (repo|subsystem|file).")
+    p_iss_create.add_argument("--expected-reward", default=None, help="Quantified expected reward.")
+    p_iss_create.add_argument("--campaign-id", default=None, help="Linked campaign ID.")
+    p_iss_create.add_argument("--min-impact", choices=VALID_IMPACT_TIERS, default=None, help="Minimum required impact_tier (anti-triviality floor).")
     p_iss_create.add_argument("--evidence-type", default="repro_test")
     p_iss_create.add_argument("--out-of-scope", default=None, help="Explicit out-of-scope note.")
     p_iss_create.add_argument("--output", type=Path, default=None, help="Explicit output file path.")
@@ -768,6 +861,7 @@ def main(argv: list[str] | None = None) -> int:
                 max_age_days=args.max_age_days,
                 min_lens_version=args.min_lens_version,
                 snapshot=args.snapshot,
+                ambition=args.ambition,
             )
             _emit(res, args.format, _render_next_text)
             return 0
@@ -1068,16 +1162,89 @@ def main(argv: list[str] | None = None) -> int:
                 _emit(res, args.format, _render_experiment_diff_text)
                 return 0
 
+        if args.command == "campaign":
+            if args.camp_cmd == "init":
+                res = init_campaign(
+                    campaign_id=args.campaign_id,
+                    title=args.title,
+                    area=args.area,
+                    north_star=args.north_star,
+                    impact_tier=args.impact_tier,
+                    blast_radius=args.blast_radius,
+                    lenses=args.lenses,
+                    target_paths=args.target_paths,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_campaign_text)
+                return 0
+
+            if args.camp_cmd == "add-milestone":
+                res = add_milestone(
+                    campaign_id=args.campaign_id,
+                    title=args.title,
+                    lens=args.lens,
+                    verify_cmd=args.verify_cmd,
+                    issue_ref=args.issue_ref,
+                    status=args.status,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_campaign_text)
+                return 0
+
+            if args.camp_cmd == "update-milestone":
+                res = update_milestone(
+                    campaign_id=args.campaign_id,
+                    index=args.index,
+                    status=args.status,
+                    pr_url=args.pr_url,
+                    outcome=args.outcome,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_campaign_text)
+                return 0
+
+            if args.camp_cmd == "status":
+                res = get_campaign_status(
+                    campaign_id=args.campaign_id,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_campaign_text)
+                return 0
+
+            if args.camp_cmd == "list":
+                runs = list_campaigns(repo=args.repo, state_dir=state_dir, status_filter=args.status)
+                res = {"count": len(runs), "status_filter": args.status, "campaigns": runs}
+                _emit(res, args.format, _render_campaign_text)
+                return 0
+
+            if args.camp_cmd == "close":
+                res = close_campaign(
+                    campaign_id=args.campaign_id,
+                    status=args.status,
+                    reason=args.reason,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_campaign_text)
+                return 0
+
         if args.command == "issue":
             if args.issue_cmd == "validate":
-                res = validate_issue(
-                    issue_file=args.issue_file,
-                    repo=args.repo,
-                    issues_dir=args.issues_dir,
-                    state_dir=state_dir,
-                    forge_json=args.forge_json,
-                    prs_json=args.prs_json,
-                )
+                val_kwargs: dict[str, Any] = {
+                    "issue_file": args.issue_file,
+                    "repo": args.repo,
+                    "issues_dir": args.issues_dir,
+                    "state_dir": state_dir,
+                    "forge_json": args.forge_json,
+                    "prs_json": args.prs_json,
+                }
+                if args.min_impact is not None:
+                    val_kwargs["min_impact_tier"] = args.min_impact
+                res = validate_issue(**val_kwargs)
                 _emit(res, args.format, _render_issue_validate_text)
                 return 0 if res["valid"] else 1
 
@@ -1149,6 +1316,16 @@ def main(argv: list[str] | None = None) -> int:
                 }
                 if args.ignore_budget:
                     create_kwargs["ignore_budget"] = True
+                if args.impact_tier is not None:
+                    create_kwargs["impact_tier"] = args.impact_tier
+                if args.blast_radius is not None:
+                    create_kwargs["blast_radius"] = args.blast_radius
+                if args.expected_reward is not None:
+                    create_kwargs["expected_reward"] = args.expected_reward
+                if args.campaign_id is not None:
+                    create_kwargs["campaign_id"] = args.campaign_id
+                if args.min_impact is not None:
+                    create_kwargs["min_impact_tier"] = args.min_impact
                 res = create_issue(**create_kwargs)
                 print(json.dumps(res, indent=2))
                 return 0 if res.get("ok", True) else 2

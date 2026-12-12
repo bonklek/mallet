@@ -22,7 +22,7 @@ Not all improvement work terminates the same way. Treating an exhaustible audit 
 
 ## 2. The 19-Lens Taxonomy
 
-Each lens isolates a single quality dimension with its own audit provenance namespace (`Mallet-Lens: <lens>`) and verification gate (plus 2 orchestration meta-skills: `mallet-bootstrap` and `mallet-multiplayer` = 21 total skills):
+Each lens isolates a single quality dimension with its own audit provenance namespace (`Mallet-Lens: <lens>`) and verification gate (plus 4 orchestration & strategic-planning meta-skills: `mallet-bootstrap`, `mallet-autocritique`, `mallet-campaign`, and `mallet-multiplayer` = 23 total skills):
 
 | # | Lens | Archetype | Focus | Primary Gate | Skill |
 |---|---|---|---|---|---|
@@ -87,15 +87,22 @@ Single-file blob-SHA scanning catches localized defects, but emergent bugs (lock
 - Whenever `mallet scan` flags a file as `modified_since_audit`, agents MUST run a **Cross-File / Boundary Audit Pass**: inspect direct callers, callees, and shared-state neighbors (locks, schemas, authz middleware, IPC/FFI types) alongside the modified file.
 - Record cross-file audits with `scope_type: "subsystem"` (`mallet record-audit --scope-type subsystem ...`) listing all files in the inspected boundary.
 
+### High-Ambition Work-Generation Engine (Autocritique → Campaign → Impact Floor)
+File-level scanning alone can trap autonomous agents in low-ROI local nits. Setting `--ambition high` (or `"default_ambition": "high"` + `"min_impact_tier": "major"` in `.mallet/config.json`) activates a 3-stage strategic loop before file-level scanning:
+1. **Autocritique ([`mallet-autocritique`](../skills/mallet-autocritique/SKILL.md))**: When no active campaign or `P0`/`major`/`breakthrough` issue exists, `mallet next --ambition high` emits `action: "run_autocritique"`, directing the agent to zoom out and surface 3–5 subsystem/repo-wide **AREAS** for 10x rewards.
+2. **Campaign ([`mallet-campaign`](../skills/mallet-campaign/SKILL.md))**: Converts the top AREA into a tracked `.mallet/campaigns/<id>.json` ledger (`mallet campaign init|add-milestone|update-milestone|close`) with a measurable `north_star` and ordered milestones. While milestones remain `pending` or `in_progress`, `mallet next --ambition high` emits `action: "advance_campaign"`.
+3. **Anti-Triviality Impact Floor (`min_impact_tier`)**: `mallet issue create` and `mallet issue validate` enforce `--min-impact breakthrough|major|incremental` (failing closed with `ISSUE_TOO_MARGINAL` on low-ROI nits so agents consolidate or escalate into structural campaigns). See [`docs/learnings/ambition-and-work-generation.md`](learnings/ambition-and-work-generation.md).
+
 ## 4. Shared Memory & Guardrails
 
-Mallet replaces fragile chat history with three durable repository artifacts under `.mallet/`:
+Mallet replaces fragile chat history with durable repository artifacts under `.mallet/`:
 
 | Directory | Purpose | Backing Tool / Schema |
 |---|---|---|
 | `.mallet/audits/` | Per-run `{path: blob_sha}` audit manifests | `mallet scan`, `mallet record-audit`, [`audit-manifest.schema.json`](../schemas/audit-manifest.schema.json) |
+| `.mallet/campaigns/` | High-ambition north-star campaigns & milestones | `mallet campaign`, `mallet next --ambition high`, [`campaign.schema.json`](../schemas/campaign.schema.json) |
 | `.mallet/research/` | Canonical `domain/slug` claims, `evidence[]`, `dead_ends[]` | `mallet research lookup/add`, [`research-claim.schema.json`](../schemas/research-claim.schema.json) |
-| `.mallet/locks/` | SHA-256 locks for immutable verifiers & benchmarks | `mallet verify-lock create/check`, [`verifier-contract.schema.json`](../schemas/verifier-contract.schema.json) |
+| `.mallet/locks/` | SHA-256 locks for immutable verifiers & benchmarks | `mallet verify-lock create/check/run`, [`verifier-contract.schema.json`](../schemas/verifier-contract.schema.json) |
 
 ### 3-Tier Plateau Escalation
 Every skill enforces the same anti-spinning protocol when 2–3 consecutive attempts fail to advance:

@@ -46,8 +46,24 @@ _CANONICAL_MAP: dict[str, str] = {
     "status": "status",
     "priority": "priority",
     "title": "title",
+    "impact tier": "impact_tier",
+    "impact_tier": "impact_tier",
+    "impact-tier": "impact_tier",
+    "blast radius": "blast_radius",
+    "blast_radius": "blast_radius",
+    "blast-radius": "blast_radius",
+    "expected reward": "expected_reward",
+    "expected_reward": "expected_reward",
+    "expected-reward": "expected_reward",
+    "campaign id": "campaign_id",
+    "campaign_id": "campaign_id",
+    "campaign-id": "campaign_id",
 }
 
+VALID_IMPACT_TIERS: tuple[str, ...] = ("breakthrough", "major", "incremental")
+VALID_BLAST_RADII: tuple[str, ...] = ("repo", "subsystem", "file")
+_IMPACT_TIER_RANK: dict[str, int] = {"breakthrough": 3, "major": 2, "incremental": 1}
+_IMPACT_TIER_ORDER: dict[str, int] = {"breakthrough": 0, "major": 1, "incremental": 2, "": 3}
 CLOSED_ISSUE_STATUSES: frozenset[str] = frozenset({"closed", "resolved", "done"})
 _PRIORITY_ORDER: dict[str, int] = {"p0": 0, "p1": 1, "p2": 2, "p3": 3}
 _QUEUE_STATE_ORDER: dict[str, int] = {
@@ -398,6 +414,7 @@ def validate_issue(
     state_dir: Path | None = None,
     forge_json: Path | None = None,
     prs_json: Path | None = None,
+    min_impact_tier: str | None = None,
 ) -> dict[str, Any]:
     target = issue_file.resolve()
     if not target.is_file():
@@ -405,6 +422,14 @@ def validate_issue(
 
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
+    cfg = load_config(root, state_dir=resolved_state)
+    effective_min_impact = (
+        min_impact_tier if min_impact_tier is not None else str(cfg.get("min_impact_tier") or "incremental")
+    ).strip().lower()
+    if effective_min_impact not in _IMPACT_TIER_RANK:
+        raise ValueError(
+            f"Invalid min_impact_tier {effective_min_impact!r}; expected one of {VALID_IMPACT_TIERS}."
+        )
 
     try:
         fmt, fields = parse_issue_file(target)
@@ -439,6 +464,28 @@ def validate_issue(
 
     lens = _extract_scalar_str(fields.get("lens"))
     scope_files = _extract_scope_files(fields.get("scope"))
+    impact_tier = _extract_scalar_str(fields.get("impact_tier")).lower()
+    blast_radius = _extract_scalar_str(fields.get("blast_radius")).lower()
+    expected_reward = _extract_scalar_str(fields.get("expected_reward"))
+    campaign_id = _extract_scalar_str(fields.get("campaign_id"))
+
+    if impact_tier and impact_tier not in _IMPACT_TIER_RANK:
+        errors.append(f"Invalid impact_tier {impact_tier!r}; expected one of {VALID_IMPACT_TIERS}.")
+    if blast_radius and blast_radius not in VALID_BLAST_RADII:
+        errors.append(f"Invalid blast_radius {blast_radius!r}; expected one of {VALID_BLAST_RADII}.")
+
+    too_marginal = False
+    effective_issue_tier = impact_tier or "incremental"
+    if (
+        effective_issue_tier in _IMPACT_TIER_RANK
+        and _IMPACT_TIER_RANK[effective_issue_tier] < _IMPACT_TIER_RANK[effective_min_impact]
+    ):
+        too_marginal = True
+        errors.append(
+            f"ISSUE_TOO_MARGINAL: impact_tier '{effective_issue_tier}' is below floor "
+            f"'{effective_min_impact}'. Consolidate related findings or escalate into a structural AREA "
+            "via `skills/mallet-autocritique/SKILL.md` and `mallet campaign init`."
+        )
 
     search_dirs: list[Path] = []
     if issues_dir is not None:
@@ -476,9 +523,16 @@ def validate_issue(
 
     return {
         "valid": len(errors) == 0,
+        "status": "ISSUE_TOO_MARGINAL" if too_marginal else ("OK" if len(errors) == 0 else "INVALID"),
+        "too_marginal": too_marginal,
         "path": str(target),
         "format": fmt,
         "lens": lens,
+        "impact_tier": impact_tier or None,
+        "min_impact_tier": effective_min_impact,
+        "blast_radius": blast_radius or None,
+        "expected_reward": expected_reward or None,
+        "campaign_id": campaign_id or None,
         "scope_files": sorted(scope_files),
         "fingerprint": fingerprint,
         "missing_fields": missing_fields,
@@ -821,6 +875,10 @@ def _inspect_local_issue(
         "title": title,
         "lens": _extract_scalar_str(fields.get("lens")),
         "priority": priority,
+        "impact_tier": _extract_scalar_str(fields.get("impact_tier")).lower() or None,
+        "blast_radius": _extract_scalar_str(fields.get("blast_radius")).lower() or None,
+        "expected_reward": _extract_scalar_str(fields.get("expected_reward")) or None,
+        "campaign_id": _extract_scalar_str(fields.get("campaign_id")) or None,
         "fingerprint": _extract_scalar_str(fields.get("fingerprint")),
         "scope_files": sorted(scope_files),
         "issue_status": raw_status,
@@ -884,6 +942,12 @@ def _inspect_forge_issue(
         "lens": _extract_scalar_str(fields.get("lens")),
         "priority": _extract_scalar_str(fields.get("priority")).upper()
         or str(item.get("priority") or "").strip().upper(),
+        "impact_tier": _extract_scalar_str(fields.get("impact_tier")).lower()
+        or str(item.get("impact_tier") or "").strip().lower()
+        or None,
+        "blast_radius": _extract_scalar_str(fields.get("blast_radius")).lower() or None,
+        "expected_reward": _extract_scalar_str(fields.get("expected_reward")) or None,
+        "campaign_id": _extract_scalar_str(fields.get("campaign_id")) or None,
         "fingerprint": _extract_scalar_str(fields.get("fingerprint")),
         "scope_files": sorted(scope_files),
         "issue_status": raw_status,
@@ -942,6 +1006,7 @@ def list_issues(
         key=lambda x: (
             0 if x["claimable"] else 1,
             _QUEUE_STATE_ORDER.get(x["queue_state"], 99),
+            _IMPACT_TIER_ORDER.get(str(x.get("impact_tier") or "").lower(), 3),
             _PRIORITY_ORDER.get(x["priority"].lower(), 99),
             x["path"],
         )
@@ -1046,8 +1111,13 @@ def create_issue(
     forge_json: Path | None = None,
     prs_json: Path | None = None,
     ignore_budget: bool = False,
+    impact_tier: str = "major",
+    blast_radius: str | None = None,
+    expected_reward: str | None = None,
+    campaign_id: str | None = None,
+    min_impact_tier: str | None = None,
 ) -> dict[str, Any]:
-    """Deterministically scaffold a schema-valid issue with duplicate/overlap protection."""
+    """Deterministically scaffold a schema-valid issue with duplicate/overlap and impact-floor protection."""
     norm_lens = lens.strip()
     norm_title = title.strip()
     norm_scope = sorted({_normalize_scope_path(s) for s in scope if _normalize_scope_path(s)})
@@ -1056,6 +1126,10 @@ def create_issue(
     norm_priority = priority.strip().upper()
     norm_fmt = fmt.strip().lower()
     norm_evidence_type = (evidence_type or "repro_test").strip()
+    norm_impact_tier = (impact_tier or "major").strip().lower()
+    norm_blast_radius = blast_radius.strip().lower() if (blast_radius and blast_radius.strip()) else None
+    norm_expected_reward = expected_reward.strip() if (expected_reward and expected_reward.strip()) else None
+    norm_campaign_id = campaign_id.strip() if (campaign_id and campaign_id.strip()) else None
 
     if not norm_lens:
         raise ValueError("lens must be non-empty.")
@@ -1071,6 +1145,10 @@ def create_issue(
         raise ValueError(f"Invalid priority {priority!r}; expected one of P0, P1, P2, P3.")
     if norm_fmt not in ("json", "markdown"):
         raise ValueError(f"Invalid fmt {fmt!r}; expected 'json' or 'markdown'.")
+    if norm_impact_tier not in _IMPACT_TIER_RANK:
+        raise ValueError(f"Invalid impact_tier {impact_tier!r}; expected one of {VALID_IMPACT_TIERS}.")
+    if norm_blast_radius is not None and norm_blast_radius not in VALID_BLAST_RADII:
+        raise ValueError(f"Invalid blast_radius {blast_radius!r}; expected one of {VALID_BLAST_RADII}.")
 
     if isinstance(acceptance_criteria, list):
         norm_acceptance: str | list[str] = [a.strip() for a in acceptance_criteria if str(a).strip()]
@@ -1084,12 +1162,35 @@ def create_issue(
     fingerprint = compute_fingerprint(norm_lens, norm_scope, norm_title)
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
+    cfg = load_config(root, state_dir=resolved_state)
+    effective_min_impact = (
+        min_impact_tier if min_impact_tier is not None else str(cfg.get("min_impact_tier") or "incremental")
+    ).strip().lower()
+    if effective_min_impact not in _IMPACT_TIER_RANK:
+        raise ValueError(
+            f"Invalid min_impact_tier {effective_min_impact!r}; expected one of {VALID_IMPACT_TIERS}."
+        )
 
     if output is not None:
         target_path = output.resolve()
     else:
         ext = ".json" if norm_fmt == "json" else ".md"
         target_path = (resolved_state / "issues" / f"{fingerprint}{ext}").resolve()
+
+    if _IMPACT_TIER_RANK[norm_impact_tier] < _IMPACT_TIER_RANK[effective_min_impact]:
+        return {
+            "ok": False,
+            "status": "ISSUE_TOO_MARGINAL",
+            "fingerprint": fingerprint,
+            "path": str(target_path),
+            "impact_tier": norm_impact_tier,
+            "min_impact_tier": effective_min_impact,
+            "errors": [
+                f"ISSUE_TOO_MARGINAL: impact_tier '{norm_impact_tier}' is below floor "
+                f"'{effective_min_impact}'. Consolidate related findings or escalate into a structural AREA "
+                "via `skills/mallet-autocritique/SKILL.md` and `mallet campaign init`."
+            ],
+        }
 
     with state_lock(resolved_state, "issues"):
         if not ignore_budget:
@@ -1157,6 +1258,7 @@ def create_issue(
                 "title": norm_title,
                 "lens": norm_lens,
                 "priority": norm_priority,
+                "impact_tier": norm_impact_tier,
                 "status": "open",
                 "scope": norm_scope,
                 "evidence": norm_evidence,
@@ -1165,6 +1267,12 @@ def create_issue(
                 "verification_command": norm_verify,
                 "fingerprint": fingerprint,
             }
+            if norm_blast_radius is not None:
+                doc["blast_radius"] = norm_blast_radius
+            if norm_expected_reward is not None:
+                doc["expected_reward"] = norm_expected_reward
+            if norm_campaign_id is not None:
+                doc["campaign_id"] = norm_campaign_id
             if out_of_scope and out_of_scope.strip():
                 doc["out_of_scope"] = out_of_scope.strip()
             atomic_write_json(target_path, doc)
@@ -1180,22 +1288,33 @@ def create_issue(
                 f"Title: {norm_title}",
                 f"Lens: {norm_lens}",
                 f"Priority: {norm_priority}",
+                f"Impact Tier: {norm_impact_tier}",
                 "Status: open",
                 f"Evidence Type: {norm_evidence_type}",
                 f"Fingerprint: {fingerprint}",
-                "",
-                "## Scope",
-                "\n".join(f"- `{p}`" for p in norm_scope),
-                "",
-                "## Evidence",
-                norm_evidence,
-                "",
-                "## Acceptance Criteria",
-                acc_lines,
-                "",
-                "## Verification Command",
-                f"`{norm_verify}`",
             ]
+            if norm_blast_radius is not None:
+                md_parts.append(f"Blast Radius: {norm_blast_radius}")
+            if norm_expected_reward is not None:
+                md_parts.append(f"Expected Reward: {norm_expected_reward}")
+            if norm_campaign_id is not None:
+                md_parts.append(f"Campaign ID: {norm_campaign_id}")
+            md_parts.extend(
+                [
+                    "",
+                    "## Scope",
+                    "\n".join(f"- `{p}`" for p in norm_scope),
+                    "",
+                    "## Evidence",
+                    norm_evidence,
+                    "",
+                    "## Acceptance Criteria",
+                    acc_lines,
+                    "",
+                    "## Verification Command",
+                    f"`{norm_verify}`",
+                ]
+            )
             if out_of_scope and out_of_scope.strip():
                 md_parts.extend(["", "## Out of Scope", out_of_scope.strip()])
             atomic_write_text(target_path, "\n".join(md_parts) + "\n")
@@ -1215,5 +1334,9 @@ def create_issue(
         "lens": norm_lens,
         "title": norm_title,
         "priority": norm_priority,
+        "impact_tier": norm_impact_tier,
+        "blast_radius": norm_blast_radius,
+        "expected_reward": norm_expected_reward,
+        "campaign_id": norm_campaign_id,
         "scope": norm_scope,
     }

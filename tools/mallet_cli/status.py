@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .campaign import list_campaigns
 from .experiment_ledger import list_experiments
 from .git_audit import (
     _extract_manifest_files,
@@ -185,8 +186,10 @@ def collect_status(
     # 4. Issue budget (supports live --forge-json snapshot)
     budget = check_issue_budget(repo=root, state_dir=resolved_state, forge_json=forge_json)
 
-    # 5. Active experiment ledgers
+    # 5. Active experiment ledgers & campaigns
     experiments = list_experiments(repo=root, state_dir=resolved_state)
+    all_campaigns = list_campaigns(repo=root, state_dir=resolved_state)
+    active_campaigns = [c for c in all_campaigns if c.get("status", "active") == "active"]
 
     return {
         "repo": str(root),
@@ -214,6 +217,11 @@ def collect_status(
         "experiments": {
             "active_count": len(experiments),
             "runs": experiments,
+        },
+        "campaigns": {
+            "active_count": len(active_campaigns),
+            "total_count": len(all_campaigns),
+            "runs": all_campaigns,
         },
         "issues": {
             "open_count": budget["open_count"],
