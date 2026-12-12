@@ -94,8 +94,8 @@ def collect_status(
     )
 
     # Current snapshot blobs (non-ignored)
-    raw_blobs = list_snapshot_blobs(root, snapshot=resolved_snapshot)
     ignore_patterns = load_ignore_patterns(root, state_dir=resolved_state)
+    raw_blobs = list_snapshot_blobs(root, snapshot=resolved_snapshot, ignore_patterns=ignore_patterns)
     live_blobs = {p: sha for p, sha in raw_blobs.items() if not is_ignored(p, ignore_patterns)}
     total_tracked_files = len(live_blobs)
 

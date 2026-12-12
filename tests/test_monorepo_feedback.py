@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -273,6 +274,71 @@ class TestMonorepoFeedback(unittest.TestCase):
             nxt = json.loads(run_mallet("next", "--lens", "bug-audit", *common).stdout)
             self.assertEqual(nxt["action"], "audit_files")
             self.assertIn("packages/web/src/app.ts", nxt["targets"])
+
+    def test_worktree_snapshot_ignores_transient_out_of_scope_and_retries_vanished_but_surfaces_read_errors(self) -> None:
+        from unittest import mock
+
+        sys.path.insert(0, str(REPO_ROOT / "tools"))
+        from mallet_cli import git_audit
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            state = Path(tmp) / "state"
+            _scaffold_ts_monorepo(repo)
+            common = ["--repo", str(repo), "--state-dir", str(state), "--format", "json"]
+            run_mallet("init", *common)
+
+            # 1. Out-of-scope untracked transient file (tests/tmp/worker.lock) is excluded BEFORE hashing
+            transient_out = repo / "tests/tmp/worker.lock"
+            transient_out.parent.mkdir(parents=True, exist_ok=True)
+            transient_out.write_text("pid=123\n", encoding="utf-8")
+            blobs = git_audit.list_snapshot_blobs(
+                repo,
+                snapshot="worktree",
+                paths=["packages/web"],
+                contract_patterns=["packages/shared/src/types.ts"],
+            )
+            self.assertNotIn("tests/tmp/worker.lock", blobs)
+            self.assertIn("packages/web/src/app.ts", blobs)
+            self.assertIn("packages/shared/src/types.ts", blobs)
+
+            # 2. Disappearing untracked file BETWEEN inventory and git hash-object is retried cleanly
+            vanishing = repo / "packages/web/src/vanishing.tmp"
+            vanishing.write_text("ephemeral\n", encoding="utf-8")
+            real_subproc = git_audit.subprocess.run
+            removed_once = {"done": False}
+
+            def flaky_run(cmd, *args, **kwargs):
+                if (
+                    isinstance(cmd, list)
+                    and "hash-object" in cmd
+                    and "--stdin-paths" in cmd
+                    and not removed_once["done"]
+                ):
+                    removed_once["done"] = True
+                    vanishing.unlink()
+                return real_subproc(cmd, *args, **kwargs)
+
+            with mock.patch.object(git_audit.subprocess, "run", side_effect=flaky_run):
+                blobs_after = git_audit.list_snapshot_blobs(
+                    repo, snapshot="worktree", paths=["packages/web"]
+                )
+            self.assertTrue(removed_once["done"])
+            self.assertNotIn("packages/web/src/vanishing.tmp", blobs_after)
+            self.assertIn("packages/web/src/app.ts", blobs_after)
+
+            # 3. Genuine read failure on a still-existing file MUST raise GitError visibly
+            unreadable = repo / "packages/web/src/unreadable.ts"
+            unreadable.write_text("secret\n", encoding="utf-8")
+            unreadable.chmod(0o000)
+            try:
+                if hasattr(os, "geteuid") and os.geteuid() != 0:
+                    with self.assertRaises(git_audit.GitError):
+                        git_audit.list_snapshot_blobs(
+                            repo, snapshot="worktree", paths=["packages/web"]
+                        )
+            finally:
+                unreadable.chmod(0o644)
 
 
 if __name__ == "__main__":
