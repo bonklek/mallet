@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export PYTHONDONTWRITEBYTECODE=1
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 MALLET_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -51,7 +52,7 @@ python3 "$MUTATION_GATE" \
   --search $'        seller_bal=state.seller_bal + payout,\n        escrow_bal=0,' \
   --replace $'        seller_bal=state.seller_bal + payout,\n        escrow_bal=state.escrow_bal,  # INJECTED FAULT: forgot to zero escrow_bal' \
   --count 1 \
-  --syntax-check-cmd "python3 -m py_compile src/escrow.py" \
+  --syntax-check-cmd "python3 -c 'import ast, pathlib; ast.parse(pathlib.Path(\"src/escrow.py\").read_text())'" \
   --verifier-cmd "python3 specs/check_invariants.py" \
   --expect-fail-regex "ConservationOfFunds" \
   --cwd "$REPO_DIR"
