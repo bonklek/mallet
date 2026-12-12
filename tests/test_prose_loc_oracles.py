@@ -113,6 +113,58 @@ class TestProseAndLocOracles(unittest.TestCase):
         self.assertEqual(p_bad.returncode, 1)
         self.assertFalse(json.loads(p_bad.stdout)["meaning_preservation"]["preserved"])
 
+    def test_prose_oracle_negation_polarity_guard(self) -> None:
+        expected_note = (
+            "Token and negation preservation is a heuristic guard and does not prove full semantic equivalence."
+        )
+
+        # 1. Uppercase MUST NOT -> MUST must fail with removed_negations
+        res_upper = prose_audit_oracle.check_meaning_preservation(
+            "Workers MUST NOT edit locked verifier files.\n",
+            "Workers MUST edit locked verifier files.\n",
+        )
+        self.assertFalse(res_upper["preserved"])
+        self.assertEqual(res_upper["removed_negations"], ["must not"])
+        self.assertEqual(res_upper["added_negations"], [])
+        self.assertEqual(res_upper["note"], expected_note)
+
+        # 2. Lowercase must not -> must must fail with removed_negations
+        res_lower = prose_audit_oracle.check_meaning_preservation(
+            "Agents must not bypass the lock.\n",
+            "Agents must bypass the lock.\n",
+        )
+        self.assertFalse(res_lower["preserved"])
+        self.assertEqual(res_lower["removed_negations"], ["must not"])
+        self.assertEqual(res_lower["added_negations"], [])
+
+        # 3. SHOULD NOT -> SHOULD must fail with removed_negations
+        res_should = prose_audit_oracle.check_meaning_preservation(
+            "You SHOULD NOT skip tests.\n",
+            "You SHOULD skip tests.\n",
+        )
+        self.assertFalse(res_should["preserved"])
+        self.assertEqual(res_should["removed_negations"], ["should not"])
+        self.assertEqual(res_should["added_negations"], [])
+
+        # 4. Reverse edit MUST -> MUST NOT must fail with added_negations
+        res_reverse = prose_audit_oracle.check_meaning_preservation(
+            "Workers MUST run `mallet doctor`.\n",
+            "Workers MUST NOT run `mallet doctor`.\n",
+        )
+        self.assertFalse(res_reverse["preserved"])
+        self.assertEqual(res_reverse["removed_negations"], [])
+        self.assertEqual(res_reverse["added_negations"], ["must not"])
+
+        # 5. Case-preserving / equivalent negation count passes cleanly
+        res_ok = prose_audit_oracle.check_meaning_preservation(
+            "Agents must not skip `mallet doctor`.\n",
+            "Before starting, agents MUST NOT skip `mallet doctor`.\n",
+        )
+        self.assertTrue(res_ok["preserved"])
+        self.assertEqual(res_ok["removed_negations"], [])
+        self.assertEqual(res_ok["added_negations"], [])
+        self.assertEqual(res_ok["note"], expected_note)
+
     def test_loc_oracle_metrics_duplicates_and_fail_closed_test_count_drop(self) -> None:
         src_dir = self.root / "src"
         src_dir.mkdir()
