@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .forge_sync import normalize_forge_issues, normalize_open_prs
 from .git_audit import (
     _match_pattern,
     atomic_write_json,
@@ -192,11 +193,12 @@ def _load_forge_issues(forge_json: Path) -> list[dict[str, Any]]:
     if not path.is_file():
         raise FileNotFoundError(f"Forge JSON file not found: {forge_json}")
     raw = json.loads(path.read_text(encoding="utf-8"))
-    if isinstance(raw, list):
-        return [item for item in raw if isinstance(item, dict)]
-    if isinstance(raw, dict) and isinstance(raw.get("issues"), list):
-        return [item for item in raw["issues"] if isinstance(item, dict)]
-    raise ValueError(f"Expected JSON list of forge issues (e.g. from `gh issue list --json`) in {forge_json}")
+    try:
+        return normalize_forge_issues(raw)
+    except ValueError as exc:
+        raise ValueError(
+            f"Expected JSON list or tracker envelope (GitHub/GitLab/Linear/Jira) in {forge_json}: {exc}"
+        ) from exc
 
 
 def _load_prs_json(prs_json: Path) -> list[dict[str, Any]]:
@@ -204,11 +206,12 @@ def _load_prs_json(prs_json: Path) -> list[dict[str, Any]]:
     if not path.is_file():
         raise FileNotFoundError(f"PRs JSON file not found: {prs_json}")
     raw = json.loads(path.read_text(encoding="utf-8"))
-    if isinstance(raw, list):
-        return [item for item in raw if isinstance(item, dict)]
-    if isinstance(raw, dict) and isinstance(raw.get("prs"), list):
-        return [item for item in raw["prs"] if isinstance(item, dict)]
-    raise ValueError(f"Expected JSON list of open PRs (e.g. from `gh pr list --json`) in {prs_json}")
+    try:
+        return normalize_open_prs(raw)
+    except ValueError as exc:
+        raise ValueError(
+            f"Expected JSON list of open PRs/MRs (e.g. from `gh pr list --json` or `glab mr list`) in {prs_json}: {exc}"
+        ) from exc
 
 
 def _extract_pr_files(pr_item: dict[str, Any]) -> set[str]:
@@ -843,13 +846,15 @@ def _inspect_forge_issue(
 
     return {
         "source": "forge",
+        "tracker": str(item.get("tracker") or "github"),
         "path": ref,
         "abs_path": None,
         "number": item.get("number"),
         "format": "forge",
         "title": str(item.get("title") or ref),
         "lens": _extract_scalar_str(fields.get("lens")),
-        "priority": _extract_scalar_str(fields.get("priority")).upper(),
+        "priority": _extract_scalar_str(fields.get("priority")).upper()
+        or str(item.get("priority") or "").strip().upper(),
         "fingerprint": _extract_scalar_str(fields.get("fingerprint")),
         "scope_files": sorted(scope_files),
         "issue_status": raw_status,

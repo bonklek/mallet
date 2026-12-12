@@ -20,6 +20,7 @@ from .experiment_ledger import (
 from .git_audit import GitError, compact_audits, init_repo, record_audit, scan_repo
 from .issue_validator import check_issue_budget, claim_issue, release_issue, validate_issue
 from .next_action import VALID_NEXT_MODES, compute_next_action
+from .report import write_or_render_report
 from .research_dedup import (
     VALID_DEAD_END_STATUSES,
     VALID_STATUSES,
@@ -232,6 +233,14 @@ def _render_lock_run_text(data: dict[str, Any]) -> str:
     )
 
 
+def _render_lock_bench_text(data: dict[str, Any]) -> str:
+    cmp_res = data.get("comparison", data)
+    return (
+        f"Interleaved bench ({data.get('order', 'abba')}, runs={data.get('runs')}): "
+        f"{cmp_res.get('verdict')} — {cmp_res.get('reason', '')}"
+    )
+
+
 def _render_experiment_diff_text(data: dict[str, Any]) -> str:
     return (
         f"Experiment {data.get('run_id')} ({data.get('metric')} {data.get('direction')}): "
@@ -368,6 +377,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_status.add_argument("--max-age-days", type=int, default=90, help="Stale dead-end age threshold (default: 90).")
     p_status.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues (`gh issue list --json`).")
     _add_common_state_args(p_status)
+
+    # mallet report
+    p_report = subparsers.add_parser("report", help="Generate a Markdown, standalone HTML, or JSON health/hillclimb report.")
+    p_report.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues.")
+    p_report.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs.")
+    p_report.add_argument("--max-age-days", type=int, default=90)
+    p_report.add_argument("--output", type=Path, default=None, help="Optional output file path.")
+    p_report.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
+    p_report.add_argument("--state-dir", type=Path, default=None, help="External mallet state directory.")
+    p_report.add_argument("--format", choices=("markdown", "html", "json"), default="markdown")
 
     # mallet next
     p_next = subparsers.add_parser("next", help="Deterministically route the next bounded Ralph-mode action.")
@@ -528,6 +547,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_vl_run.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
     p_vl_run.add_argument("--format", choices=("text", "json"), default="text")
 
+    p_vl_bench = vl_sub.add_parser("bench", help="Run baseline vs candidate commands in interleaved ABBA/random order and compare.")
+    p_vl_bench.add_argument("--baseline-cmd", required=True, help="Baseline benchmark command.")
+    p_vl_bench.add_argument("--candidate-cmd", required=True, help="Candidate benchmark command.")
+    p_vl_bench.add_argument("--runs", type=int, default=7, help="Paired trial count per side (default: 7).")
+    p_vl_bench.add_argument("--order", choices=("abba", "random"), default="abba")
+    p_vl_bench.add_argument("--baseline-out", type=Path, default=None, help="Optional JSON path to save baseline samples.")
+    p_vl_bench.add_argument("--candidate-out", type=Path, default=None, help="Optional JSON path to save candidate samples.")
+    p_vl_bench.add_argument("--min-effect-pct", type=float, default=2.0)
+    p_vl_bench.add_argument("--direction", choices=("minimize", "maximize"), default="minimize")
+    p_vl_bench.add_argument("--timeout", type=int, default=120, help="Per-trial command timeout in seconds (default: 120).")
+    p_vl_bench.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
+    p_vl_bench.add_argument("--format", choices=("text", "json"), default="text")
+
     # mallet experiment
     p_exp = subparsers.add_parser("experiment", help="Manage persistent Ralph-mode experiment and island ledgers.")
     exp_sub = p_exp.add_subparsers(dest="exp_cmd", required=True)
@@ -676,6 +708,22 @@ def main(argv: list[str] | None = None) -> int:
                 forge_json=args.forge_json,
             )
             _emit(res, args.format, _render_status_text)
+            return 0
+
+        if args.command == "report":
+            _data, rendered = write_or_render_report(
+                fmt=args.format,
+                output=args.output,
+                repo=args.repo,
+                state_dir=state_dir,
+                forge_json=args.forge_json,
+                prs_json=args.prs_json,
+                max_age_days=args.max_age_days,
+            )
+            if args.output is not None:
+                print(f"Wrote {args.format} report to {args.output}")
+            else:
+                print(rendered, end="")
             return 0
 
         if args.command == "next":
@@ -858,6 +906,24 @@ def main(argv: list[str] | None = None) -> int:
                     run_kwargs["extra_args"] = args.verifier_args
                 res = run_locked_verifier(**run_kwargs)
                 _emit(res, args.format, _render_lock_run_text)
+                return 0 if res.get("ok") else 2
+
+            if args.lock_cmd == "bench":
+                from .benchmark_harness import run_interleaved_bench
+
+                res = run_interleaved_bench(
+                    baseline_cmd=args.baseline_cmd,
+                    candidate_cmd=args.candidate_cmd,
+                    runs=args.runs,
+                    order=args.order,
+                    baseline_out=args.baseline_out,
+                    candidate_out=args.candidate_out,
+                    min_effect_pct=args.min_effect_pct,
+                    direction=args.direction,
+                    repo=args.repo,
+                    timeout=args.timeout,
+                )
+                _emit(res, args.format, _render_lock_bench_text)
                 return 0 if res.get("ok") else 2
 
         if args.command == "experiment":
