@@ -203,6 +203,47 @@ class TestAutocritiqueDossier(unittest.TestCase):
         finally:
             tmp.cleanup()
 
+    def test_init_detect_configures_stack_lenses_and_preserves_custom_config(self) -> None:
+        # Fresh init --detect --ambition high on synthetic TS+CI monorepo
+        state2 = Path(self._tmp.name) / "state_detect"
+        res = json.loads(
+            run_mallet(
+                "init",
+                "--detect",
+                "--ambition", "high",
+                "--repo", str(self.repo),
+                "--state-dir", str(state2),
+                "--format", "json",
+            ).stdout
+        )
+        self.assertTrue(res["config_created"])
+        self.assertIn("typescript", res["detected_stack"]["languages"])
+        self.assertTrue(res["detected_stack"]["monorepo"])
+        self.assertIn("ci-perf", res["recommended_lenses"])
+        self.assertIn("size-mem-grind", res["recommended_lenses"])
+
+        cfg = json.loads((state2 / "config.json").read_text(encoding="utf-8"))
+        self.assertEqual(cfg["ambition"], "high")
+        self.assertEqual(cfg["default_lenses"], res["recommended_lenses"])
+
+        # Add a custom user key and re-run init --detect -> preserves custom key & marks config_updated
+        cfg["min_lens_version"] = 3
+        (state2 / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+        res2 = json.loads(
+            run_mallet(
+                "init",
+                "--detect",
+                "--repo", str(self.repo),
+                "--state-dir", str(state2),
+                "--format", "json",
+            ).stdout
+        )
+        self.assertFalse(res2["config_created"])
+        self.assertTrue(res2["config_updated"])
+        cfg2 = json.loads((state2 / "config.json").read_text(encoding="utf-8"))
+        self.assertEqual(cfg2["min_lens_version"], 3)
+        self.assertEqual(cfg2["default_lenses"], res["recommended_lenses"])
+
 
 if __name__ == "__main__":
     unittest.main()

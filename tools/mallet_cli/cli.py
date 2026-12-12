@@ -97,8 +97,15 @@ def _render_init_text(data: dict[str, Any]) -> str:
     lines = [f"Initialized mallet in {data['repo']} (state_dir={data['state_dir']})"]
     if data["created_dirs"]:
         lines.append("Created directories: " + ", ".join(data["created_dirs"]))
-    status = "created" if data["config_created"] else "kept existing"
+    status = "created" if data["config_created"] else ("updated" if data.get("config_updated") else "kept existing")
     lines.append(f"Config ({status}): {data['config_path']}")
+    if data.get("detected_stack"):
+        st = data["detected_stack"]
+        lines.append(
+            f"Detected stack: languages={', '.join(st['languages']) or 'general'} | "
+            f"monorepo={st['monorepo']} | ci={st['has_ci']} | tests={st['has_tests']}"
+        )
+        lines.append("Configured lenses: " + ", ".join(data.get("recommended_lenses", [])))
     return "\n".join(lines)
 
 
@@ -449,6 +456,23 @@ def build_parser() -> argparse.ArgumentParser:
 
     # mallet init
     p_init = subparsers.add_parser("init", help="Scaffold .mallet/ (or --state-dir) and default config.json.")
+    p_init.add_argument(
+        "--detect",
+        action="store_true",
+        help="Auto-detect repository stack, monorepo layout, CI/tests, and configure recommended lenses.",
+    )
+    p_init.add_argument(
+        "--ambition",
+        choices=VALID_AMBITIONS,
+        default=None,
+        help="Optional default ambition tier to persist in config.json (standard|high).",
+    )
+    p_init.add_argument(
+        "--snapshot",
+        choices=VALID_SNAPSHOTS,
+        default="head",
+        help="Snapshot mode for --detect file inspection: head (default) or worktree.",
+    )
     _add_common_state_args(p_init)
 
     # mallet doctor
@@ -863,7 +887,13 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.command == "init":
-            res = init_repo(repo=args.repo, state_dir=state_dir)
+            res = init_repo(
+                repo=args.repo,
+                state_dir=state_dir,
+                detect=args.detect,
+                ambition=args.ambition,
+                snapshot=args.snapshot,
+            )
             _emit(res, args.format, _render_init_text)
             return 0
 

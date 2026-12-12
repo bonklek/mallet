@@ -6,7 +6,7 @@
   "north_star": "mallet autocritique computes subsystem hotspots, co-change coupling, stack detection, and 3-5 evidence-backed AREAS in <500ms and embeds them in next --ambition high",
   "impact_tier": "breakthrough",
   "blast_radius": "repo",
-  "status": "active",
+  "status": "completed",
   "lenses": [
     "architecture",
     "efficiency",
@@ -46,17 +46,17 @@
       "index": 2,
       "title": "Auto-detect repo stack & recommended lenses in mallet init --detect using the shared profiler",
       "lens": "efficiency",
-      "status": "pending",
+      "status": "done",
       "verify_cmd": "python3 -m unittest tests/test_doctor.py tests/test_e2e_lifecycle.py -v",
       "issue_ref": null,
       "pr_url": null,
-      "outcome": null,
+      "outcome": "Shipped mallet init --detect [--ambition] [--snapshot] auto-configuring stack-matched lenses while preserving existing custom config",
       "created_at": "2026-12-12T21:06:10Z",
-      "updated_at": "2026-12-12T21:06:10Z"
+      "updated_at": "2026-12-12T21:31:36Z"
     }
   ],
-  "closed_at": null,
-  "close_reason": null,
+  "closed_at": "2026-12-12T21:31:36Z",
+  "close_reason": "All 3 milestones landed: mallet autocritique runs in 0.305s, embedded strategic_dossier + path-scoped campaign filtering in next --ambition high, and mallet init --detect.",
   "created_at": "2026-12-12T21:06:10Z",
-  "updated_at": "2026-12-12T21:09:18Z"
+  "updated_at": "2026-12-12T21:31:36Z"
 }
