@@ -17,7 +17,13 @@ TESTS_DIR = REPO_ROOT / "tests"
 if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
 
-from mallet_cli.verifier_guard import check_lock, compare_benchmarks, create_lock, run_locked_verifier
+from mallet_cli.verifier_guard import (
+    check_all_locks,
+    check_lock,
+    compare_benchmarks,
+    create_lock,
+    run_locked_verifier,
+)
 from test_schemas import validate_against_schema
 
 SCHEMAS_DIR = REPO_ROOT / "schemas"
@@ -491,6 +497,72 @@ class TestVerifierGuardExtra(unittest.TestCase):
         self.assertFalse(res_missing["ok"])
         self.assertEqual(res_missing["exit_code"], 127)
         self.assertIsNotNone(res_missing["post_check"])
+
+    def test_check_all_locks_strict_and_required_locks_enforcement(self) -> None:
+        missing_state = self.repo / "nonexistent-state-dir"
+
+        # 1. Default non-strict with missing state_dir / 0 locks passes
+        default_ok = check_all_locks(repo=self.repo, state_dir=missing_state)
+        self.assertTrue(default_ok["ok"])
+        self.assertEqual(default_ok["reason"], "no_locks_found")
+        self.assertEqual(default_ok["checked_count"], 0)
+
+        # 2. Strict mode or required_locks fails when state_dir/locks is missing
+        strict_missing = check_all_locks(repo=self.repo, state_dir=missing_state, strict=True)
+        self.assertFalse(strict_missing["ok"])
+        self.assertEqual(strict_missing["reason"], "state_dir_missing")
+
+        req_missing_dir = check_all_locks(
+            repo=self.repo, state_dir=missing_state, required_locks=["bench-1"]
+        )
+        self.assertFalse(req_missing_dir["ok"])
+        self.assertEqual(req_missing_dir["reason"], "state_dir_missing")
+        self.assertEqual(req_missing_dir["missing_locks"], ["bench-1"])
+
+        # 3. Empty locks/ directory fails in strict mode, passes in non-strict mode
+        ext_state = self.repo / "ext-state"
+        (ext_state / "locks").mkdir(parents=True)
+        self.assertTrue(check_all_locks(repo=self.repo, state_dir=ext_state)["ok"])
+        strict_empty = check_all_locks(repo=self.repo, state_dir=ext_state, strict=True)
+        self.assertFalse(strict_empty["ok"])
+        self.assertEqual(strict_empty["reason"], "no_locks_found_in_strict_mode")
+
+        # 4. Create one lock; require it (by run_id and by .lock.json) -> passes
+        create_lock(
+            run_id="bench-1",
+            files=["bench/verifier.sh"],
+            repo=self.repo,
+            state_dir=ext_state,
+        )
+        ok_by_id = check_all_locks(
+            repo=self.repo, state_dir=ext_state, required_locks=["bench-1"], strict=True
+        )
+        self.assertTrue(ok_by_id["ok"])
+        self.assertEqual(ok_by_id["reason"], "all_locks_valid")
+        self.assertEqual(ok_by_id["checked_count"], 1)
+
+        ok_by_filename = check_all_locks(
+            repo=self.repo, state_dir=ext_state, required_locks=["bench-1.lock.json"]
+        )
+        self.assertTrue(ok_by_filename["ok"])
+        self.assertEqual(ok_by_filename["checked_count"], 1)
+
+        # 5. Missing required lock is reported with missing_required_locks + missing_locks[]
+        missing_req = check_all_locks(
+            repo=self.repo,
+            state_dir=ext_state,
+            required_locks=["bench-1", "bench-2", "bench-3.lock.json"],
+        )
+        self.assertFalse(missing_req["ok"])
+        self.assertEqual(missing_req["reason"], "missing_required_locks")
+        self.assertEqual(missing_req["missing_locks"], ["bench-2", "bench-3.lock.json"])
+
+        # 6. Tampering with locked verifier fails check_all_locks
+        (self.repo / "bench" / "verifier.sh").write_text("#!/bin/sh\necho 999\n", encoding="utf-8")
+        tampered = check_all_locks(repo=self.repo, state_dir=ext_state, required_locks=["bench-1"])
+        self.assertFalse(tampered["ok"])
+        self.assertEqual(tampered["reason"], "lock_violations_found")
+        self.assertEqual(len(tampered["failed_locks"]), 1)
 
     def test_paired_interleaved_compare_defeats_thermal_drift(self) -> None:
         # +50% linear thermal drift across 6 trials, with a consistent 5% per-trial speedup

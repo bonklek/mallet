@@ -21,7 +21,7 @@ Mallet-Mode: pr
 | `Mallet-Version` | Yes | `1` | Schema/protocol version for forward compatibility. |
 | `Mallet-Lens` | Yes | One of the 11 lens slugs (e.g., `bug-audit`, `security`, `efficiency`) | Isolates audit coverage per lens. Auditing a file for `bug-audit` does **not** mark it audited for `security`. |
 | `Mallet-Run-Id` | Yes | Unique run identifier (`<timestamp>-<lens>-<short-hash>` or custom `--run-id`) | Links the commit to its manifest file and research/lock records. |
-| `Mallet-Audited-Manifest` | Yes | Relative repo path (`.mallet/audits/<run-id>.json`) | Points `mallet scan` to the exact `{path: blob_sha}` manifest committed or stored for that run. |
+| `Mallet-Audited-Manifest` | Yes | Repo-relative (`.mallet/audits/<run-id>.json`) or portable out-of-tree URI (`state://audits/<run-id>.json`) | Points `mallet scan` to the exact `{path: blob_sha}` manifest committed or stored in `--state-dir`. Out-of-tree state dirs always emit `state://audits/...` so local machine/home paths never leak into git history. |
 | `Mallet-Mode` | Yes | `pr` \| `issue` | Distinguishes commits that landed fixes (`pr`) from audit-only/issue-generation passes (`issue`). |
 
 ## 2. Optional Git Notes (`refs/notes/mallet`)
@@ -52,53 +52,79 @@ Each run writes `.mallet/audits/<run-id>.json` (validated against [`schemas/audi
   "lens": "bug-audit",
   "lens_version": 1,
   "scope_type": "file",
+  "snapshot": "head",
   "mode": "pr",
   "files": {
     "src/parser.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
     "src/router.py": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad"
+  },
+  "contract_blobs": {
+    "packages/shared/src/types.ts": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"
   }
 }
 ```
 
-- `lens_version` (integer, default `1`): Records which methodology version of the lens produced the audit. Incrementing `--min-lens-version` re-queues unchanged files audited under older methodology versions.
+- `lens_version` (integer, default `1`): Records which methodology version of the lens produced the audit. Incrementing `--min-lens-version` re-queues unchanged files audited under older methodology versions (consistently across `mallet scan`, `mallet status`, and `mallet next`).
 - `scope_type` (`"file"` | `"subsystem"`): Distinguishes single-file audits from **Cross-File / Boundary Audits** that verified caller/callee, lock-order, FFI/ABI, or authz-chain interactions across neighboring files.
+- `snapshot` (`"head"` | `"worktree"`, default `"head"`): Controls whether blob SHAs are read from committed `HEAD` (`git ls-tree -r -z HEAD`) or live on-disk working-tree files (`git ls-files` + batched `git hash-object`). Pass `--snapshot worktree` consistently across `scan`, `record-audit`, `status`, and `next` (or set `"default_snapshot": "worktree"` in `.mallet/config.json`) when auditing uncommitted edits.
+- `contract_blobs` (optional map): Snapshots matching shared-contract blob SHAs when `contract_dependencies` is configured in `.mallet/config.json`.
 
-Because manifests live directly in the repository tree (or in an out-of-tree `--state-dir`), `mallet scan` works reliably even in shallow clones (`git clone --depth=1`) and squash-merged repositories where historical commit trailers were stripped.
+Because manifests live directly in the repository tree (or in an out-of-tree `--state-dir` referenced via portable `state://audits/<run-id>.json` trailers), `mallet scan` works reliably across different developer/CI home directories, shallow clones (`git clone --depth=1`), and squash-merged repositories where historical commit trailers were stripped.
 
-## 4. Tree-State-First Incremental Scanning
+## 4. Tree-State-First Incremental Scanning & Dependency Invalidation
 
 Run:
 
 ```bash
-python3 <mallet>/tools/mallet.py scan --lens <lens> [--repo PATH] [--state-dir PATH] [--min-lens-version N] [--format json|text] [--limit N]
+python3 <mallet>/tools/mallet.py scan --lens <lens> [--snapshot head|worktree] [--repo PATH] [--state-dir PATH] [--min-lens-version N] [--format json|text] [--limit N]
 ```
 
 Under the hood, `mallet scan` executes four deterministic steps:
 
-1. **Snapshot `HEAD`**: Runs `git ls-tree -r HEAD` to collect every tracked file and its current git blob SHA, filtering out ignore globs from `.mallet/config.json` (including generated/vendored defaults like `*.pb.go`, `*_generated.*`, `vendor/`, `dist/`, `node_modules/`).
+1. **Snapshot Target Tree**: Reads tracked blob SHAs from `HEAD` (`--snapshot head`, default) or live working-tree files (`--snapshot worktree`), filtering out ignore globs from `.mallet/config.json` (including generated/vendored defaults like `*.pb.go`, `*_generated.*`, `vendor/`, `dist/`, `node_modules/`).
 2. **Tree-State-First Manifest Discovery**:
-   - First loads all `.mallet/audits/*.json` manifests present in `HEAD` (or in `--state-dir` / `MALLET_STATE_DIR`). This guarantees provenance survives `--depth=1` shallow clones, squash-merges, and PR rebases.
+   - First loads all `audits/*.json` manifests present in `HEAD` (or in `--state-dir` / `MALLET_STATE_DIR`, resolving `state://audits/...` URIs against the active `state_dir`). This guarantees provenance survives `--depth=1` shallow clones, squash-merges, PR rebases, and cross-machine checkouts.
    - Optionally merges any historical manifests referenced by `Mallet-Lens: <lens>` git trailers or `refs/notes/mallet` commits when full git history is available.
-   - Indexes prior audits by **both** `path` and `blob_sha`, along with the highest recorded `lens_version`.
-3. **Classify Every Tracked File**:
+   - Indexes prior audits by **both** `path` and `blob_sha`, along with the highest recorded `lens_version` and any `contract_blobs`.
+3. **Classify Every Tracked File** (used identically by `mallet scan`, `mallet status --min-lens-version N`, and `mallet next`):
    - **`never_audited`**: Neither the path nor its exact blob SHA has ever been audited for `<lens>`.
-   - **`modified_since_audit`**: The path was previously audited for `<lens>`, but its current `HEAD` blob SHA differs from the last audited blob SHA.
-   - **`renamed_since_audit`**: The path is new, but its exact `blob_sha` matches a previously audited file (e.g., `git mv`); records the prior path so agents do not treat a pure rename as an unaudited file.
+   - **`modified_since_audit`**: The path was previously audited for `<lens>`, but its current blob SHA differs from the last audited blob SHA.
+   - **`renamed_since_audit`**: The path is new, but its exact `blob_sha` matches a previously audited non-empty file whose old path no longer exists (e.g., `git mv`); records the prior path so agents do not treat a pure rename as an unaudited file.
    - **`stale_lens_version`**: The blob SHA matches a prior audit, but its `lens_version < --min-lens-version`, re-queuing the file for an upgraded methodology pass.
-   - **`up_to_date`**: The current `HEAD` blob SHA matches the last audited blob SHA for `<lens>` at or above `--min-lens-version`. **Skipped automatically.**
+   - **`stale_dependency`**: The file's own blob SHA is unchanged, but a shared contract declared in `.mallet/config.json` `contract_dependencies` changed (or was added/removed) since the file was last audited; emits `stale_contracts[]` naming the changed contract(s).
+   - **`up_to_date`**: The current blob SHA matches the last audited blob SHA for `<lens>` at or above `--min-lens-version` with all watched contracts intact. **Skipped automatically.**
 4. **Emit Prioritized Queue**: Ranks unaudited/modified/stale files by 90-day git churn (gracefully `0` on shallow clones) + `.mallet/config.json` `priority_paths`, emitting `priority_score` and `priority_reason` in JSON output.
+
+### Opt-In Dependency-Aware Invalidation (`contract_dependencies`)
+In monorepos where shared types, schemas, or API contracts live in one package (`packages/shared/src/types.ts`) and consumers live in others (`packages/web/**`, `packages/api/**`), configure `contract_dependencies` in `.mallet/config.json`:
+
+```json
+{
+  "contract_dependencies": [
+    {
+      "name": "shared-types",
+      "contracts": ["packages/shared/src/types.ts"],
+      "dependents": ["packages/web/**", "packages/api/**"],
+      "lenses": ["bug-audit", "security", "compat-audit"]
+    }
+  ]
+}
+```
+
+When `packages/shared/src/types.ts` changes, `mallet scan`, `mallet status`, and `mallet next` automatically reopen matching `packages/web/**` and `packages/api/**` dependents as `stale_dependency` (explaining which contract changed) while keeping unrelated packages `up_to_date`.
 
 ### Why Blob SHAs + Tree-State-First Beat Timestamps & History-Only Trailers
 - **Resilient to shallow clones, squash-merges, and rebases**: Tree-state manifests in `.mallet/audits/` (or `--state-dir`) do not vanish when history is squashed or truncated.
+- **Portable across machines**: Out-of-tree `--state-dir` emits `state://audits/<run-id>.json` instead of `/Users/...` absolute paths.
 - **Rename-aware**: `git mv` preserves the blob SHA, classifying unchanged moves as `renamed_since_audit` instead of `never_audited`.
-- **Methodology-versionable**: `--min-lens-version N` lets teams invalidate stale audits when a lens adds a new bug/vulnerability class.
+- **Methodology-versionable & dependency-aware**: `--min-lens-version N` and `contract_dependencies` cleanly reopen stale files across `scan`, `status`, and `next`.
 - **Per-lens isolation**: A file marked `up_to_date` under `bug-audit` remains `never_audited` under `security` or `reliability`.
 
 ## 5. Zero-Pollution Storage (`--state-dir` & Orphan Branch)
 
-For repositories that forbid committing `.mallet/` metadata into `main`, pass `--state-dir PATH` (or set `MALLET_STATE_DIR=PATH`) to **every** Mallet CLI command (`init`, `scan`, `record-audit`, `research`, `verify-lock`, `issue`).
+For repositories that forbid committing `.mallet/` metadata into `main`, pass `--state-dir PATH` (or set `MALLET_STATE_DIR=PATH`) to **every** Mallet CLI command (`init`, `scan`, `record-audit`, `status`, `next`, `research`, `verify-lock`, `issue`).
 
-- **Local Out-of-Tree State**: Store `.mallet/` in a sibling directory (e.g., `MALLET_STATE_DIR=/tmp/myrepo-mallet`) so `git status --porcelain` in the target repo stays completely empty.
+- **Local Out-of-Tree State**: Store `.mallet/` in a sibling directory (e.g., `MALLET_STATE_DIR=/tmp/myrepo-mallet`) so `git status --porcelain` in the target repo stays completely empty. Committed `Mallet-Audited-Manifest` trailers automatically use the portable `state://audits/<run-id>.json` scheme (never leaking your local filesystem path).
 - **Shared Orphan Branch (`mallet-state`)**: For teams/swarms sharing state without polluting `main`, check out an orphan branch `mallet-state` into a separate git worktree (`git worktree add ../target-mallet-state mallet-state`) and point `--state-dir ../target-mallet-state` at it.
 
 ## 6. Recording an Audit
@@ -112,11 +138,12 @@ python3 <mallet>/tools/mallet.py record-audit \
   --mode pr \
   --lens-version 1 \
   --scope-type file \
+  --snapshot head \
   --repo /path/to/target-repo
 ```
 
-Use `--scope-type subsystem` when performing a Cross-File / Boundary Audit across callers, callees, and shared state.
+Use `--scope-type subsystem` when performing a Cross-File / Boundary Audit across callers, callees, and shared state, and `--snapshot worktree` when recording audits against uncommitted working-tree files.
 
-1. `record-audit` resolves each file's current blob SHA, writes `<state-dir>/audits/<run-id>.json`, and prints the exact `Mallet-*` trailer block to stdout.
+1. `record-audit` resolves each file's blob SHA (from `HEAD` or `worktree`), snapshots any matching `contract_dependencies`, writes `<state-dir>/audits/<run-id>.json`, and prints the exact `Mallet-*` trailer block to stdout (using `state://audits/<run-id>.json` when `state_dir` is outside the repo).
 2. Stage the manifest alongside your code changes (or commit it to the `mallet-state` orphan branch in Zero-Pollution Mode) and include the printed `Mallet-*` trailers at the bottom of the commit message.
-3. Verify that re-running `mallet scan --lens <lens>` now omits those files.
+3. Verify that re-running `mallet scan --lens <lens>` and `mallet status --min-lens-version 1` now report those files as `up_to_date`.

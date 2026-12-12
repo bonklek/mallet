@@ -37,8 +37,8 @@ description: Onboard any target repository into Mallet, initialize .mallet/ stat
 
 1. **Profile the target repo & monorepo boundaries**:
    - Detect language(s), build/test commands, workspace/monorepo layout (`CODEOWNERS`, workspace manifests like `pnpm-workspace.yaml`, `Cargo.toml`, `go.work`, `pyproject.toml`), and generated/vendored directories (`*.pb.go`, `*_generated.*`, `vendor/`, `dist/`, `node_modules/`).
-   - Populate `.mallet/config.json` with explicit `ignore_globs` (excluding generated/vendored/deprecated trees) and `priority_paths` (critical-path subsystems, entrypoints, core libraries) so `mallet scan` weights high-leverage code first.
-   - If the target repo forbids `.mallet/` files in-tree, configure **Zero-Pollution Mode** using `--state-dir PATH` (or `MALLET_STATE_DIR=PATH` pointing at a local directory or orphan branch `mallet-state` worktree).
+   - Populate `.mallet/config.json` with explicit `ignore_globs` (excluding generated/vendored/deprecated trees), `priority_paths` (critical-path subsystems, entrypoints, core libraries), optional `default_snapshot` (`"head"` or `"worktree"` if auditing uncommitted edits), and optional `contract_dependencies` (mapping shared contract/type/schema files to dependent packages so contract changes automatically reopen affected dependents as `stale_dependency`).
+   - If the target repo forbids `.mallet/` files in-tree, configure **Zero-Pollution Mode** using `--state-dir PATH` (or `MALLET_STATE_DIR=PATH` pointing at a local directory or orphan branch `mallet-state` worktree); `record-audit` automatically emits portable `state://audits/<run-id>.json` trailers so no local home paths enter git history.
 2. **Ground repo-specific workloads & threat models** (mandatory before launching `efficiency` or `security`):
    - **For `efficiency`**: Define and record a concrete **target workload** in `.mallet/research/` (e.g., `efficiency/target-workload`): exact user-facing command/endpoint/UI flow, representative input size, profiler command, and baseline median/p95 numbers. Never optimize cold paths without a grounded workload.
    - **For `security`**: Define and record a concrete **threat model** in `.mallet/research/` (e.g., `security/threat-model`): untrusted input surfaces, trust boundaries, attacker capabilities, and sensitive assets/secrets.
@@ -63,7 +63,7 @@ Before handing off to a lens skill, verify all four bootstrap invariants:
 - If launching `efficiency`, a grounded **target workload** is recorded in `.mallet/research/`; if launching `security`, a grounded **threat model** is recorded in `.mallet/research/`.
 - `python3 <mallet>/tools/mallet.py scan --lens <chosen-lens> --repo <target> --limit 5` exits `0` and lists real source files.
 - The target repo's baseline test or benchmark command runs and its baseline result is recorded.
-- For Continuous Metric Grinders, the evaluator is locked via `python3 <mallet>/tools/mallet.py verify-lock create --run-id <id> <files...>` and verified via `verify-lock check`.
+- For Continuous Metric Grinders, the evaluator is locked via `python3 <mallet>/tools/mallet.py verify-lock create --run-id <id> <files...>` and verified via `python3 <mallet>/tools/mallet.py verify-lock check-all --strict --require-lock <id> --repo <target>` (and wired into CI via `MALLET_REQUIRED_LOCKS` / `MALLET_STRICT_LOCKS` in [`templates/ci/mallet-verify.yml`](../../templates/ci/mallet-verify.yml)).
 
 ## 5. Provenance & Multiplayer Exit
 

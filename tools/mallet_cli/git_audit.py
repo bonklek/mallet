@@ -29,6 +29,7 @@ except ImportError:  # pragma: no cover - non-Windows
 from . import DEFAULT_NOTES_REF, MALLET_VERSION
 
 EMPTY_BLOB_SHA = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+VALID_SNAPSHOTS = ("head", "worktree")
 _RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
 DEFAULT_IGNORE_PATTERNS: list[str] = [
@@ -70,6 +71,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "priority_paths": [],
     "max_open_issues": 15,
     "default_mode": "pr",
+    "default_snapshot": "head",
     "notes_ref": DEFAULT_NOTES_REF,
 }
 
@@ -392,13 +394,101 @@ def _extract_manifest_files(data: dict[str, Any]) -> dict[str, str]:
     return result
 
 
+def resolve_snapshot(snapshot: str | None, cfg: dict[str, Any] | None = None) -> str:
+    raw = snapshot if snapshot is not None else str((cfg or {}).get("default_snapshot", "head"))
+    norm = raw.strip().lower()
+    if norm not in VALID_SNAPSHOTS:
+        raise ValueError(f"Unsupported snapshot {raw!r}; expected one of {VALID_SNAPSHOTS}")
+    return norm
+
+
+def _batch_hash_object(repo: Path, rel_paths: list[str]) -> dict[str, str]:
+    """Compute git blob SHAs for repo-relative on-disk files in a single subprocess."""
+    if not rel_paths:
+        return {}
+    file_blobs: dict[str, str] = {}
+    if any("\n" in p or "\r" in p for p in rel_paths):
+        for rel_path in rel_paths:
+            blob_proc = run_git(repo, ["hash-object", str(repo / rel_path)], check=True)
+            file_blobs[rel_path] = blob_proc.stdout.strip()
+        return file_blobs
+
+    stdin_text = "\n".join(rel_paths) + "\n"
+    proc = subprocess.run(
+        ["git", "-C", str(repo), "hash-object", "--stdin-paths"],
+        input=stdin_text,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if proc.returncode != 0:
+        raise GitError(f"git hash-object --stdin-paths failed: {proc.stderr.strip()}")
+    shas = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    if len(shas) != len(rel_paths):
+        raise GitError(
+            f"git hash-object --stdin-paths returned {len(shas)} SHAs for {len(rel_paths)} files"
+        )
+    for rel_path, sha in zip(rel_paths, shas):
+        file_blobs[rel_path] = sha
+    return file_blobs
+
+
+def list_snapshot_blobs(repo: Path, snapshot: str = "head") -> dict[str, str]:
+    """Return {repo_rel_path: blob_sha} for either HEAD or the current on-disk worktree."""
+    resolved = resolve_snapshot(snapshot)
+    if resolved == "head":
+        return list_tracked_blobs(repo, ref="HEAD")
+
+    # worktree: tracked + non-ignored untracked files that exist on disk
+    seen: dict[str, None] = {}
+    for git_args in (
+        ["ls-files", "-z"],
+        ["ls-files", "--others", "--exclude-standard", "-z"],
+    ):
+        proc = run_git(repo, git_args, check=False)
+        if proc.returncode != 0 or not proc.stdout:
+            continue
+        for entry in proc.stdout.split("\0"):
+            if entry and (repo / entry).is_file():
+                seen[entry] = None
+    return _batch_hash_object(repo, sorted(seen.keys()))
+
+
+def _portable_manifest_ref(manifest_abs: Path, root: Path, state_dir: Path) -> str:
+    """Return repo-relative path when inside repo, else portable state://audits/<file> (never an absolute home path)."""
+    resolved_manifest = manifest_abs.resolve()
+    resolved_root = root.resolve()
+    if resolved_manifest.is_relative_to(resolved_root):
+        return resolved_manifest.relative_to(resolved_root).as_posix()
+    resolved_state = state_dir.resolve()
+    if resolved_manifest.is_relative_to(resolved_state):
+        return "state://" + resolved_manifest.relative_to(resolved_state).as_posix()
+    return f"state://audits/{resolved_manifest.name}"
+
+
 def load_manifest(
     repo: Path,
     manifest_path: str,
     commit_sha: str | None = None,
     state_dir: Path | None = None,
 ) -> dict[str, Any] | None:
-    rel = _strip_dot_slash(manifest_path.strip())
+    stripped = manifest_path.strip()
+    if stripped.startswith("state://"):
+        rel_in_state = stripped[len("state://"):].lstrip("/")
+        resolved_state = resolve_state_dir(repo, state_dir)
+        try:
+            disk_path = ensure_contained_path(resolved_state, resolved_state / rel_in_state)
+        except ValueError:
+            return None
+        if disk_path.is_file():
+            try:
+                return json.loads(disk_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                return None
+        return None
+
+    rel = _strip_dot_slash(stripped)
     if commit_sha:
         proc = run_git(repo, ["show", f"{commit_sha}:{rel}"], check=False)
         if proc.returncode == 0 and proc.stdout.strip():
@@ -407,7 +497,7 @@ def load_manifest(
             except json.JSONDecodeError:
                 pass
 
-    candidates = [Path(manifest_path) if Path(manifest_path).is_absolute() else (repo / rel)]
+    candidates = [Path(stripped) if Path(stripped).is_absolute() else (repo / rel)]
     if state_dir is not None:
         candidates.append(state_dir / "audits" / Path(rel).name)
 
@@ -451,7 +541,13 @@ def _record_audit_entries(
     lens_version: int = 1,
     scope_type: str = "file",
     created_at: str = "",
+    contract_blobs: dict[str, str] | None = None,
 ) -> None:
+    clean_contracts = (
+        {str(k): str(v) for k, v in contract_blobs.items() if isinstance(k, str) and isinstance(v, str)}
+        if isinstance(contract_blobs, dict)
+        else {}
+    )
     for path, blob_sha in files.items():
         entry = {
             "path": path,
@@ -463,6 +559,7 @@ def _record_audit_entries(
             "lens_version": lens_version,
             "scope_type": scope_type,
             "created_at": created_at,
+            "contract_blobs": clean_contracts,
         }
         existing = audited_by_path.get(path)
         if existing is None or (
@@ -615,6 +712,7 @@ def collect_audit_history(
             lens_version=_parse_lens_version(manifest.get("lens_version", 1)),
             scope_type=str(manifest.get("scope_type", "file")),
             created_at=str(manifest.get("created_at", "")),
+            contract_blobs=manifest.get("contract_blobs"),
         )
         runs.append(
             {
@@ -670,6 +768,7 @@ def collect_audit_history(
                         lens_version=_parse_lens_version(manifest.get("lens_version", trailer_lv)),
                         scope_type=str(manifest.get("scope_type", "file")),
                         created_at=str(manifest.get("created_at", "")),
+                        contract_blobs=manifest.get("contract_blobs"),
                     )
                     loaded_count += len(mfiles)
 
@@ -819,20 +918,98 @@ def compute_git_churn_90d(repo: Path) -> dict[str, int]:
     return counts
 
 
+def _applicable_contract_rules(cfg: dict[str, Any], lens: str) -> list[dict[str, Any]]:
+    raw_rules = cfg.get("contract_dependencies")
+    if not isinstance(raw_rules, list):
+        return []
+    target_lens = lens.strip().lower()
+    applicable: list[dict[str, Any]] = []
+    for rule in raw_rules:
+        if not isinstance(rule, dict):
+            continue
+        contracts = rule.get("contracts")
+        dependents = rule.get("dependents")
+        if not isinstance(contracts, list) or not isinstance(dependents, list):
+            continue
+        rule_lenses = rule.get("lenses")
+        if isinstance(rule_lenses, list) and rule_lenses:
+            if target_lens not in {str(x).strip().lower() for x in rule_lenses if str(x).strip()}:
+                continue
+        applicable.append(
+            {
+                "name": str(rule.get("name") or "contract"),
+                "contracts": [str(c) for c in contracts if str(c).strip()],
+                "dependents": [str(d) for d in dependents if str(d).strip()],
+            }
+        )
+    return applicable
+
+
+def _matching_contracts_for_file(
+    rel_path: str,
+    rules: list[dict[str, Any]],
+    snapshot_blobs: dict[str, str],
+) -> tuple[dict[str, str], list[str]]:
+    """Return ({contract_path: blob_sha}, contract_patterns) for all rules where rel_path is a dependent."""
+    matched_patterns: list[str] = []
+    for rule in rules:
+        if any(_match_pattern(rel_path, dep) for dep in rule["dependents"]):
+            matched_patterns.extend(rule["contracts"])
+    if not matched_patterns:
+        return {}, []
+    contracts: dict[str, str] = {}
+    for c_path, sha in snapshot_blobs.items():
+        if any(_match_pattern(c_path, pat) for pat in matched_patterns):
+            contracts[c_path] = sha
+    return contracts, matched_patterns
+
+
+def _stale_contracts_for_file(
+    rel_path: str,
+    audited_entry: dict[str, Any],
+    rules: list[dict[str, Any]],
+    current_blobs: dict[str, str],
+) -> list[dict[str, str]]:
+    if not rules:
+        return []
+    current_contracts, matched_patterns = _matching_contracts_for_file(rel_path, rules, current_blobs)
+    if not matched_patterns:
+        return []
+    recorded_all = audited_entry.get("contract_blobs") or {}
+    recorded_relevant = {
+        c_path: sha
+        for c_path, sha in recorded_all.items()
+        if any(_match_pattern(c_path, pat) for pat in matched_patterns)
+    }
+    stale: list[dict[str, str]] = []
+    for c_path in sorted(set(current_contracts.keys()) | set(recorded_relevant.keys())):
+        cur_sha = current_contracts.get(c_path)
+        rec_sha = recorded_relevant.get(c_path)
+        if cur_sha is None and rec_sha is not None:
+            stale.append({"contract": c_path, "reason": "deleted"})
+        elif cur_sha is not None and rec_sha is None:
+            stale.append({"contract": c_path, "reason": "added"})
+        elif cur_sha != rec_sha:
+            stale.append({"contract": c_path, "reason": "modified"})
+    return stale
+
+
 def _score_file(
     path: str,
     status: str,
     churn: int,
     priority_paths: list[str],
+    extra_reason: str | None = None,
 ) -> tuple[int, str]:
     base_weights = {
         "modified_since_audit": 100,
         "stale_lens_version": 80,
+        "stale_dependency": 70,
         "never_audited": 50,
         "renamed_since_audit": 10,
     }
     score = base_weights.get(status, 0)
-    reasons = [status]
+    reasons = [extra_reason or status]
 
     if priority_paths and any(_match_pattern(path, pat) for pat in priority_paths):
         score += 50
@@ -873,13 +1050,20 @@ def scan_repo(
     history_depth: int = 200,
     precomputed_blobs: dict[str, str] | None = None,
     precomputed_churn: dict[str, int] | None = None,
+    snapshot: str | None = None,
 ) -> dict[str, Any]:
     root = resolve_repo_root(repo, require_git=True)
     resolved_state = resolve_state_dir(root, state_dir)
     cfg = load_config(root, state_dir=resolved_state)
-    all_blobs = precomputed_blobs if precomputed_blobs is not None else list_tracked_blobs(root, ref="HEAD")
+    resolved_snapshot = resolve_snapshot(snapshot, cfg)
+    all_blobs = (
+        precomputed_blobs
+        if precomputed_blobs is not None
+        else list_snapshot_blobs(root, snapshot=resolved_snapshot)
+    )
     patterns = load_ignore_patterns(root, state_dir=resolved_state)
     priority_paths = [str(p) for p in cfg.get("priority_paths", []) if p]
+    contract_rules = _applicable_contract_rules(cfg, lens)
     churn_map = precomputed_churn if precomputed_churn is not None else compute_git_churn_90d(root)
 
     audited_by_path, audited_by_blob, prior_runs = collect_audit_history(
@@ -893,6 +1077,7 @@ def scan_repo(
     counts = {
         "modified_since_audit": 0,
         "stale_lens_version": 0,
+        "stale_dependency": 0,
         "never_audited": 0,
         "renamed_since_audit": 0,
     }
@@ -950,17 +1135,40 @@ def scan_repo(
                     }
                 )
             else:
-                up_to_date.append(
-                    {
-                        "path": path,
-                        "status": "up_to_date",
-                        "current_blob_sha": cur_sha,
-                        "audited_blob_sha": prev["blob_sha"],
-                        "audited_lens_version": prev_lv,
-                        "last_audit_run_id": prev.get("run_id"),
-                        "last_audit_commit": prev.get("commit_sha"),
-                    }
-                )
+                stale_contracts = _stale_contracts_for_file(path, prev, contract_rules, all_blobs)
+                if stale_contracts:
+                    status = "stale_dependency"
+                    changed_names = ",".join(c["contract"] for c in stale_contracts)
+                    score, reason = _score_file(
+                        path, status, churn, priority_paths, extra_reason=f"stale_dependency({changed_names})"
+                    )
+                    counts[status] += 1
+                    actionable_items.append(
+                        {
+                            "path": path,
+                            "status": status,
+                            "current_blob_sha": cur_sha,
+                            "audited_blob_sha": prev["blob_sha"],
+                            "audited_lens_version": prev_lv,
+                            "stale_contracts": stale_contracts,
+                            "last_audit_run_id": prev.get("run_id"),
+                            "last_audit_commit": prev.get("commit_sha"),
+                            "priority_score": score,
+                            "priority_reason": reason,
+                        }
+                    )
+                else:
+                    up_to_date.append(
+                        {
+                            "path": path,
+                            "status": "up_to_date",
+                            "current_blob_sha": cur_sha,
+                            "audited_blob_sha": prev["blob_sha"],
+                            "audited_lens_version": prev_lv,
+                            "last_audit_run_id": prev.get("run_id"),
+                            "last_audit_commit": prev.get("commit_sha"),
+                        }
+                    )
             continue
 
         # Path not previously audited — only classify as rename if non-empty and old path is gone from HEAD
@@ -1015,6 +1223,7 @@ def scan_repo(
         "repo": str(root),
         "state_dir": str(resolved_state),
         "lens": lens,
+        "snapshot": resolved_snapshot,
         "min_lens_version": min_lens_version,
         "path_filters": scoped_paths,
         "history_depth": history_depth,
@@ -1023,6 +1232,7 @@ def scan_repo(
             "ignored": ignored_count,
             "modified_since_audit": counts["modified_since_audit"],
             "stale_lens_version": counts["stale_lens_version"],
+            "stale_dependency": counts["stale_dependency"],
             "never_audited": counts["never_audited"],
             "renamed_since_audit": counts["renamed_since_audit"],
             "up_to_date": len(up_to_date),
@@ -1053,6 +1263,7 @@ def record_audit(
     lens_version: int = 1,
     scope_type: str = "file",
     state_dir: Path | None = None,
+    snapshot: str | None = None,
 ) -> dict[str, Any]:
     if mode not in ("pr", "issue", "hybrid", "note"):
         raise ValueError(f"Unsupported mode: {mode!r}. Expected one of pr, issue, hybrid, note.")
@@ -1065,6 +1276,8 @@ def record_audit(
 
     root = resolve_repo_root(repo, require_git=True)
     resolved_state = resolve_state_dir(root, state_dir)
+    cfg = load_config(root, state_dir=resolved_state)
+    resolved_snapshot = resolve_snapshot(snapshot, cfg)
     audits_dir = resolved_state / "audits"
     audits_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1083,39 +1296,35 @@ def record_audit(
             rel_path = abs_path.relative_to(root).as_posix()
         except ValueError as exc:
             raise ValueError(f"File is outside repository root {root}: {raw_path}") from exc
-        if not abs_path.is_file():
-            raise FileNotFoundError(f"Audited file does not exist: {rel_path}")
         if rel_path not in resolved_paths:
             resolved_paths.append(rel_path)
 
     file_blobs: dict[str, str] = {}
-    if resolved_paths:
-        if any("\n" in p or "\r" in p for p in resolved_paths):
-            for rel_path in resolved_paths:
-                blob_proc = run_git(root, ["hash-object", str(root / rel_path)], check=True)
-                file_blobs[rel_path] = blob_proc.stdout.strip()
-        else:
-            stdin_text = "\n".join(resolved_paths) + "\n"
-            proc = subprocess.run(
-                ["git", "-C", str(root), "hash-object", "--stdin-paths"],
-                input=stdin_text,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-            )
-            if proc.returncode != 0:
-                raise GitError(f"git hash-object --stdin-paths failed: {proc.stderr.strip()}")
-            shas = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-            if len(shas) != len(resolved_paths):
-                raise GitError(
-                    f"git hash-object --stdin-paths returned {len(shas)} SHAs for {len(resolved_paths)} files"
+    if resolved_snapshot == "head":
+        snapshot_blobs = list_tracked_blobs(root, ref="HEAD")
+        for rel_path in resolved_paths:
+            if rel_path not in snapshot_blobs:
+                raise FileNotFoundError(
+                    f"Audited file is not in HEAD (use --snapshot worktree for uncommitted files): {rel_path}"
                 )
-            for rel_path, sha in zip(resolved_paths, shas):
-                file_blobs[rel_path] = sha
+            file_blobs[rel_path] = snapshot_blobs[rel_path]
+    else:
+        for rel_path in resolved_paths:
+            if not (root / rel_path).is_file():
+                raise FileNotFoundError(f"Audited file does not exist: {rel_path}")
+        file_blobs = _batch_hash_object(root, resolved_paths)
+        snapshot_blobs = list_snapshot_blobs(root, snapshot="worktree")
+
+    # Capture opt-in contract_dependencies blob snapshots for any audited dependent files
+    contract_rules = _applicable_contract_rules(cfg, lens)
+    contract_blobs: dict[str, str] = {}
+    if contract_rules:
+        for rel_path in resolved_paths:
+            matched_c, _ = _matching_contracts_for_file(rel_path, contract_rules, snapshot_blobs)
+            contract_blobs.update(matched_c)
 
     manifest_abs = ensure_contained_path(audits_dir, audits_dir / f"{resolved_run_id}.json")
-    manifest_display = _display_path(manifest_abs, root)
+    manifest_ref = _portable_manifest_ref(manifest_abs, root, resolved_state)
 
     manifest: dict[str, Any] = {
         "version": MALLET_VERSION,
@@ -1124,10 +1333,13 @@ def record_audit(
         "lens_version": lens_version,
         "scope_type": scope_type,
         "mode": mode,
+        "snapshot": resolved_snapshot,
         "created_at": utc_now_iso(),
         "head_commit": head_commit,
         "files": dict(sorted(file_blobs.items())),
     }
+    if contract_blobs:
+        manifest["contract_blobs"] = dict(sorted(contract_blobs.items()))
     if scope:
         manifest["scope"] = scope
     if findings_summary:
@@ -1141,7 +1353,7 @@ def record_audit(
         ("Mallet-Lens", lens),
         ("Mallet-Lens-Version", str(lens_version)),
         ("Mallet-Run-Id", resolved_run_id),
-        ("Mallet-Audited-Manifest", manifest_display),
+        ("Mallet-Audited-Manifest", manifest_ref),
         ("Mallet-Mode", mode),
     ]
     trailers_text = "\n".join(f"{k}: {v}" for k, v in trailers)
@@ -1154,9 +1366,12 @@ def record_audit(
         "lens_version": lens_version,
         "scope_type": scope_type,
         "mode": mode,
-        "manifest_path": manifest_display,
+        "snapshot": resolved_snapshot,
+        "manifest_path": manifest_ref,
+        "manifest_abs": str(manifest_abs),
         "files_recorded": len(file_blobs),
         "files": manifest["files"],
+        "contract_blobs": contract_blobs,
         "trailers": dict(trailers),
         "trailers_text": trailers_text,
     }

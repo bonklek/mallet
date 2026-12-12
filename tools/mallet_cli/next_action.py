@@ -12,9 +12,10 @@ from .git_audit import (
     _matches_path_scope,
     _parse_lens_version,
     compute_git_churn_90d,
-    list_tracked_blobs,
+    list_snapshot_blobs,
     load_config,
     resolve_repo_root,
+    resolve_snapshot,
     resolve_state_dir,
     scan_repo,
 )
@@ -134,6 +135,7 @@ def compute_next_action(
     state_dir: Path | None = None,
     max_age_days: int = 90,
     min_lens_version: int | None = None,
+    snapshot: str | None = None,
 ) -> dict[str, Any]:
     if mode not in VALID_NEXT_MODES:
         raise ValueError(f"Unsupported mode {mode!r}; expected one of {VALID_NEXT_MODES}")
@@ -141,6 +143,7 @@ def compute_next_action(
     root = resolve_repo_root(repo, require_git=True)
     resolved_state = resolve_state_dir(root, state_dir)
     cfg = load_config(root, state_dir=resolved_state)
+    resolved_snapshot = resolve_snapshot(snapshot, cfg)
     resolved_min_lv = (
         _parse_lens_version(min_lens_version)
         if min_lens_version is not None
@@ -247,7 +250,7 @@ def compute_next_action(
     # 5. Scan across lens rotation queue (compute blobs + 90d churn ONCE across all lenses)
     checked_lenses: list[str] = []
     last_summary: dict[str, Any] = {}
-    shared_blobs = list_tracked_blobs(root, ref="HEAD")
+    shared_blobs = list_snapshot_blobs(root, snapshot=resolved_snapshot)
     shared_churn = compute_git_churn_90d(root)
     for candidate_lens in lens_queue:
         checked_lenses.append(candidate_lens)
@@ -259,6 +262,7 @@ def compute_next_action(
             state_dir=resolved_state,
             precomputed_blobs=shared_blobs,
             precomputed_churn=shared_churn,
+            snapshot=resolved_snapshot,
         )
         last_summary = scan["summary"]
         candidates = [item for item in scan["files"] if item["path"] not in open_pr_files]
