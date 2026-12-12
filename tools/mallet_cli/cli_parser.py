@@ -1,0 +1,556 @@
+"""Argument parser definition for the mallet CLI."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from . import __version__
+from .ambition_policy import VALID_STRATEGIES
+from .campaign import (
+    VALID_BLAST_RADII,
+    VALID_CAMPAIGN_STATUSES,
+    VALID_IMPACT_TIERS,
+    VALID_MILESTONE_STATUSES,
+)
+from .experiment_ledger import VALID_DIRECTIONS, VALID_ITERATION_STATUSES
+from .git_audit import VALID_SNAPSHOTS
+from .next_action import VALID_AMBITIONS, VALID_NEXT_MODES
+from .research_dedup import VALID_DEAD_END_STATUSES, VALID_STATUSES
+
+
+def _add_common_state_args(p: argparse.ArgumentParser, include_repo: bool = True) -> None:
+    if include_repo:
+        p.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
+    p.add_argument(
+        "--state-dir",
+        type=Path,
+        default=None,
+        help="External mallet state directory (overrides MALLET_STATE_DIR and <repo>/.mallet).",
+    )
+    p.add_argument("--format", choices=("text", "json"), default="text")
+
+
+def _parse_bool_flag(val: str) -> bool:
+    low = val.strip().lower()
+    if low in ("true", "1", "yes", "on"):
+        return True
+    if low in ("false", "0", "no", "off"):
+        return False
+    raise argparse.ArgumentTypeError(f"Expected true|false, got {val!r}")
+
+
+def _add_policy_knob_args(target_parser: argparse.ArgumentParser) -> None:
+    target_parser.add_argument("--tier", choices=VALID_AMBITIONS, default=None, help="Ambition tier preset.")
+    target_parser.add_argument("--strategy", choices=VALID_STRATEGIES, default=None, help="Orthogonal strategy profile.")
+    target_parser.add_argument("--min-impact", choices=VALID_IMPACT_TIERS, default=None, help="Minimum impact_tier gate.")
+    target_parser.add_argument("--min-blast-radius", choices=VALID_BLAST_RADII, default=None, help="Minimum blast_radius gate.")
+    target_parser.add_argument("--require-campaign", type=_parse_bool_flag, default=None, help="Force campaign/autocritique before file scans (true|false).")
+    target_parser.add_argument("--require-quantified-north-star", type=_parse_bool_flag, default=None, help="Require numeric/comparative/zero north_star in campaign init (true|false).")
+    target_parser.add_argument("--allow-breaking-refactor", type=_parse_bool_flag, default=None, help="Allow breaking architectural refactors in autocritique (true|false).")
+    target_parser.add_argument("--allow-public-api-break", type=_parse_bool_flag, default=None, help="Allow public API breaking changes (true|false).")
+    target_parser.add_argument("--allow-schema-migration", type=_parse_bool_flag, default=None, help="Allow DB/schema migrations (true|false).")
+    target_parser.add_argument("--allow-new-dependencies", type=_parse_bool_flag, default=None, help="Allow introducing new third-party dependencies (true|false).")
+    target_parser.add_argument("--max-files-per-pr", type=int, default=None, help="Max files modified per PR iteration.")
+    target_parser.add_argument("--required-gates", nargs="+", default=None, help="Required verification gates (e.g. tests verify_lock benchmark_delta).")
+    target_parser.add_argument("--min-churn", type=int, default=None, help="Skip never_audited files below this 90d commit churn count.")
+    target_parser.add_argument("--min-file-loc", type=int, default=None, help="Minimum LOC threshold for strategic profiling.")
+    target_parser.add_argument("--prioritize-lenses", nargs="+", default=None, help="Ordered default lens priority queue.")
+    target_parser.add_argument("--plateau-escalation-after", type=int, default=None, help="Consecutive flat iterations before plateau escalation.")
+    target_parser.add_argument("--max-consecutive-incremental", type=int, default=None, help="Auto-ratchet to autocritique after N consecutive file-level audits.")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="mallet",
+        description="Zero-dependency hillclimbing provenance, dedup, and verification CLI.",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument(
+        "--state-dir",
+        dest="global_state_dir",
+        type=Path,
+        default=None,
+        help="Global external mallet state directory (overrides MALLET_STATE_DIR and <repo>/.mallet).",
+    )
+
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    # mallet init
+    p_init = subparsers.add_parser("init", help="Scaffold .mallet/ (or --state-dir) and default config.json.")
+    p_init.add_argument(
+        "--detect",
+        action="store_true",
+        help="Auto-detect repository stack, monorepo layout, CI/tests, and configure recommended lenses.",
+    )
+    p_init.add_argument(
+        "--ambition",
+        choices=VALID_AMBITIONS,
+        default=None,
+        help="Optional default ambition tier to persist in config.json (standard|high).",
+    )
+    p_init.add_argument(
+        "--snapshot",
+        choices=VALID_SNAPSHOTS,
+        default="head",
+        help="Snapshot mode for --detect file inspection: head (default) or worktree.",
+    )
+    _add_common_state_args(p_init)
+
+    # mallet doctor
+    p_doc = subparsers.add_parser("doctor", help="Run pre-flight environment readiness checks.")
+    _add_common_state_args(p_doc)
+
+    # mallet audit-compact
+    p_cmp = subparsers.add_parser("audit-compact", help="Compact multiple per-lens audit manifests into one snapshot per lens_version.")
+    p_cmp.add_argument("--lens", required=True, help="Audit lens to compact.")
+    p_cmp.add_argument("--dry-run", action="store_true", help="Preview compaction without modifying files.")
+    p_cmp.add_argument("--prune-deleted", action="store_true", help="Drop paths no longer present in HEAD.")
+    _add_common_state_args(p_cmp)
+
+    # mallet status
+    p_status = subparsers.add_parser("status", help="Show cross-lens audit coverage, research, locks, experiments, and issue budget.")
+    p_status.add_argument("--max-age-days", type=int, default=90, help="Stale dead-end age threshold (default: 90).")
+    p_status.add_argument("--min-lens-version", type=int, default=None, help="Minimum lens_version required for up_to_date coverage.")
+    p_status.add_argument("--snapshot", choices=VALID_SNAPSHOTS, default=None, help="Compare against HEAD or on-disk worktree.")
+    p_status.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues (`gh issue list --json`).")
+    _add_common_state_args(p_status)
+
+    # mallet report
+    p_report = subparsers.add_parser("report", help="Generate a Markdown, standalone HTML, or JSON health/hillclimb report.")
+    p_report.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues.")
+    p_report.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs.")
+    p_report.add_argument("--max-age-days", type=int, default=90)
+    p_report.add_argument("--output", type=Path, default=None, help="Optional output file path.")
+    p_report.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
+    p_report.add_argument("--state-dir", type=Path, default=None, help="External mallet state directory.")
+    p_report.add_argument("--format", choices=("markdown", "html", "json"), default="markdown")
+
+    # mallet next
+    p_next = subparsers.add_parser("next", help="Deterministically route the next bounded Ralph-mode action.")
+    p_next.add_argument("--lens", default=None, help="Target audit lens (default: bug-audit).")
+    p_next.add_argument("--lenses", default=None, help="Comma-separated lens rotation queue (e.g. bug-audit,security).")
+    p_next.add_argument("--mode", choices=VALID_NEXT_MODES, default="hybrid")
+    p_next.add_argument("--min-lens-version", type=int, default=None, help="Minimum lens_version required before files are considered up_to_date.")
+    p_next.add_argument("--snapshot", choices=VALID_SNAPSHOTS, default=None, help="Evaluate against HEAD or on-disk worktree.")
+    p_next.add_argument("--ambition", choices=VALID_AMBITIONS, default=None, help="Routing ambition tier (conservative|standard|high|moonshot).")
+    p_next.add_argument("--strategy", choices=VALID_STRATEGIES, default=None, help="Orthogonal strategy profile (balanced|speed|hardening|modernize|cost).")
+    p_next.add_argument("--path", dest="paths", action="append", default=None, help="Subtree prefix or glob (repeatable).")
+    p_next.add_argument("--owner", dest="owners", action="append", default=None, help="CODEOWNERS handle (e.g. @org/team) to scope files (repeatable).")
+    p_next.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues.")
+    p_next.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs.")
+    p_next.add_argument("--max-age-days", type=int, default=90)
+    _add_common_state_args(p_next)
+
+    # mallet scan
+    p_scan = subparsers.add_parser("scan", help="Find unaudited, modified, renamed, or stale files for a lens.")
+    p_scan.add_argument("--lens", required=True, help="Audit lens name (e.g., bug-audit, efficiency, security).")
+    p_scan.add_argument("--limit", type=int, default=None, help="Maximum number of files to emit.")
+    p_scan.add_argument(
+        "--path",
+        dest="paths",
+        action="append",
+        default=None,
+        help="Restrict scan to a subtree prefix or glob (repeatable).",
+    )
+    p_scan.add_argument(
+        "--owner",
+        dest="owners",
+        action="append",
+        default=None,
+        help="Restrict scan to files owned by a CODEOWNERS handle (e.g. @org/team, repeatable).",
+    )
+    p_scan.add_argument(
+        "--history-depth",
+        type=int,
+        default=200,
+        help="Max commits to inspect for Mallet-* trailers (0 skips git log walk; default: 200).",
+    )
+    p_scan.add_argument(
+        "--min-lens-version",
+        type=int,
+        default=1,
+        help="Re-queue files whose latest audit manifest has lens_version < N.",
+    )
+    p_scan.add_argument(
+        "--snapshot",
+        choices=VALID_SNAPSHOTS,
+        default=None,
+        help="Evaluate against HEAD (default) or on-disk worktree.",
+    )
+    p_scan.add_argument(
+        "--include-up-to-date",
+        action="store_true",
+        help="Include up_to_date_files list in JSON output.",
+    )
+    _add_common_state_args(p_scan)
+
+    # mallet record-audit
+    p_rec = subparsers.add_parser(
+        "record-audit",
+        help="Write audits/<run-id>.json manifest and print Mallet-* git commit trailers.",
+    )
+    p_rec.add_argument("--lens", required=True, help="Audit lens name.")
+    p_rec.add_argument("--files", nargs="+", required=True, help="Audited file paths.")
+    p_rec.add_argument("--mode", choices=("pr", "issue", "hybrid", "note"), default="pr")
+    p_rec.add_argument("--run-id", default=None, help="Explicit run ID (auto-generated if omitted).")
+    p_rec.add_argument("--lens-version", type=int, default=1, help="Lens methodology version (default: 1).")
+    p_rec.add_argument(
+        "--scope-type",
+        choices=("file", "subsystem"),
+        default="file",
+        help="Whether the audit covers individual files or cross-file subsystem boundaries.",
+    )
+    p_rec.add_argument("--scope", nargs="*", default=None, help="Optional scope globs/paths.")
+    p_rec.add_argument("--summary", default=None, help="Optional findings summary.")
+    p_rec.add_argument("--snapshot", choices=VALID_SNAPSHOTS, default=None, help="Hash files from HEAD (default) or on-disk worktree.")
+    _add_common_state_args(p_rec)
+
+    # mallet research
+    p_res = subparsers.add_parser("research", help="Lookup, add/update, check, reindex, or check-stale research entries.")
+    res_sub = p_res.add_subparsers(dest="research_cmd", required=True)
+
+    p_res_lookup = res_sub.add_parser("lookup", help="Search research/ for prior findings, aliases, and dead ends.")
+    p_res_lookup.add_argument("query", nargs="?", default="", help="Search query (empty or '*' lists all entries).")
+    p_res_lookup.add_argument("--all", dest="list_all", action="store_true", help="Return all research entries.")
+    p_res_lookup.add_argument("--tags", nargs="*", default=None, help="Optional applicability tags to match.")
+    p_res_lookup.add_argument("--domain", default=None, help="Optional domain filter.")
+    p_res_lookup.add_argument("--status", choices=VALID_STATUSES, default=None, help="Optional status filter.")
+    p_res_lookup.add_argument("--dead-ends-only", action="store_true", help="Return only entries with >= 1 active dead_end.")
+    p_res_lookup.add_argument("--limit", type=int, default=10)
+    _add_common_state_args(p_res_lookup)
+
+    p_res_add = res_sub.add_parser("add", help="Create or update a canonical domain/slug research entry.")
+    p_res_add.add_argument("--id", required=True, dest="entry_id", help="Canonical ID in domain/slug format.")
+    p_res_add.add_argument("--title", default=None, help="Short descriptive title (required for new entries).")
+    p_res_add.add_argument("--summary", default=None, help="Concise technical summary.")
+    p_res_add.add_argument("--tags", nargs="*", default=None, help="Applicability tags.")
+    p_res_add.add_argument("--aliases", nargs="*", default=None, help="Synonym slugs or alternate terms.")
+    p_res_add.add_argument("--status", choices=VALID_STATUSES, default=None)
+    p_res_add.add_argument("--evidence", default=None, help="Append-only evidence item to record.")
+    p_res_add.add_argument("--source", default=None, help="Source URL/paper/reference for the evidence.")
+    p_res_add.add_argument("--dead-end", default=None, help="Failed approach to record in dead_ends[].")
+    p_res_add.add_argument("--reason", default=None, help="Why the dead-end approach failed.")
+    p_res_add.add_argument("--watch-files", nargs="*", default=None, help="Files whose changes invalidate the dead_end.")
+    p_res_add.add_argument("--invalidated-when", default=None, help="Condition under which the dead_end becomes stale.")
+    p_res_add.add_argument("--dead-end-status", choices=VALID_DEAD_END_STATUSES, default="active")
+    p_res_add.add_argument("--commit", default=None, help="Associated commit SHA (tested_at_commit).")
+    p_res_add.add_argument("--lens", default=None, help="Associated mallet lens.")
+    p_res_add.add_argument("--supersedes", default=None, help="Canonical ID that this entry supersedes.")
+    p_res_add.add_argument("--linked-issues", nargs="*", default=None)
+    p_res_add.add_argument("--allow-similar", action="store_true", help="Override near-duplicate warning.")
+    _add_common_state_args(p_res_add)
+
+    p_res_check = res_sub.add_parser("check", help="Validate a research JSON file and check for duplicates.")
+    p_res_check.add_argument("file", type=Path, help="Path to research JSON file.")
+    _add_common_state_args(p_res_check)
+
+    p_res_reindex = res_sub.add_parser("reindex", help="Deterministically rebuild research/INDEX.json from all entries.")
+    _add_common_state_args(p_res_reindex)
+
+    p_res_stale = res_sub.add_parser("check-stale", help="Check dead_ends[] for invalidated watched files or age.")
+    p_res_stale.add_argument("--max-age-days", type=int, default=90)
+    _add_common_state_args(p_res_stale)
+
+    p_res_upd = res_sub.add_parser("update-dead-end", help="Transition a dead_end entry's status atomically.")
+    p_res_upd.add_argument("entry_id", help="Canonical domain/slug research ID.")
+    p_res_upd.add_argument("--index", type=int, required=True, help="Zero-based index in dead_ends[].")
+    p_res_upd.add_argument("--status", choices=VALID_DEAD_END_STATUSES, required=True)
+    p_res_upd.add_argument("--note", default=None, help="Optional rationale note.")
+    _add_common_state_args(p_res_upd)
+
+    # mallet verify-lock
+    p_vl = subparsers.add_parser("verify-lock", help="Create, check, or statistically compare immutable verifiers.")
+    vl_sub = p_vl.add_subparsers(dest="lock_cmd", required=True)
+
+    p_vl_create = vl_sub.add_parser("create", help="Create a SHA-256 lockfile with optional mutable allowlist and env guards.")
+    p_vl_create.add_argument("--run-id", required=True, help="Hillclimb run ID.")
+    p_vl_create.add_argument("files", nargs="+", help="Files to lock.")
+    p_vl_create.add_argument("--output", type=Path, default=None, help="Explicit output lockfile path.")
+    p_vl_create.add_argument("--command", dest="verifier_command", default=None, help="Optional verifier command.")
+    p_vl_create.add_argument("--metric-direction", choices=("maximize", "minimize"), default=None)
+    p_vl_create.add_argument("--allow-mutable", nargs="*", default=None, help="Allowed mutable file globs.")
+    p_vl_create.add_argument("--lock-env", nargs="*", default=None, help="Environment variable names to snapshot.")
+    p_vl_create.add_argument("--allow-extra-args", action="store_true", help="Opt in to passing runtime --verifier-arg values in verify-lock run.")
+    p_vl_create.add_argument("--allow-arg-prefix", dest="allowed_arg_prefixes", action="append", default=None, help="Restrict runtime --verifier-arg flags to allowed prefixes (repeatable).")
+    p_vl_create.add_argument("--min-runs", type=int, default=None, help="stats_policy min_runs.")
+    p_vl_create.add_argument("--min-effect-pct", type=float, default=None, help="stats_policy min_effect_pct.")
+    _add_common_state_args(p_vl_create)
+
+    p_vl_check = vl_sub.add_parser("check", help="Verify locked files, mutable allowlist, and env vars against a lockfile.")
+    p_vl_check.add_argument("lockfile", type=Path, help="Path to lockfile JSON.")
+    p_vl_check.add_argument(
+        "--allow-missing-baseline",
+        action="store_true",
+        help="Allow check to proceed if baseline_commit is unreachable (shallow clone/rebase).",
+    )
+    _add_common_state_args(p_vl_check)
+
+    p_vl_cmp = vl_sub.add_parser("compare", help="Compare baseline vs candidate benchmark JSON using median+MAD+IQR.")
+    p_vl_cmp.add_argument("--baseline", type=Path, required=True, help="Baseline samples JSON file.")
+    p_vl_cmp.add_argument("--candidate", type=Path, required=True, help="Candidate samples JSON file.")
+    p_vl_cmp.add_argument("--min-runs", type=int, default=5, help="Minimum samples required per side (default: 5).")
+    p_vl_cmp.add_argument("--min-effect-pct", type=float, default=2.0, help="Minimum median effect percent (default: 2.0).")
+    p_vl_cmp.add_argument("--direction", choices=("minimize", "maximize"), default=None)
+    p_vl_cmp.add_argument("--format", choices=("text", "json"), default="text")
+
+    p_vl_run = vl_sub.add_parser("run", help="Atomically run pre-check, locked verifier command, and post-check.")
+    p_vl_run.add_argument("lockfile", type=Path, help="Path to lockfile JSON.")
+    p_vl_run.add_argument("--command", dest="verifier_command", default=None, help="Command (only used if lockfile has no stored command).")
+    p_vl_run.add_argument("--verifier-arg", dest="verifier_args", action="append", default=None, help="Safe runtime argument appended to the locked verifier command (repeatable).")
+    p_vl_run.add_argument("--timeout", type=int, default=300, help="Execution timeout in seconds (default: 300).")
+    p_vl_run.add_argument("--allow-missing-baseline", action="store_true")
+    p_vl_run.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
+    p_vl_run.add_argument("--format", choices=("text", "json"), default="text")
+
+    p_vl_bench = vl_sub.add_parser("bench", help="Run baseline vs candidate commands in interleaved ABBA/random order and compare.")
+    p_vl_bench.add_argument("--baseline-cmd", required=True, help="Baseline benchmark command.")
+    p_vl_bench.add_argument("--candidate-cmd", required=True, help="Candidate benchmark command.")
+    p_vl_bench.add_argument("--runs", type=int, default=7, help="Paired trial count per side (default: 7).")
+    p_vl_bench.add_argument("--order", choices=("abba", "random"), default="abba")
+    p_vl_bench.add_argument("--baseline-out", type=Path, default=None, help="Optional JSON path to save baseline samples.")
+    p_vl_bench.add_argument("--candidate-out", type=Path, default=None, help="Optional JSON path to save candidate samples.")
+    p_vl_bench.add_argument("--min-effect-pct", type=float, default=2.0)
+    p_vl_bench.add_argument("--direction", choices=("minimize", "maximize"), default="minimize")
+    p_vl_bench.add_argument("--timeout", type=int, default=120, help="Per-trial command timeout in seconds (default: 120).")
+    p_vl_bench.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
+    p_vl_bench.add_argument("--format", choices=("text", "json"), default="text")
+
+    p_vl_all = vl_sub.add_parser("check-all", help="Verify all (or required) lockfiles with optional strict enforcement.")
+    p_vl_all.add_argument("--require-lock", dest="required_locks", action="append", default=None, help="Required lock run_id or filename (repeatable).")
+    p_vl_all.add_argument("--strict", action="store_true", help="Fail if state_dir/locks is missing or 0 lockfiles exist.")
+    p_vl_all.add_argument("--allow-missing-baseline", action="store_true")
+    _add_common_state_args(p_vl_all)
+
+    # mallet experiment
+    p_exp = subparsers.add_parser("experiment", help="Manage persistent Ralph-mode experiment and island ledgers.")
+    exp_sub = p_exp.add_subparsers(dest="exp_cmd", required=True)
+
+    p_exp_init = exp_sub.add_parser("init", help="Initialize an experiment ledger for a continuous hillclimb run.")
+    p_exp_init.add_argument("--run-id", required=True, help="Unique experiment run ID.")
+    p_exp_init.add_argument("--metric", required=True, help="Target scalar metric name.")
+    p_exp_init.add_argument("--direction", choices=VALID_DIRECTIONS, required=True)
+    p_exp_init.add_argument("--plateau-threshold", type=int, default=None, help="Consecutive non-improving iterations before plateau (defaults to ambition policy or 5).")
+    p_exp_init.add_argument("--island", default="main", help="Initial island branch name (default: main).")
+    _add_common_state_args(p_exp_init)
+
+    p_exp_rec = exp_sub.add_parser("record", help="Record an iteration outcome in an experiment ledger.")
+    p_exp_rec.add_argument("--run-id", required=True, help="Experiment run ID.")
+    p_exp_rec.add_argument("--score", type=float, required=True, help="Measured scalar score.")
+    p_exp_rec.add_argument("--status", choices=VALID_ITERATION_STATUSES, required=True)
+    p_exp_rec.add_argument("--commit", default=None, help="Associated commit SHA (defaults to HEAD).")
+    p_exp_rec.add_argument("--island", default=None, help="Island branch name.")
+    p_exp_rec.add_argument("--parent-iteration", type=int, default=None, help="Parent iteration number.")
+    p_exp_rec.add_argument("--hypothesis", default=None, help="Short hypothesis tested in this iteration.")
+    p_exp_rec.add_argument("--notes", default=None, help="Additional notes.")
+    _add_common_state_args(p_exp_rec)
+
+    p_exp_st = exp_sub.add_parser("status", help="Inspect current best score, streak, plateau, and islands.")
+    p_exp_st.add_argument("--run-id", required=True, help="Experiment run ID.")
+    _add_common_state_args(p_exp_st)
+
+    p_exp_close = exp_sub.add_parser("close", help="Mark an experiment ledger as completed or archived.")
+    p_exp_close.add_argument("run_id_pos", nargs="?", default=None, help="Experiment run ID (positional, optional if --run-id is used).")
+    p_exp_close.add_argument("--run-id", dest="run_id_opt", default=None, help="Experiment run ID to close.")
+    p_exp_close.add_argument("--status", choices=("completed", "archived"), default="completed")
+    p_exp_close.add_argument("--reason", default=None, help="Optional close rationale.")
+    _add_common_state_args(p_exp_close)
+
+    p_exp_list = exp_sub.add_parser("list", help="List experiment ledgers with optional lifecycle status filter.")
+    p_exp_list.add_argument("--status", choices=("active", "completed", "archived"), default=None, help="Filter by lifecycle status.")
+    _add_common_state_args(p_exp_list)
+
+    p_exp_sum = exp_sub.add_parser("summary", help="Export a PR/CI-ready per-island leaderboard summary for an experiment.")
+    p_exp_sum.add_argument("--run-id", required=True, help="Experiment run ID.")
+    p_exp_sum.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
+    p_exp_sum.add_argument("--state-dir", type=Path, default=None, help="External mallet state directory.")
+    p_exp_sum.add_argument("--format", choices=("markdown", "text", "json"), default="markdown")
+
+    p_exp_diff = exp_sub.add_parser("diff", help="Compare two islands within an experiment ledger.")
+    p_exp_diff.add_argument("--run-id", required=True, help="Experiment run ID.")
+    p_exp_diff.add_argument("--island-a", required=True, help="First island name.")
+    p_exp_diff.add_argument("--island-b", required=True, help="Second island name.")
+    _add_common_state_args(p_exp_diff)
+
+    # mallet campaign
+    p_camp = subparsers.add_parser("campaign", help="Manage high-ambition multi-milestone campaigns from strategic AREAS.")
+    camp_sub = p_camp.add_subparsers(dest="camp_cmd", required=True)
+
+    p_camp_init = camp_sub.add_parser("init", help="Initialize a new strategic campaign.")
+    p_camp_init.add_argument("--campaign-id", required=True, help="Unique campaign ID.")
+    p_camp_init.add_argument("--title", required=True, help="Campaign title.")
+    p_camp_init.add_argument("--area", required=True, help="Strategic AREA this campaign addresses.")
+    p_camp_init.add_argument("--north-star", required=True, help="Measurable north-star target outcome.")
+    p_camp_init.add_argument("--impact-tier", choices=VALID_IMPACT_TIERS, default="major")
+    p_camp_init.add_argument("--blast-radius", choices=VALID_BLAST_RADII, default="subsystem")
+    p_camp_init.add_argument("--lenses", nargs="*", default=None, help="Planned lenses for this campaign.")
+    p_camp_init.add_argument("--target-paths", nargs="*", default=None, help="Target repo paths/subsystems.")
+    _add_common_state_args(p_camp_init)
+
+    p_camp_add = camp_sub.add_parser("add-milestone", help="Append a milestone to an active campaign.")
+    p_camp_add.add_argument("--campaign-id", required=True, help="Campaign ID.")
+    p_camp_add.add_argument("--title", required=True, help="Milestone title.")
+    p_camp_add.add_argument("--lens", required=True, help="Mallet lens executing this milestone.")
+    p_camp_add.add_argument("--verify-cmd", default=None, help="Objective verification command.")
+    p_camp_add.add_argument("--issue-ref", default=None, help="Linked issue path or URL.")
+    p_camp_add.add_argument("--status", choices=VALID_MILESTONE_STATUSES, default="pending")
+    _add_common_state_args(p_camp_add)
+
+    p_camp_upd = camp_sub.add_parser("update-milestone", help="Update a milestone's status, PR URL, or outcome.")
+    p_camp_upd.add_argument("--campaign-id", required=True, help="Campaign ID.")
+    p_camp_upd.add_argument("--index", type=int, required=True, help="Zero-based milestone index.")
+    p_camp_upd.add_argument("--status", choices=VALID_MILESTONE_STATUSES, required=True)
+    p_camp_upd.add_argument("--pr-url", default=None, help="PR URL implementing the milestone.")
+    p_camp_upd.add_argument("--outcome", default=None, help="Measured outcome summary.")
+    _add_common_state_args(p_camp_upd)
+
+    p_camp_st = camp_sub.add_parser("status", help="Inspect a campaign's progress and next pending milestone.")
+    p_camp_st.add_argument("--campaign-id", required=True, help="Campaign ID.")
+    _add_common_state_args(p_camp_st)
+
+    p_camp_ls = camp_sub.add_parser("list", help="List campaigns with optional lifecycle status filter.")
+    p_camp_ls.add_argument("--status", choices=VALID_CAMPAIGN_STATUSES, default=None)
+    _add_common_state_args(p_camp_ls)
+
+    p_camp_cl = camp_sub.add_parser("close", help="Mark a campaign as completed or archived.")
+    p_camp_cl.add_argument("--campaign-id", required=True, help="Campaign ID.")
+    p_camp_cl.add_argument("--status", choices=("completed", "archived"), default="completed")
+    p_camp_cl.add_argument("--reason", default=None, help="Close rationale.")
+    _add_common_state_args(p_camp_cl)
+
+    # mallet issue
+    p_iss = subparsers.add_parser("issue", help="Validate issues, check budgets, and manage multiplayer claim leases.")
+    iss_sub = p_iss.add_subparsers(dest="issue_cmd", required=True)
+
+    p_iss_val = iss_sub.add_parser("validate", help="Validate issue fields, fingerprint, semantic overlap, and open-PR collisions.")
+    p_iss_val.add_argument("issue_file", type=Path, help="Path to issue .md or .json file.")
+    p_iss_val.add_argument("--issues-dir", type=Path, default=None, help="Directory of existing issues to check.")
+    p_iss_val.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues (`gh issue list --json`).")
+    p_iss_val.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs (`gh pr list --json`).")
+    p_iss_val.add_argument("--min-impact", choices=VALID_IMPACT_TIERS, default=None, help="Minimum required impact_tier (anti-triviality floor).")
+    _add_common_state_args(p_iss_val)
+
+    p_iss_budget = iss_sub.add_parser("budget-check", help="Check whether open issue count has reached max_open cap.")
+    p_iss_budget.add_argument("--max-open", type=int, default=None, help="Maximum allowed open issues (default from config: 15).")
+    p_iss_budget.add_argument("--open-count", type=int, default=None, help="Explicit current open issue count.")
+    p_iss_budget.add_argument("--issues-dir", type=Path, default=None, help="Directory to count open issues in.")
+    p_iss_budget.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues (`gh issue list --json`).")
+    _add_common_state_args(p_iss_budget)
+
+    p_iss_claim = iss_sub.add_parser("claim", help="Atomically claim a JSON issue with a timed lease and open-PR collision check.")
+    p_iss_claim.add_argument("issue_file", type=Path, help="Path to issue .json file.")
+    p_iss_claim.add_argument("--worker", required=True, help="Worker / agent identifier.")
+    p_iss_claim.add_argument("--lease-minutes", type=int, default=60, help="Lease TTL in minutes (default: 60).")
+    p_iss_claim.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs (`gh pr list --json`).")
+    p_iss_claim.add_argument("--force-expired", action="store_true", help="Override an existing lease.")
+    _add_common_state_args(p_iss_claim)
+
+    p_iss_rel = iss_sub.add_parser("release", help="Release a claimed JSON issue lease and optionally record pr_url.")
+    p_iss_rel.add_argument("issue_file", type=Path, help="Path to issue .json file.")
+    p_iss_rel.add_argument("--worker", required=True, help="Worker / agent identifier holding the lease.")
+    p_iss_rel.add_argument("--pr-url", default=None, help="Optional PR URL implementing this issue.")
+    _add_common_state_args(p_iss_rel)
+
+    p_iss_list = iss_sub.add_parser("list", help="List local and forge issues grouped by claim/lease queue state.")
+    p_iss_list.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues.")
+    p_iss_list.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs.")
+    _add_common_state_args(p_iss_list)
+
+    p_iss_create = iss_sub.add_parser("create", help="Deterministically scaffold a schema-valid multiplayer issue with fingerprint.")
+    p_iss_create.add_argument("--lens", required=True, help="Audit lens name.")
+    p_iss_create.add_argument("--title", required=True, help="Concise issue title.")
+    p_iss_create.add_argument("--scope", nargs="+", required=True, help="Repo-relative scope file paths.")
+    p_iss_create.add_argument("--evidence", required=True, help="Concrete evidence or reproduction trace.")
+    p_iss_create.add_argument("--acceptance", required=True, help="Acceptance criteria.")
+    p_iss_create.add_argument("--verify-cmd", required=True, help="Verification command.")
+    p_iss_create.add_argument("--priority", choices=("P0", "P1", "P2", "P3"), default="P1")
+    p_iss_create.add_argument("--impact-tier", choices=VALID_IMPACT_TIERS, default=None, help="Expected impact tier (breakthrough|major|incremental).")
+    p_iss_create.add_argument("--blast-radius", choices=VALID_BLAST_RADII, default=None, help="Expected blast radius (repo|subsystem|file).")
+    p_iss_create.add_argument("--expected-reward", default=None, help="Quantified expected reward.")
+    p_iss_create.add_argument("--campaign-id", default=None, help="Linked campaign ID.")
+    p_iss_create.add_argument("--min-impact", choices=VALID_IMPACT_TIERS, default=None, help="Minimum required impact_tier (anti-triviality floor).")
+    p_iss_create.add_argument("--evidence-type", default="repro_test")
+    p_iss_create.add_argument("--out-of-scope", default=None, help="Explicit out-of-scope note.")
+    p_iss_create.add_argument("--output", type=Path, default=None, help="Explicit output file path.")
+    p_iss_create.add_argument("--ignore-budget", action="store_true", help="Bypass max_open_issues budget cap.")
+    p_iss_create.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
+    p_iss_create.add_argument("--state-dir", type=Path, default=None, help="External mallet state directory.")
+    p_iss_create.add_argument("--format", choices=("json", "markdown"), default="json")
+
+    p_auto = subparsers.add_parser(
+        "autocritique",
+        help="Profile repository structure, hotspots, co-change coupling, and generate 3-5 strategic AREAS.",
+    )
+    p_auto.add_argument(
+        "--snapshot",
+        choices=VALID_SNAPSHOTS,
+        default="head",
+        help="Snapshot mode for file discovery: head (default) or worktree.",
+    )
+    p_auto.add_argument(
+        "--path",
+        action="append",
+        default=[],
+        help="Limit strategic dossier to a repo-relative path prefix or glob (repeatable).",
+    )
+    p_auto.add_argument(
+        "--owner",
+        dest="owners",
+        action="append",
+        default=None,
+        help="Limit strategic dossier to files owned by a CODEOWNERS handle (e.g. @org/team, repeatable).",
+    )
+    p_auto.add_argument(
+        "--max-areas",
+        type=int,
+        default=5,
+        help="Maximum candidate strategic AREAS to return (default: 5).",
+    )
+    p_auto.add_argument(
+        "--ambition",
+        choices=VALID_AMBITIONS,
+        default=None,
+        help="Override ambition tier for AREA filtering (conservative|standard|high|moonshot).",
+    )
+    p_auto.add_argument(
+        "--strategy",
+        choices=VALID_STRATEGIES,
+        default=None,
+        help="Override strategy profile for AREA ranking (balanced|speed|hardening|modernize|cost).",
+    )
+    _add_common_state_args(p_auto)
+
+    # mallet ambition
+    p_amb = subparsers.add_parser(
+        "ambition",
+        help="Inspect or configure mechanical ambition tiers, strategies, risk envelopes, and per-path policy overlays.",
+    )
+    amb_sub = p_amb.add_subparsers(dest="amb_cmd", required=True)
+
+    p_amb_show = amb_sub.add_parser("show", help="Show resolved effective ambition policy and all 4 tier presets.")
+    p_amb_show.add_argument("--ambition", choices=VALID_AMBITIONS, default=None, help="Preview a specific tier preset.")
+    p_amb_show.add_argument("--strategy", choices=VALID_STRATEGIES, default=None, help="Preview a specific strategy profile.")
+    p_amb_show.add_argument("--path", action="append", default=[], help="Preview effective policy for a path selector.")
+    _add_common_state_args(p_amb_show)
+
+    p_amb_explain = amb_sub.add_parser("explain", help="Explain effective policy provenance (preset -> repo -> path overlay -> CLI).")
+    p_amb_explain.add_argument("--ambition", choices=VALID_AMBITIONS, default=None, help="Preview a specific tier preset.")
+    p_amb_explain.add_argument("--strategy", choices=VALID_STRATEGIES, default=None, help="Preview a specific strategy profile.")
+    p_amb_explain.add_argument("--path", action="append", default=[], help="Path selector(s) to evaluate path_policies against.")
+    _add_common_state_args(p_amb_explain)
+
+    p_amb_set = amb_sub.add_parser("set", help="Set default ambition tier and/or custom mechanical policy overrides.")
+    _add_policy_knob_args(p_amb_set)
+    p_amb_set.add_argument("--reset-overrides", action="store_true", help="Clear custom overrides and use the tier preset cleanly.")
+    _add_common_state_args(p_amb_set)
+
+    p_amb_set_path = amb_sub.add_parser("set-path", help="Configure a glob-keyed per-path policy overlay (e.g. packages/billing/**).")
+    p_amb_set_path.add_argument("pattern", help="Repo-relative glob or directory prefix (e.g. packages/billing/**).")
+    _add_policy_knob_args(p_amb_set_path)
+    _add_common_state_args(p_amb_set_path)
+
+    p_amb_rm_path = amb_sub.add_parser("rm-path", help="Remove a glob-keyed per-path policy overlay.")
+    p_amb_rm_path.add_argument("pattern", help="Exact glob pattern previously registered with set-path.")
+    _add_common_state_args(p_amb_rm_path)
+
+    return parser
