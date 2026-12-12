@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "run_id": "20261212-arch-monolith-decomp-wave2",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-12T23:25:09Z",
+  "head_commit": "ace857119334180b8106b357bc39b63ad577a0d5",
+  "files": {
+    "templates/math-proof/lemma_dag_scheduler.py": "20c9013f2e4fa9f0f178d40ede6905209246b721",
+    "tests/test_hw_fingerprint.py": "ca9778dc4baf7d9574e644693969a2f9fa4435b2",
+    "tests/test_lemma_dag_scheduler.py": "e5f77cce019033ac36cdf84bc86307fa2032cd13",
+    "tools/mallet_cli/git_audit.py": "9197491c721e3ffe211440fd1398c3029a4577e2",
+    "tools/mallet_cli/git_snapshot.py": "ac35f39bb628f132250dd4d7b02d66a60799936e",
+    "tools/mallet_cli/hw_fingerprint.py": "f105b1ab45e1eb1267a713b68d522fac6f42c86f"
+  },
+  "findings_summary": "Extracted git_snapshot.py (-400 LOC from git_audit.py) and added hw_fingerprint.py and Lean 4 lemma_dag_scheduler.py."
+}
