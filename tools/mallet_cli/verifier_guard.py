@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from . import MALLET_VERSION
+from .hw_fingerprint import compare_hw_fingerprints
 from .git_audit import (
     _match_pattern,
     atomic_write_json,
@@ -807,15 +808,19 @@ def run_locked_verifier(
     }
 
 
-def _load_samples(path: Path) -> tuple[list[float], str | None, bool]:
+def _load_samples(path: Path) -> tuple[list[float], str | None, bool, dict[str, Any] | None]:
     raw = json.loads(path.read_text(encoding="utf-8"))
     direction: str | None = None
     interleaved = False
+    hw_fp: dict[str, Any] | None = None
     if isinstance(raw, list):
         samples = raw
     elif isinstance(raw, dict):
         direction = raw.get("direction") or raw.get("metric_direction")
         interleaved = bool(raw.get("interleaved", False))
+        raw_hw = raw.get("hw_fingerprint")
+        if isinstance(raw_hw, dict):
+            hw_fp = raw_hw
         samples = raw.get("samples") if "samples" in raw else raw.get("values")
     else:
         samples = None
@@ -826,7 +831,28 @@ def _load_samples(path: Path) -> tuple[list[float], str | None, bool]:
         raise ValueError(
             f"Expected a JSON list of finite numbers or object with 'samples'/'values' in {path}"
         )
-    return [float(x) for x in samples], direction, interleaved
+    return [float(x) for x in samples], direction, interleaved, hw_fp
+
+
+def _attach_hw_compatibility(
+    result: dict[str, Any],
+    hw_compat: dict[str, Any] | None,
+) -> dict[str, Any]:
+    if hw_compat is None:
+        return result
+    result["hw_compatibility"] = hw_compat
+    if hw_compat.get("severity") != "none":
+        diff_desc = ", ".join(
+            f"{d['field']} ({d['baseline']} vs {d['candidate']})"
+            for d in hw_compat.get("diffs", [])
+        )
+        msg = (
+            f"Hardware/runtime fingerprint {hw_compat['severity']}: {diff_desc}"
+            if diff_desc
+            else f"Hardware/runtime fingerprint {hw_compat['severity']} detected."
+        )
+        result.setdefault("warnings", []).append(msg)
+    return result
 
 
 def _median_mad_quartiles(samples: list[float]) -> tuple[float, float, float, float]:
@@ -848,25 +874,33 @@ def compare_benchmarks(
     min_effect_pct: float = 2.0,
     direction: str | None = None,
 ) -> dict[str, Any]:
-    b_samples, b_dir, b_interleaved = _load_samples(baseline_path)
-    c_samples, c_dir, c_interleaved = _load_samples(candidate_path)
+    b_samples, b_dir, b_interleaved, b_hw = _load_samples(baseline_path)
+    c_samples, c_dir, c_interleaved, c_hw = _load_samples(candidate_path)
+    hw_compat = (
+        compare_hw_fingerprints(b_hw, c_hw)
+        if b_hw is not None and c_hw is not None
+        else None
+    )
     resolved_dir = direction or b_dir or c_dir or "minimize"
     interleaved = b_interleaved or c_interleaved
     if resolved_dir not in ("minimize", "maximize"):
         raise ValueError(f"Unsupported metric direction: {resolved_dir!r}")
 
     if len(b_samples) < min_runs or len(c_samples) < min_runs:
-        return {
-            "ok": False,
-            "verdict": "INCONCLUSIVE_NOISE",
-            "reason": f"Insufficient runs: baseline={len(b_samples)}, candidate={len(c_samples)}, required>={min_runs}",
-            "direction": resolved_dir,
-            "interleaved": interleaved,
-            "min_runs": min_runs,
-            "min_effect_pct": min_effect_pct,
-            "baseline": {"count": len(b_samples)},
-            "candidate": {"count": len(c_samples)},
-        }
+        return _attach_hw_compatibility(
+            {
+                "ok": False,
+                "verdict": "INCONCLUSIVE_NOISE",
+                "reason": f"Insufficient runs: baseline={len(b_samples)}, candidate={len(c_samples)}, required>={min_runs}",
+                "direction": resolved_dir,
+                "interleaved": interleaved,
+                "min_runs": min_runs,
+                "min_effect_pct": min_effect_pct,
+                "baseline": {"count": len(b_samples)},
+                "candidate": {"count": len(c_samples)},
+            },
+            hw_compat,
+        )
 
     med_b, mad_b, q25_b, q75_b = _median_mad_quartiles(b_samples)
     med_c, mad_c, q25_c, q75_c = _median_mad_quartiles(c_samples)
@@ -945,31 +979,34 @@ def compare_benchmarks(
                 f"({min_effect_pct:.2f}%), lacks sign consistency, or crosses zero."
             )
 
-        return {
-            "ok": ok,
-            "verdict": verdict,
-            "reason": reason,
-            "method": "paired_median_mad",
-            "direction": resolved_dir,
-            "interleaved": True,
-            "min_runs": min_runs,
-            "min_effect_pct": min_effect_pct,
-            "noise_floor": round(noise_floor, 6),
-            "effect_pct": round(effect_pct, 4),
-            "paired": {
-                "count": n_pairs,
-                "median_delta": round(med_d, 6),
-                "mad_delta": round(mad_d, 6),
-                "band_delta": round(band_d, 6),
-                "q25_delta": round(q25_d, 6),
-                "q75_delta": round(q75_d, 6),
-                "positive_count": pos_count,
-                "negative_count": neg_count,
-                "sign_consistency": round(max(pos_ratio, neg_ratio), 4),
+        return _attach_hw_compatibility(
+            {
+                "ok": ok,
+                "verdict": verdict,
+                "reason": reason,
+                "method": "paired_median_mad",
+                "direction": resolved_dir,
+                "interleaved": True,
+                "min_runs": min_runs,
+                "min_effect_pct": min_effect_pct,
+                "noise_floor": round(noise_floor, 6),
+                "effect_pct": round(effect_pct, 4),
+                "paired": {
+                    "count": n_pairs,
+                    "median_delta": round(med_d, 6),
+                    "mad_delta": round(mad_d, 6),
+                    "band_delta": round(band_d, 6),
+                    "q25_delta": round(q25_d, 6),
+                    "q75_delta": round(q75_d, 6),
+                    "positive_count": pos_count,
+                    "negative_count": neg_count,
+                    "sign_consistency": round(max(pos_ratio, neg_ratio), 4),
+                },
+                "baseline": baseline_stats,
+                "candidate": candidate_stats,
             },
-            "baseline": baseline_stats,
-            "candidate": candidate_stats,
-        }
+            hw_compat,
+        )
 
     effective_sep = max(band_b + band_c, noise_floor)
     delta = med_b - med_c if resolved_dir == "minimize" else med_c - med_b
@@ -1009,17 +1046,20 @@ def compare_benchmarks(
             "or MAD/IQR bands overlap (noise)."
         )
 
-    return {
-        "ok": ok,
-        "verdict": verdict,
-        "reason": reason,
-        "method": "median_mad",
-        "direction": resolved_dir,
-        "interleaved": interleaved,
-        "min_runs": min_runs,
-        "min_effect_pct": min_effect_pct,
-        "noise_floor": round(noise_floor, 6),
-        "effect_pct": round(effect_pct, 4),
-        "baseline": baseline_stats,
-        "candidate": candidate_stats,
-    }
+    return _attach_hw_compatibility(
+        {
+            "ok": ok,
+            "verdict": verdict,
+            "reason": reason,
+            "method": "median_mad",
+            "direction": resolved_dir,
+            "interleaved": interleaved,
+            "min_runs": min_runs,
+            "min_effect_pct": min_effect_pct,
+            "noise_floor": round(noise_floor, 6),
+            "effect_pct": round(effect_pct, 4),
+            "baseline": baseline_stats,
+            "candidate": candidate_stats,
+        },
+        hw_compat,
+    )

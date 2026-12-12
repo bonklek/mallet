@@ -411,6 +411,60 @@ class TestMonorepoFeedback(unittest.TestCase):
             self.assertEqual(mixed_res["details"]["unmatched_paths"], ["src/missing"])
             self.assertTrue(any("src/missing" in w for w in mixed_res["warnings"]))
 
+    def test_symlink_and_dangling_symlink_blob_parity_and_no_follow(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            state = Path(tmp) / "state"
+            outside = Path(tmp) / "outside_monolith.py"
+            outside.write_text("\n".join(f"x_{i} = {i}" for i in range(600)) + "\n", encoding="utf-8")
+
+            repo.mkdir()
+            run_git(repo, "init", "-q")
+            run_git(repo, "config", "user.email", "t@example.com")
+            run_git(repo, "config", "user.name", "T")
+
+            (repo / "source.txt").write_text("hello symlink world\n", encoding="utf-8")
+            (repo / "alias.txt").symlink_to("source.txt")
+            (repo / "pending.txt").symlink_to("nonexistent.txt")
+            (repo / "escape.py").symlink_to(outside)
+
+            run_git(repo, "add", "source.txt", "alias.txt", "pending.txt", "escape.py")
+            run_git(repo, "commit", "-q", "-m", "add regular file, valid symlink, dangling symlink, and out-of-repo symlink")
+
+            sys.path.insert(0, str(REPO_ROOT / "tools"))
+            from mallet_cli import git_audit
+
+            head_blobs = git_audit.list_snapshot_blobs(repo, snapshot="head")
+            wt_blobs = git_audit.list_snapshot_blobs(repo, snapshot="worktree")
+            self.assertEqual(
+                set(head_blobs.keys()),
+                {"source.txt", "alias.txt", "pending.txt", "escape.py"},
+            )
+            self.assertEqual(head_blobs, wt_blobs)
+
+            common = ["--repo", str(repo), "--state-dir", str(state), "--format", "json"]
+            run_mallet("init", *common)
+
+            scan_head = json.loads(
+                run_mallet("scan", "--lens", "bug-audit", "--snapshot", "head", *common).stdout
+            )
+            scan_wt = json.loads(
+                run_mallet("scan", "--lens", "bug-audit", "--snapshot", "worktree", *common).stdout
+            )
+            self.assertEqual(
+                {item["path"]: item["current_blob_sha"] for item in scan_head["files"]},
+                {item["path"]: item["current_blob_sha"] for item in scan_wt["files"]},
+            )
+            self.assertEqual(len(scan_wt["files"]), 4)
+
+            # Autocritique must not follow escape.py -> outside_monolith.py (600 LOC)
+            dossier = json.loads(
+                run_mallet("autocritique", "--snapshot", "worktree", *common).stdout
+            )
+            self.assertEqual(dossier["summary"]["total_files"], 4)
+            self.assertEqual(dossier["summary"]["total_source_loc"], 0)
+            self.assertEqual(dossier["summary"]["monolith_file_count"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
