@@ -24,6 +24,7 @@ from .git_audit import (
     state_lock,
     utc_now_iso,
 )
+from .redact import redact_text
 
 REQUIRED_FIELDS: tuple[tuple[str, str], ...] = (
     ("lens", "Lens"),
@@ -1174,6 +1175,27 @@ def create_issue(
         if not norm_acceptance:
             raise ValueError("acceptance_criteria must be non-empty.")
 
+    redaction_counts: dict[str, int] = {}
+
+    def _scrub(text: str) -> str:
+        cleaned, hits = redact_text(text)
+        for item in hits:
+            kind = str(item["kind"])
+            redaction_counts[kind] = redaction_counts.get(kind, 0) + int(item["count"])
+        return cleaned
+
+    norm_evidence = _scrub(norm_evidence)
+    if isinstance(norm_acceptance, list):
+        norm_acceptance = [_scrub(a) for a in norm_acceptance]
+    else:
+        norm_acceptance = _scrub(norm_acceptance)
+    norm_out_of_scope = _scrub(out_of_scope.strip()) if (out_of_scope and out_of_scope.strip()) else None
+    redactions = [
+        {"kind": kind, "count": count}
+        for kind, count in sorted(redaction_counts.items())
+        if count > 0
+    ]
+
     fingerprint = compute_fingerprint(norm_lens, norm_scope, norm_title)
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
@@ -1304,8 +1326,8 @@ def create_issue(
                 doc["expected_reward"] = norm_expected_reward
             if norm_campaign_id is not None:
                 doc["campaign_id"] = norm_campaign_id
-            if out_of_scope and out_of_scope.strip():
-                doc["out_of_scope"] = out_of_scope.strip()
+            if norm_out_of_scope is not None:
+                doc["out_of_scope"] = norm_out_of_scope
             atomic_write_json(target_path, doc)
         else:
             acc_lines = (
@@ -1346,8 +1368,8 @@ def create_issue(
                     f"`{norm_verify}`",
                 ]
             )
-            if out_of_scope and out_of_scope.strip():
-                md_parts.extend(["", "## Out of Scope", out_of_scope.strip()])
+            if norm_out_of_scope is not None:
+                md_parts.extend(["", "## Out of Scope", norm_out_of_scope])
             atomic_write_text(target_path, "\n".join(md_parts) + "\n")
 
     try:
@@ -1355,7 +1377,7 @@ def create_issue(
     except ValueError:
         display_path = str(target_path)
 
-    return {
+    result: dict[str, Any] = {
         "ok": True,
         "status": "CREATED",
         "format": norm_fmt,
@@ -1371,3 +1393,6 @@ def create_issue(
         "campaign_id": norm_campaign_id,
         "scope": norm_scope,
     }
+    if redactions:
+        result["redactions"] = redactions
+    return result

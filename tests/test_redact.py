@@ -125,6 +125,57 @@ class TestRedact(unittest.TestCase):
             },
         )
 
+    def test_redact_obj_preserves_colliding_dict_keys(self) -> None:
+        # Multiple distinct emails collapsing to [REDACTED:email] must not drop entries
+        payload1 = {
+            "one@example.test": "first",
+            "two@example.test": "second",
+            "three@example.test": "third",
+        }
+        red1, findings1 = redact_obj(payload1)
+        self.assertEqual(len(red1), 3)
+        self.assertEqual(red1["[REDACTED:email]"], "first")
+        self.assertEqual(red1["[REDACTED:email#2]"], "second")
+        self.assertEqual(red1["[REDACTED:email#3]"], "third")
+        self.assertEqual({f["kind"]: f["count"] for f in findings1}, {"email": 3})
+
+        # Pre-existing [REDACTED:email] key (whether before or after) must never be overwritten
+        payload2 = {
+            "one@example.test": "from-email",
+            "[REDACTED:email]": "preexisting",
+            "[REDACTED:email#2]": "preexisting-2",
+            "two@example.test": "from-email-2",
+        }
+        red2, _ = redact_obj(payload2)
+        self.assertEqual(len(red2), 4)
+        self.assertEqual(red2["[REDACTED:email]"], "preexisting")
+        self.assertEqual(red2["[REDACTED:email#2]"], "preexisting-2")
+        self.assertEqual(set(red2.values()), {"from-email", "preexisting", "preexisting-2", "from-email-2"})
+
+        # Idempotent on already-disambiguated dict
+        red2_again, findings2_again = redact_obj(red2)
+        self.assertEqual(red2_again, red2)
+        self.assertEqual(findings2_again, [])
+
+    def test_redacts_quoted_and_spaced_windows_and_unix_home_paths(self) -> None:
+        sample = (
+            'win="C:\\Users\\Example Person\\Documents\\file.txt"\n'
+            'mac="/Users/Example Person/docs/file.txt"\n'
+            "linux=/home/Jane Doe/projects/app.py\n"
+            "prose: See /Users/alice and /home/bob/app.py for details.\n"
+        )
+        redacted, findings = redact_text(sample)
+        by_kind = {f["kind"]: f["count"] for f in findings}
+
+        self.assertEqual(by_kind, {"home_path": 5})
+        for leaked in ("Example Person", "Jane Doe", "/Users/alice", "/home/bob"):
+            self.assertNotIn(leaked, redacted)
+
+        self.assertIn('win="[REDACTED:home_path]\\Documents\\file.txt"', redacted)
+        self.assertIn('mac="[REDACTED:home_path]/docs/file.txt"', redacted)
+        self.assertIn("linux=[REDACTED:home_path]/projects/app.py", redacted)
+        self.assertIn("prose: See [REDACTED:home_path] and [REDACTED:home_path]/app.py for details.", redacted)
+
 
 if __name__ == "__main__":
     unittest.main()
