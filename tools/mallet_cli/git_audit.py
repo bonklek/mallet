@@ -274,7 +274,7 @@ def init_repo(
             cfg["default_lenses"] = list(detected_stack["recommended_lenses"])
             cfg["detected_stack"] = detected_stack
         if ambition is not None:
-            cfg["ambition"] = ambition
+            cfg["default_ambition"] = ambition
         atomic_write_json(config_path, cfg)
         config_created = True
     elif detect or ambition is not None:
@@ -283,7 +283,7 @@ def init_repo(
             cfg["default_lenses"] = list(detected_stack["recommended_lenses"])
             cfg["detected_stack"] = detected_stack
         if ambition is not None:
-            cfg["ambition"] = ambition
+            cfg["default_ambition"] = ambition
         atomic_write_json(config_path, cfg)
         config_updated = True
 
@@ -312,6 +312,8 @@ def load_config(repo: Path, state_dir: Path | None = None) -> dict[str, Any]:
         return dict(DEFAULT_CONFIG)
     merged = dict(DEFAULT_CONFIG)
     merged.update(data)
+    if "default_ambition" not in data and isinstance(data.get("ambition"), str) and data["ambition"].strip():
+        merged["default_ambition"] = data["ambition"].strip()
     return merged
 
 
