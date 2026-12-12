@@ -85,6 +85,22 @@
       "type": "string",
       "enum": ["P0", "P1", "P2", "P3"]
     },
+    "impact_tier": {
+      "type": "string",
+      "enum": ["breakthrough", "major", "incremental"]
+    },
+    "blast_radius": {
+      "type": "string",
+      "enum": ["repo", "subsystem", "file"]
+    },
+    "expected_reward": {
+      "type": "string",
+      "minLength": 1
+    },
+    "campaign_id": {
+      "type": "string",
+      "minLength": 1
+    },
     "status": {
       "type": "string",
       "enum": ["open", "closed", "resolved", "done"]

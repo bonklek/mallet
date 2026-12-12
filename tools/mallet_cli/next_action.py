@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .campaign import list_campaigns
 from .experiment_ledger import list_experiments
 from .git_audit import (
     _all_contract_patterns,
@@ -30,6 +31,7 @@ from .issue_validator import (
 from .research_dedup import check_stale_dead_ends
 
 VALID_NEXT_MODES = ("hybrid", "pr", "issue-only")
+VALID_AMBITIONS = ("standard", "high")
 
 
 def _find_claimable_issues(
@@ -74,6 +76,7 @@ def _find_claimable_issues(
                 "target": target,
                 "lens": item.get("lens") or None,
                 "priority": item.get("priority") or "",
+                "impact_tier": str(item.get("impact_tier") or "").lower(),
                 "queue_state": item.get("queue_state"),
                 "scope_files": scope_files,
                 "command": cmd,
@@ -138,6 +141,7 @@ def compute_next_action(
     max_age_days: int = 90,
     min_lens_version: int | None = None,
     snapshot: str | None = None,
+    ambition: str | None = None,
 ) -> dict[str, Any]:
     if mode not in VALID_NEXT_MODES:
         raise ValueError(f"Unsupported mode {mode!r}; expected one of {VALID_NEXT_MODES}")
@@ -145,6 +149,9 @@ def compute_next_action(
     root = resolve_repo_root(repo, require_git=True)
     resolved_state = resolve_state_dir(root, state_dir)
     cfg = load_config(root, state_dir=resolved_state)
+    resolved_ambition = (ambition or str(cfg.get("default_ambition", "standard"))).strip().lower()
+    if resolved_ambition not in VALID_AMBITIONS:
+        raise ValueError(f"Unsupported ambition {resolved_ambition!r}; expected one of {VALID_AMBITIONS}")
     resolved_snapshot = resolve_snapshot(snapshot, cfg)
     resolved_min_lv = (
         _parse_lens_version(min_lens_version)
@@ -205,12 +212,41 @@ def compute_next_action(
             "details": stale,
         }
 
+    # 2b. High-ambition campaign execution: advance active campaign milestones before random file scanning
+    if resolved_ambition == "high":
+        active_campaigns = list_campaigns(repo=root, state_dir=resolved_state, status_filter="active")
+        for camp in active_campaigns:
+            ms = camp.get("next_milestone")
+            if isinstance(ms, dict):
+                cid = camp["campaign_id"]
+                return {
+                    "action": "advance_campaign",
+                    "lens": ms.get("lens") or primary_lens,
+                    "mode": mode,
+                    "ambition": resolved_ambition,
+                    "reason": (
+                        f"Active campaign '{cid}' ({camp['impact_tier']}) has pending milestone "
+                        f"#{ms['index']}: {ms['title']}."
+                    ),
+                    "targets": [cid],
+                    "recommended_command": f"mallet campaign status --campaign-id {cid}",
+                    "warnings": warnings,
+                    "details": {
+                        "campaign_id": cid,
+                        "title": camp["title"],
+                        "area": camp["area"],
+                        "north_star": camp["north_star"],
+                        "milestone": ms,
+                    },
+                }
+
     open_pr_files: set[str] = set()
     if prs_json is not None:
         for pr in _load_prs_json(prs_json):
             open_pr_files.update(_extract_pr_files(pr))
 
     # 3. Dual-Mode Execution Priority: in pr/hybrid mode, claim open claimable issues BEFORE scanning
+    claimable: list[dict[str, Any]] = []
     if mode in ("pr", "hybrid"):
         claimable = _find_claimable_issues(
             root,
@@ -220,17 +256,50 @@ def compute_next_action(
             paths=paths,
         )
         if claimable:
-            top = claimable[0]
-            return {
-                "action": "claim_issue",
-                "lens": top["lens"] or primary_lens,
-                "mode": mode,
-                "reason": f"{len(claimable)} open claimable issue(s) available; execute before generating new work.",
-                "targets": [item["target"] for item in claimable[:5]],
-                "recommended_command": top["command"],
-                "warnings": warnings,
-                "details": {"claimable_count": len(claimable), "top_issue": top},
-            }
+            if resolved_ambition == "high":
+                high_impact = [
+                    c
+                    for c in claimable
+                    if c.get("priority") == "P0" or c.get("impact_tier") in ("breakthrough", "major")
+                ]
+                selected_claimable = high_impact
+            else:
+                selected_claimable = claimable
+            if selected_claimable:
+                top = selected_claimable[0]
+                return {
+                    "action": "claim_issue",
+                    "lens": top["lens"] or primary_lens,
+                    "mode": mode,
+                    "ambition": resolved_ambition,
+                    "reason": f"{len(selected_claimable)} open claimable issue(s) available; execute before generating new work.",
+                    "targets": [item["target"] for item in selected_claimable[:5]],
+                    "recommended_command": top["command"],
+                    "warnings": warnings,
+                    "details": {"claimable_count": len(selected_claimable), "top_issue": top},
+                }
+
+    # 3b. In --ambition high mode, if no active campaign and no P0/major/breakthrough issue exists, zoom out to autocritique!
+    if resolved_ambition == "high":
+        return {
+            "action": "run_autocritique",
+            "lens": "autocritique",
+            "mode": mode,
+            "ambition": resolved_ambition,
+            "reason": (
+                "No active campaign with pending milestones and no P0/major/breakthrough issue exists; "
+                "run strategic autocritique (AREAS) and initialize a campaign instead of file-level nits."
+            ),
+            "targets": ["skills/mallet-autocritique/SKILL.md"],
+            "recommended_command": (
+                "mallet campaign init --campaign-id <id> --title <title> --area <area> --north-star <metric>"
+            ),
+            "warnings": warnings,
+            "details": {
+                "skill": "skills/mallet-autocritique/SKILL.md",
+                "campaign_skill": "skills/mallet-campaign/SKILL.md",
+            },
+        }
 
     snap_flag = f" --snapshot {resolved_snapshot}" if resolved_snapshot != "head" else ""
 
@@ -252,6 +321,7 @@ def compute_next_action(
         }
 
     # 5. Scan across lens rotation queue (compute blobs + 90d churn ONCE across all lenses)
+    scoped_paths = [p for p in (paths or []) if p.strip()]
     checked_lenses: list[str] = []
     last_summary: dict[str, Any] = {}
     shared_blobs = list_snapshot_blobs(
@@ -261,6 +331,13 @@ def compute_next_action(
         ignore_patterns=load_ignore_patterns(root, state_dir=resolved_state),
         contract_patterns=_all_contract_patterns(cfg),
     )
+    unmatched_paths = [
+        p for p in scoped_paths if not any(_matches_path_scope(rel, [p]) for rel in shared_blobs)
+    ]
+    if unmatched_paths:
+        warnings.append(
+            f"No files matched path selector(s): {', '.join(unmatched_paths)}"
+        )
     shared_churn = compute_git_churn_90d(root)
     for candidate_lens in lens_queue:
         checked_lenses.append(candidate_lens)
@@ -296,12 +373,19 @@ def compute_next_action(
                     "summary": scan["summary"],
                     "checked_lenses": checked_lenses,
                     "filtered_by_open_prs": len(scan["files"]) - len(candidates),
+                    "scoped_paths": scoped_paths,
+                    "unmatched_paths": unmatched_paths,
                 },
             }
 
-    scoped_paths = [p for p in (paths or []) if p.strip()]
     status_cmd = f"mallet status{snap_flag}"
-    if scoped_paths:
+    no_files_matched = bool(scoped_paths) and last_summary.get("total_tracked", 0) == 0
+    if no_files_matched:
+        stop_reason = (
+            f"No files matched selected path(s): {', '.join(unmatched_paths or scoped_paths)} "
+            f"(check --path selector; '{status_cmd}' shows full-repository coverage)."
+        )
+    elif scoped_paths:
         stop_reason = (
             f"All files in selected path(s) {', '.join(scoped_paths)} across lens(es) "
             f"{', '.join(checked_lenses)} are up_to_date or covered by open PRs "
@@ -324,7 +408,8 @@ def compute_next_action(
             "checked_lenses": checked_lenses,
             "summary": last_summary,
             "scoped_paths": scoped_paths,
-            "scope_complete_only": bool(scoped_paths),
+            "unmatched_paths": unmatched_paths,
+            "scope_complete_only": bool(scoped_paths) and not no_files_matched,
             "recommended_command_scope": "repository",
         },
     }

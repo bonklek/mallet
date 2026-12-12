@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mallet.local/schemas/campaign.schema.json",
+  "title": "Mallet High-Ambition Campaign",
+  "description": "Strategic multi-milestone hillclimbing campaign translating a structural AREA into a measurable north-star outcome.",
+  "type": "object",
+  "required": [
+    "version",
+    "campaign_id",
+    "title",
+    "area",
+    "north_star",
+    "impact_tier",
+    "blast_radius",
+    "status",
+    "lenses",
+    "target_paths",
+    "milestones",
+    "closed_at",
+    "close_reason",
+    "created_at",
+    "updated_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "campaign_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "area": {
+      "type": "string",
+      "minLength": 1
+    },
+    "north_star": {
+      "type": "string",
+      "minLength": 1
+    },
+    "impact_tier": {
+      "type": "string",
+      "enum": ["breakthrough", "major", "incremental"]
+    },
+    "blast_radius": {
+      "type": "string",
+      "enum": ["repo", "subsystem", "file"]
+    },
+    "status": {
+      "type": "string",
+      "enum": ["active", "completed", "archived"]
+    },
+    "lenses": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "target_paths": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "milestones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "index",
+          "title",
+          "lens",
+          "status",
+          "verify_cmd",
+          "issue_ref",
+          "pr_url",
+          "outcome",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lens": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "in_progress", "done", "skipped"]
+          },
+          "verify_cmd": {
+            "type": ["string", "null"]
+          },
+          "issue_ref": {
+            "type": ["string", "null"]
+          },
+          "pr_url": {
+            "type": ["string", "null"]
+          },
+          "outcome": {
+            "type": ["string", "null"]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    "closed_at": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "close_reason": {
+      "type": ["string", "null"]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

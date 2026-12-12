@@ -556,6 +556,96 @@ class TestIssueCollab(unittest.TestCase):
         r1 = release_issue(md_iss, worker="café-worker", pr_url="https://example.com/pr/1", repo=self.repo)
         self.assertTrue(r1["ok"])
 
+    def test_impact_tier_floor_blocks_marginal_issues_and_sorts_by_reward(self) -> None:
+        # 1. Explicit min_impact_tier="major" blocks incremental issue without writing file
+        marginal = create_issue(
+            lens="bug-audit",
+            title="Rename local variable in helper",
+            scope=["src/helper.py"],
+            evidence="Minor style nit",
+            acceptance_criteria="Renamed",
+            verification_command="pytest",
+            priority="P2",
+            impact_tier="incremental",
+            blast_radius="file",
+            min_impact_tier="major",
+            repo=self.repo,
+        )
+        self.assertFalse(marginal["ok"])
+        self.assertEqual(marginal["status"], "ISSUE_TOO_MARGINAL")
+        self.assertFalse(Path(marginal["path"]).exists())
+
+        # 2. Config-driven min_impact_tier="major" enforces floor in create_issue and validate_issue
+        (self.repo / ".mallet" / "config.json").write_text(
+            json.dumps({"min_impact_tier": "major"}), encoding="utf-8"
+        )
+        legacy_inc = _make_json_issue(
+            self.issues_dir / "legacy-inc.json",
+            title="Legacy incremental nit",
+            scope=["src/nit.py"],
+            fingerprint="fp-legacy-inc-001",
+            priority="P0",
+        )
+        val_inc = validate_issue(legacy_inc, repo=self.repo)
+        self.assertFalse(val_inc["valid"])
+        self.assertEqual(val_inc["status"], "ISSUE_TOO_MARGINAL")
+        self.assertTrue(val_inc["too_marginal"])
+
+        # 3. Major and breakthrough issues with campaign_id/blast_radius/expected_reward succeed
+        major_res = create_issue(
+            lens="efficiency",
+            title="Batch DB reads in checkout pipeline",
+            scope=["src/checkout.py"],
+            evidence="120 N+1 queries per request",
+            acceptance_criteria="Single batched query; p95 < 40ms",
+            verification_command="pytest tests/test_checkout.py",
+            priority="P0",
+            impact_tier="major",
+            blast_radius="subsystem",
+            expected_reward="6x checkout latency reduction",
+            campaign_id="camp-checkout-10x",
+            repo=self.repo,
+        )
+        self.assertTrue(major_res["ok"])
+        self.assertEqual(major_res["impact_tier"], "major")
+        self.assertEqual(major_res["campaign_id"], "camp-checkout-10x")
+        val_major = validate_issue(Path(major_res["abs_path"]), repo=self.repo)
+        self.assertTrue(val_major["valid"], f"Unexpected errors: {val_major['errors']}")
+
+        breakthrough_res = create_issue(
+            lens="architecture",
+            title="Replace polling sync with event-driven stream",
+            scope=["src/sync/engine.py"],
+            evidence="90% CPU spent in empty polling loops",
+            acceptance_criteria="Zero idle polling; 10x throughput",
+            verification_command="pytest tests/test_sync.py",
+            priority="P1",
+            impact_tier="breakthrough",
+            blast_radius="repo",
+            expected_reward="10x throughput & 80% infra cost drop",
+            campaign_id="camp-event-sync",
+            fmt="markdown",
+            repo=self.repo,
+        )
+        self.assertTrue(breakthrough_res["ok"])
+        val_bt = validate_issue(Path(breakthrough_res["abs_path"]), repo=self.repo)
+        self.assertTrue(val_bt["valid"], f"Unexpected errors: {val_bt['errors']}")
+        self.assertEqual(val_bt["impact_tier"], "breakthrough")
+        self.assertEqual(val_bt["blast_radius"], "repo")
+        self.assertEqual(val_bt["campaign_id"], "camp-event-sync")
+
+        # 4. list_issues sorts breakthrough (P1) ahead of major (P0) ahead of legacy/unset (P0)
+        listed = list_issues(repo=self.repo)
+        titles = [it["title"] for it in listed["claimable"]]
+        self.assertEqual(
+            titles,
+            [
+                "Replace polling sync with event-driven stream",
+                "Batch DB reads in checkout pipeline",
+                "Legacy incremental nit",
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -17,15 +17,15 @@
    ```bash
    python3 <mallet>/tools/mallet.py init --repo /path/to/target-repo
    ```
-   This scaffolds `.mallet/{audits,research,locks,issues,experiments}` and `.mallet/config.json`.
+   This scaffolds `.mallet/{audits,research,locks,issues,experiments,campaigns}` and `.mallet/config.json`.
    > Want a copy-pasteable end-to-end example? Follow [`docs/walkthrough.md`](docs/walkthrough.md) (both Exhaustible Lens and Continuous Metric Grinder cycles in Zero-Pollution `--state-dir` mode).
 3. **Give your agent or swarm its entrypoint**:
    - Point agents at [`AGENTS.md`](AGENTS.md) and start with [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md).
    - For multi-agent queues, add [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md).
-4. **Check environment readiness and ask `mallet next` for your deterministic next action** (with optional `--lenses` rotation across multiple lenses):
+4. **Check environment readiness and ask `mallet next` for your deterministic next action** (use `--ambition high` to drive Autocritique → North-Star Campaigns before file-level scanning, with optional `--lenses` rotation):
    ```bash
    python3 <mallet>/tools/mallet.py doctor --repo /path/to/target-repo
-   python3 <mallet>/tools/mallet.py next --lenses bug-audit,security,reliability --repo /path/to/target-repo
+   python3 <mallet>/tools/mallet.py next --ambition high --lenses bug-audit,security,reliability --repo /path/to/target-repo
    python3 <mallet>/tools/mallet.py scan --lens bug-audit --repo /path/to/target-repo
    ```
 5. **Verify, record provenance, and exit cleanly**:
@@ -56,11 +56,13 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 
 ## Skill Catalog
 
-### Orchestration Skills
+### Orchestration & Strategic Planning Skills
 - [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md) — Onboard any target repo, choose archetype and lens, and launch the first loop.
+- [`skills/mallet-autocritique/SKILL.md`](skills/mallet-autocritique/SKILL.md) — AREAS-only strategic critic that zooms out to surface 3–5 structural 10x reward opportunities (forbidding micro-nits).
+- [`skills/mallet-campaign/SKILL.md`](skills/mallet-campaign/SKILL.md) — Converts a strategic AREA into a tracked multi-milestone campaign (`mallet campaign`) and high-impact issues passing `min_impact_tier`.
 - [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md) — Dual-Mode Issues ↔ PRs coordination protocol for swarms.
 
-### 19 Improvement Lenses (21 Total Skills)
+### 19 Improvement Lenses (23 Total Skills)
 
 | Lens | Archetype | Skill | Primary Verification Gate |
 |---|---|---|---|
@@ -89,7 +91,7 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 ```bash
 python3 <mallet>/tools/mallet.py init [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py doctor [--repo PATH] [--state-dir PATH] [--format text|json]
-python3 <mallet>/tools/mallet.py next [--lens LENS] [--lenses L1,L2,...] [--min-lens-version N] [--snapshot head|worktree] [--mode hybrid|pr|issue-only] [--path PREFIX...] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py next [--lens LENS] [--lenses L1,L2,...] [--ambition high|standard] [--min-lens-version N] [--snapshot head|worktree] [--mode hybrid|pr|issue-only] [--path PREFIX...] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py status [--min-lens-version N] [--snapshot head|worktree] [--forge-json PATH] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py report [--forge-json PATH] [--prs-json PATH] [--format markdown|html|json] [--output PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py scan --lens <lens> [--snapshot head|worktree] [--path PREFIX...] [--history-depth N] [--repo PATH] [--state-dir PATH] [--min-lens-version N] [--format json|text] [--limit N]
@@ -113,9 +115,15 @@ python3 <mallet>/tools/mallet.py experiment summary --run-id <id> [--format mark
 python3 <mallet>/tools/mallet.py experiment diff --run-id <id> --island-a <name> --island-b <name> [--format text|json] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py experiment list [--status active|completed|archived] [--format text|json] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py experiment close --run-id <id> [--status completed|archived] [--reason TEXT] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py campaign init ...
+python3 <mallet>/tools/mallet.py campaign add-milestone ...
+python3 <mallet>/tools/mallet.py campaign update-milestone ...
+python3 <mallet>/tools/mallet.py campaign status ...
+python3 <mallet>/tools/mallet.py campaign list [--status active|completed|archived] [--format text|json] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py campaign close ...
 python3 <mallet>/tools/mallet.py issue list [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
-python3 <mallet>/tools/mallet.py issue create --lens <lens> --title <text> --scope <file...> --evidence <text> --acceptance <text> --verify-cmd <cmd> [--priority P0|P1|P2] [--evidence-type TYPE] [--out-of-scope TEXT] [--ignore-budget] [--output PATH] [--format json|markdown] [--repo PATH] [--state-dir PATH]
-python3 <mallet>/tools/mallet.py issue validate <issue-file> [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py issue create --lens <lens> --title <text> --scope <file...> --evidence <text> --acceptance <text> --verify-cmd <cmd> [--priority P0|P1|P2] [--impact-tier breakthrough|major|incremental] [--blast-radius repo|subsystem|file] [--expected-reward TEXT] [--campaign-id ID] [--min-impact breakthrough|major|incremental] [--evidence-type TYPE] [--out-of-scope TEXT] [--ignore-budget] [--output PATH] [--format json|markdown] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py issue validate <issue-file> [--min-impact breakthrough|major|incremental] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue budget-check [--forge-json PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue claim <issue-file> --worker <id> [--lease-minutes 60] [--prs-json PATH] [--force-expired] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue release <issue-file> --worker <id> [--pr-url URL] [--repo PATH] [--state-dir PATH]
@@ -136,6 +144,7 @@ python3 <mallet>/tools/mallet.py issue release <issue-file> --worker <id> [--pr-
   - [`math-proof-harnesses.md`](docs/learnings/math-proof-harnesses.md)
   - [`benchmarks-and-evals.md`](docs/learnings/benchmarks-and-evals.md)
   - [`token-roi-and-stopping.md`](docs/learnings/token-roi-and-stopping.md)
+  - [`ambition-and-work-generation.md`](docs/learnings/ambition-and-work-generation.md)
   - [`security-and-sandboxing.md`](docs/learnings/security-and-sandboxing.md)
   - [`multi-agent-coordination.md`](docs/learnings/multi-agent-coordination.md)
   - [`expanded-domains.md`](docs/learnings/expanded-domains.md)

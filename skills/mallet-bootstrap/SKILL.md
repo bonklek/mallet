@@ -22,12 +22,13 @@ description: Onboard any target repository into Mallet, initialize .mallet/ stat
    python3 <mallet>/tools/mallet.py init --repo <target>
    python3 <mallet>/tools/mallet.py doctor --repo <target>
    ```
-3. **Check next action (with optional `--lenses` rotation), cross-lens health & existing shared research** before picking work so you get deterministic routing and see current coverage, stale dead ends, active locks, and issue budgets without duplicating prior investigations:
+3. **Check next action (prefer `--ambition high` to avoid marginal file-level nits), cross-lens health & existing shared research** before picking work so you get deterministic routing and see active campaigns, coverage, stale dead ends, active locks, and issue budgets:
    ```bash
-   python3 <mallet>/tools/mallet.py next --lenses bug-audit,security,reliability --repo <target>
+   python3 <mallet>/tools/mallet.py next --ambition high --lenses bug-audit,security,reliability --repo <target>
    python3 <mallet>/tools/mallet.py status --repo <target>
    python3 <mallet>/tools/mallet.py research lookup "" --repo <target>
    ```
+   - When `mallet next --ambition high` emits `action: "run_autocritique"`, run [`skills/mallet-autocritique/SKILL.md`](../mallet-autocritique/SKILL.md) → [`skills/mallet-campaign/SKILL.md`](../mallet-campaign/SKILL.md) first to define a high-impact north-star campaign before scanning individual files.
 4. **Probe unaudited surface** across candidate lenses (use repeatable `--path` to scope to a specific monorepo subtree):
    ```bash
    python3 <mallet>/tools/mallet.py scan --lens bug-audit --path src/ --repo <target> --limit 10
@@ -37,7 +38,7 @@ description: Onboard any target repository into Mallet, initialize .mallet/ stat
 
 1. **Profile the target repo & monorepo boundaries**:
    - Detect language(s), build/test commands, workspace/monorepo layout (`CODEOWNERS`, workspace manifests like `pnpm-workspace.yaml`, `Cargo.toml`, `go.work`, `pyproject.toml`), and generated/vendored directories (`*.pb.go`, `*_generated.*`, `vendor/`, `dist/`, `node_modules/`).
-   - Populate `.mallet/config.json` with explicit `ignore_globs` (excluding generated/vendored/deprecated trees), `priority_paths` (critical-path subsystems, entrypoints, core libraries), optional `default_snapshot` (`"head"` or `"worktree"` if auditing uncommitted edits), and optional `contract_dependencies` (mapping shared contract/type/schema files to dependent packages so contract changes automatically reopen affected dependents as `stale_dependency`).
+   - Populate `.mallet/config.json` with explicit `ignore_globs` (excluding generated/vendored/deprecated trees), `priority_paths` (critical-path subsystems, entrypoints, core libraries), optional `default_ambition` (`"high"` recommended to enforce Autocritique → Campaign framing) and `min_impact_tier` (`"major"` recommended to block low-ROI nits with `ISSUE_TOO_MARGINAL`), optional `default_snapshot` (`"head"` or `"worktree"` if auditing uncommitted edits), and optional `contract_dependencies` (mapping shared contract/type/schema files to dependent packages so contract changes automatically reopen affected dependents as `stale_dependency`).
    - If the target repo forbids `.mallet/` files in-tree, configure **Zero-Pollution Mode** using `--state-dir PATH` (or `MALLET_STATE_DIR=PATH` pointing at a local directory or orphan branch `mallet-state` worktree); `record-audit` automatically emits portable `state://audits/<run-id>.json` trailers so no local home paths enter git history.
 2. **Ground repo-specific workloads & threat models** (mandatory before launching `efficiency` or `security`):
    - **For `efficiency`**: Define and record a concrete **target workload** in `.mallet/research/` (e.g., `efficiency/target-workload`): exact user-facing command/endpoint/UI flow, representative input size, profiler command, and baseline median/p95 numbers. Never optimize cold paths without a grounded workload.

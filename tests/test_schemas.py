@@ -16,6 +16,7 @@ TOOLS_DIR = REPO_ROOT / "tools"
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
+from mallet_cli.campaign import add_milestone, close_campaign, init_campaign, update_milestone
 from mallet_cli.experiment_ledger import init_experiment, record_experiment
 from mallet_cli.git_audit import record_audit
 from mallet_cli.issue_validator import claim_issue, release_issue
@@ -29,6 +30,7 @@ EXPECTED_SCHEMAS = (
     "hillclimb-task.schema.json",
     "verifier-contract.schema.json",
     "experiment-ledger.schema.json",
+    "campaign.schema.json",
 )
 
 
@@ -214,6 +216,23 @@ class TestSchemas(unittest.TestCase):
             release_issue(issue_file, worker="worker-1", pr_url="https://github.com/org/repo/pull/1", repo=repo)
             released_doc = json.loads(issue_file.read_text(encoding="utf-8"))
             self.assertEqual(validate_against_schema(released_doc, task_schema), [])
+
+            # 6. campaign
+            init_campaign(
+                campaign_id="camp-schema-1",
+                title="Schema test campaign",
+                area="Core latency",
+                north_star="p99 < 20ms",
+                lenses=["efficiency"],
+                target_paths=["app.py"],
+                repo=repo,
+            )
+            add_milestone("camp-schema-1", title="Profile hot path", lens="efficiency", verify_cmd="pytest", repo=repo)
+            update_milestone("camp-schema-1", index=0, status="done", pr_url="https://github.com/org/repo/pull/2", outcome="2x win", repo=repo)
+            close_campaign("camp-schema-1", status="completed", reason="Target met", repo=repo)
+            camp_doc = json.loads((repo / ".mallet" / "campaigns" / "camp-schema-1.json").read_text(encoding="utf-8"))
+            camp_schema = json.loads((SCHEMAS_DIR / "campaign.schema.json").read_text(encoding="utf-8"))
+            self.assertEqual(validate_against_schema(camp_doc, camp_schema), [])
 
 
 if __name__ == "__main__":

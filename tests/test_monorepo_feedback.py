@@ -386,6 +386,31 @@ class TestMonorepoFeedback(unittest.TestCase):
             self.assertEqual(next_src["action"], "audit_files")
             self.assertEqual(next_src["targets"], ["src/b.ts"])
 
+            # Typo path selector warns explicitly instead of claiming a completed audit
+            typo_res = json.loads(
+                run_mallet(
+                    "next", "--lens", "reliability", "--snapshot", "worktree",
+                    "--path", "src/check", *common,
+                ).stdout
+            )
+            self.assertEqual(typo_res["action"], "stop")
+            self.assertIn("No files matched", typo_res["reason"])
+            self.assertEqual(typo_res["details"]["unmatched_paths"], ["src/check"])
+            self.assertFalse(typo_res["details"]["scope_complete_only"])
+            self.assertTrue(any("src/check" in w for w in typo_res["warnings"]))
+
+            # Multi-selector where one matches and one misses still surfaces the unmatched path in warnings/details
+            mixed_res = json.loads(
+                run_mallet(
+                    "next", "--lens", "reliability", "--snapshot", "worktree",
+                    "--path", "src/b.ts", "--path", "src/missing", *common,
+                ).stdout
+            )
+            self.assertEqual(mixed_res["action"], "audit_files")
+            self.assertEqual(mixed_res["targets"], ["src/b.ts"])
+            self.assertEqual(mixed_res["details"]["unmatched_paths"], ["src/missing"])
+            self.assertTrue(any("src/missing" in w for w in mixed_res["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -69,7 +69,7 @@ Follow the Dual-Mode state machine ([`docs/architecture.md`](../../docs/architec
 
 - **In Generation Mode (Filing Issues)**:
   - `python3 <mallet>/tools/mallet.py issue budget-check --forge-json /tmp/open_issues.json --repo <target>` MUST pass before filing any new issue (prevents maintainer DoS / issue spam).
-  - Use `mallet issue create` to scaffold schema-valid issues with deterministic fingerprints (`<lens>-<sha256[:12]>`) and built-in duplicate/overlap checks:
+  - Use `mallet issue create` to scaffold schema-valid issues with deterministic fingerprints (`<lens>-<sha256[:12]>`) and built-in duplicate/overlap + anti-triviality impact-floor checks (`--impact-tier`, `--min-impact`, failing closed with `ISSUE_TOO_MARGINAL` on low-ROI nits):
     ```bash
     python3 <mallet>/tools/mallet.py issue create \
       --lens <lens> \
@@ -79,11 +79,15 @@ Follow the Dual-Mode state machine ([`docs/architecture.md`](../../docs/architec
       --acceptance "<measurable acceptance criteria>" \
       --verify-cmd "<exact verification command>" \
       --priority P1 \
+      --impact-tier major \
+      --blast-radius subsystem \
+      --expected-reward "<quantified expected win>" \
+      --min-impact major \
       --repo <target>
     ```
-  - Every issue MUST pass schema, duplicate-fingerprint, overlapping-scope, and open-PR collision validation before being published:
+  - Every issue MUST pass schema, impact-floor, duplicate-fingerprint, overlapping-scope, and open-PR collision validation before being published:
     ```bash
-    python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>
+    python3 <mallet>/tools/mallet.py issue validate <issue-file> --min-impact major --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>
     ```
     Required fields: `Lens`, `Scope`, `Evidence`, `Acceptance Criteria`, `Verification Command`, `Fingerprint`. Unvalidated or speculative issues are rejected.
 - **In Execution Mode (Landing PRs)**: Every PR MUST satisfy its lens skill's Verification Gate (e.g., failing→passing repro test, before/after profile, locked verifier win) with zero regressions.
