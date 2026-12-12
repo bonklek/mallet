@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "run_id": "20261212-arch-strategic-autocritique",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-12T21:09:25Z",
+  "head_commit": "d879c824e1454cf30cc530b6a2847e9238d616cc",
+  "files": {
+    "skills/mallet-autocritique/SKILL.md": "2b793ca8520c4106cff7e78fafb438c4e1bca685",
+    "tests/test_autocritique.py": "305da4018c9f160358057869423328004fc99199",
+    "tools/mallet_cli/autocritique.py": "135d0074e05e04cfcd2264f9b44a523e4b4f7a64",
+    "tools/mallet_cli/cli.py": "5ea3a4eb94998a18ff0f86205cfc1f1d63d632bb",
+    "tools/mallet_cli/next_action.py": "5c4dc318c0923f82cc42ef6b0a08f7d380b45b1a"
+  },
+  "findings_summary": "Built deterministic strategic repo profiler (mallet autocritique), embedded strategic_dossier in next --ambition high, and added path-scoped campaign filtering."
+}

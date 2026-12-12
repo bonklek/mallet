@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .autocritique import generate_autocritique_dossier
 from .campaign import list_campaigns
 from .experiment_ledger import list_experiments
 from .git_audit import (
@@ -257,7 +258,19 @@ def compute_next_action(
                 },
             }
         active_campaigns = list_campaigns(repo=root, state_dir=resolved_state, status_filter="active")
+        matched_scoped = [p for p in scoped_paths if p not in unmatched_paths]
         for camp in active_campaigns:
+            camp_targets = [t for t in (camp.get("target_paths") or []) if isinstance(t, str) and t.strip()]
+            if matched_scoped and camp_targets:
+                # Only advance a scoped campaign if its target_paths overlap the caller's --path scope
+                overlaps = any(
+                    _matches_path_scope(ct.rstrip("/"), matched_scoped)
+                    or _matches_path_scope(sp.rstrip("/"), camp_targets)
+                    for ct in camp_targets
+                    for sp in matched_scoped
+                )
+                if not overlaps:
+                    continue
             ms = camp.get("next_milestone")
             if isinstance(ms, dict):
                 cid = camp["campaign_id"]
@@ -329,6 +342,13 @@ def compute_next_action(
         target_paths_flag = (
             " --target-paths " + " ".join(matched_scoped) if matched_scoped else ""
         )
+        dossier = generate_autocritique_dossier(
+            repo=root,
+            state_dir=resolved_state,
+            snapshot=resolved_snapshot,
+            paths=matched_scoped or None,
+            max_areas=3,
+        )
         return {
             "action": "run_autocritique",
             "lens": "autocritique",
@@ -349,6 +369,13 @@ def compute_next_action(
                 "campaign_skill": "skills/mallet-campaign/SKILL.md",
                 "scoped_paths": scoped_paths,
                 "unmatched_paths": unmatched_paths,
+                "strategic_dossier": {
+                    "summary": dossier["summary"],
+                    "stack": dossier["stack"],
+                    "top_subsystems": dossier["top_subsystems"][:3],
+                    "cochange_clusters": dossier["cochange_clusters"][:3],
+                    "candidate_areas": dossier["candidate_areas"][:3],
+                },
             },
         }
 
