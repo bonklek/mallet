@@ -4,12 +4,12 @@ Use this file as a **routing table**. Do not load every skill or doc upfront; re
 
 ## Non-Negotiable Invariants
 
-1. **Always check readiness, policy, next action & incremental scope first**: Run `mallet init --detect --repo <target>` and `mallet doctor --repo <target>` when onboarding, inspect active policy with `mallet ambition explain --repo <target>`, start every fresh-context turn with `mallet next --ambition high --repo <target>` (via `pip install -e <mallet>`, `uvx --from <mallet> mallet`, or `python3 <mallet>/tools/mallet.py`) or `mallet autocritique --repo <target>`, run `scan --lens <lens> --repo <target>` before auditing files, and run `research lookup` before exploring a topic. Never re-audit unchanged files, retry logged `dead_ends[]`, or waste tokens on marginal micro-nits below your active `ambition_policy` floor. Periodically compact long-running audit manifests with `mallet audit-compact --lens <lens>`.
+1. **Check readiness, policy, next action & scope first**: Onboard with `mallet init --detect --repo <target>` and `mallet doctor --repo <target>`. Inspect policy via `mallet ambition explain --repo <target>`. Start each fresh turn with `mallet next --ambition high --repo <target>` or `mallet autocritique --repo <target>`. Invoke `mallet` via `pip install -e <mallet>`, `uvx --from <mallet> mallet`, or `python3 <mallet>/tools/mallet.py`. Run `scan --lens <lens> --repo <target>` before auditing files and `research lookup` before exploring a topic. Never re-audit unchanged files, retry logged `dead_ends[]`, or waste tokens on marginal micro-nits below your active `ambition_policy` floor. Periodically compact long-running audit manifests with `mallet audit-compact --lens <lens>`.
 2. **Never edit locked verifiers**: For metric grinding, run `verify-lock check` before and after changes. Mutating the evaluator is an immediate failure.
 3. **One bounded task per fresh context**: Follow Ralph hygiene ([`docs/learnings/ralph-mode.md`](docs/learnings/ralph-mode.md)). Commit on verified win; revert on loss; log dead ends in `.mallet/research/`.
 4. **Always emit provenance**: Run `record-audit` and include the `Mallet-*` git trailers on every completed audit/PR commit ([`docs/audit-provenance.md`](docs/audit-provenance.md)).
 5. **Respect the 3-tier plateau escalation**: When progress stalls: (1) Prior-Art Research (`mallet-prior-art`) → (2) Island Branch (isolated structural hypothesis) → (3) Stop & Log Dead Ends.
-6. **Zero-Pollution Mode (`--state-dir`)**: In repos that disallow `.mallet/` in-tree, pass `--state-dir PATH` (or set `MALLET_STATE_DIR=PATH`, e.g., a sibling dir or orphan branch `mallet-state` worktree) to every `mallet.py` command so target `git status --porcelain` stays clean.
+6. **Zero-Pollution Mode (`--state-dir`)**: In repos that disallow `.mallet/` in-tree, pass `--state-dir PATH` (or set `MALLET_STATE_DIR=PATH`) to every `mallet.py` command. Point it to a sibling dir or orphan branch `mallet-state` worktree so target `git status --porcelain` stays clean.
 
 ## Route by Goal
 
@@ -48,4 +48,19 @@ Use this file as a **routing table**. Do not load every skill or doc upfront; re
 - Git trailers, `refs/notes/mallet`, and blob-SHA scanning: [`docs/audit-provenance.md`](docs/audit-provenance.md)
 - Research dedup format and dead-end schema: [`docs/remispec-research-format.md`](docs/remispec-research-format.md)
 - Runnable demos & harness integrations: [`examples/README.md`](examples/README.md), [`integrations/README.md`](integrations/README.md)
-- Harness learnings: [`docs/learnings/ralph-mode.md`](docs/learnings/ralph-mode.md), [`docs/learnings/astra-persistent-mode.md`](docs/learnings/astra-persistent-mode.md), [`docs/learnings/yukon-regents-hills.md`](docs/learnings/yukon-regents-hills.md), [`docs/learnings/metric-grinders.md`](docs/learnings/metric-grinders.md), [`docs/learnings/formal-verification.md`](docs/learnings/formal-verification.md), [`docs/learnings/math-proof-harnesses.md`](docs/learnings/math-proof-harnesses.md), [`docs/learnings/benchmarks-and-evals.md`](docs/learnings/benchmarks-and-evals.md), [`docs/learnings/token-roi-and-stopping.md`](docs/learnings/token-roi-and-stopping.md), [`docs/learnings/ambition-and-work-generation.md`](docs/learnings/ambition-and-work-generation.md), [`docs/learnings/security-and-sandboxing.md`](docs/learnings/security-and-sandboxing.md), [`docs/learnings/multi-agent-coordination.md`](docs/learnings/multi-agent-coordination.md), [`docs/learnings/expanded-domains.md`](docs/learnings/expanded-domains.md), [`docs/learnings/ci-optimization.md`](docs/learnings/ci-optimization.md), [`docs/learnings/prose-and-loc-hillclimbing.md`](docs/learnings/prose-and-loc-hillclimbing.md), [`docs/learnings/self-dogfooding-report.md`](docs/learnings/self-dogfooding-report.md)
+- Harness learnings:
+  - [`docs/learnings/ralph-mode.md`](docs/learnings/ralph-mode.md)
+  - [`docs/learnings/astra-persistent-mode.md`](docs/learnings/astra-persistent-mode.md)
+  - [`docs/learnings/yukon-regents-hills.md`](docs/learnings/yukon-regents-hills.md)
+  - [`docs/learnings/metric-grinders.md`](docs/learnings/metric-grinders.md)
+  - [`docs/learnings/formal-verification.md`](docs/learnings/formal-verification.md)
+  - [`docs/learnings/math-proof-harnesses.md`](docs/learnings/math-proof-harnesses.md)
+  - [`docs/learnings/benchmarks-and-evals.md`](docs/learnings/benchmarks-and-evals.md)
+  - [`docs/learnings/token-roi-and-stopping.md`](docs/learnings/token-roi-and-stopping.md)
+  - [`docs/learnings/ambition-and-work-generation.md`](docs/learnings/ambition-and-work-generation.md)
+  - [`docs/learnings/security-and-sandboxing.md`](docs/learnings/security-and-sandboxing.md)
+  - [`docs/learnings/multi-agent-coordination.md`](docs/learnings/multi-agent-coordination.md)
+  - [`docs/learnings/expanded-domains.md`](docs/learnings/expanded-domains.md)
+  - [`docs/learnings/ci-optimization.md`](docs/learnings/ci-optimization.md)
+  - [`docs/learnings/prose-and-loc-hillclimbing.md`](docs/learnings/prose-and-loc-hillclimbing.md)
+  - [`docs/learnings/self-dogfooding-report.md`](docs/learnings/self-dogfooding-report.md)
