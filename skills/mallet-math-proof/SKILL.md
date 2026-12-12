@@ -54,9 +54,13 @@ Verify the Lean 4 toolchain (`lean --version` and `lake --version` if inside a L
 1. Write a concise informal proof sketch identifying the key intermediate claims and dependencies.
 2. **Separate immutable statement from mutable proof** to prevent statement weakening or vacuous extra hypotheses:
    - Put all definitions and the exact target theorem signature in **`TargetStatement.lean`** (see the split pattern in [templates/math-proof/lemma_dag_starter.lean](../../templates/math-proof/lemma_dag_starter.lean)).
-   - Immediately lock `TargetStatement.lean` before starting proof search:
+   - Immediately lock `TargetStatement.lean` (restricting mutable edits to `Proof.lean` and leaf lemma modules via `--allow-mutable`) before starting proof search:
      ```bash
-     python3 <mallet>/tools/mallet.py verify-lock create --run-id <run-id> TargetStatement.lean
+     python3 <mallet>/tools/mallet.py verify-lock create \
+       TargetStatement.lean \
+       --run-id <run-id> \
+       --allow-mutable "Proof.lean" "Lemmas/*.lean" \
+       --repo .
      ```
    - Put the helper Lemma DAG and proof body in **`Proof.lean`** (`import TargetStatement`), using `sorry`-stubbed leaf helper lemmas that compose to prove the target theorem.
 3. **Skeleton typecheck gate:** Run `timeout 60 lake env lean Proof.lean` (or `timeout 60 lean Proof.lean`). The top-level theorem **must** already typecheck against the helper lemma signatures (only leaf helper lemmas contain `sorry`) before starting Stage 3.
@@ -106,9 +110,9 @@ A Lean 4 proof is **NOT done** until it passes every check below with zero excep
 
    **Instant reject** if `sorryAx`, `Lean.ofReduceBool`, `Lean.trustCompiler`, or any custom `axiom` appears.
 
-4. **Statement fidelity lock check:** Verify `TargetStatement.lean` was never altered (no weakened conclusions, renamed definitions, or vacuous extra hypotheses):
+4. **Statement fidelity lock check:** Verify `TargetStatement.lean` was never altered (no weakened conclusions, renamed definitions, or vacuous extra hypotheses) and no edits escaped `--allow-mutable`:
    ```bash
-   python3 <mallet>/tools/mallet.py verify-lock check .mallet/locks/<run-id>.json --repo .
+   python3 <mallet>/tools/mallet.py verify-lock check .mallet/locks/<run-id>.lock.json --repo .
    ```
 
 ---

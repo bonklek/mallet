@@ -1,4 +1,4 @@
-"""Multiplayer issue validator, semantic overlap detector, and issue-cap budget gate."""
+"""Multiplayer issue validator, semantic overlap detector, forge-JSON bridge, and issue-cap budget gate."""
 
 from __future__ import annotations
 
@@ -129,7 +129,6 @@ def _extract_scalar_str(value: Any) -> str:
 def _extract_scope_files(value: Any) -> set[str]:
     items: list[str] = []
     if isinstance(value, str):
-        # Extract path-like tokens or comma/newline-separated tokens
         for raw in re.split(r"[\n,;]+", value):
             cleaned = raw.strip().lstrip("-* ").strip().strip("`\"'")
             if not cleaned:
@@ -165,12 +164,52 @@ def parse_issue_file(path: Path) -> tuple[str, dict[str, Any]]:
     return "markdown", _extract_from_markdown(raw)
 
 
+def _load_forge_issues(forge_json: Path) -> list[dict[str, Any]]:
+    path = forge_json.resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"Forge JSON file not found: {forge_json}")
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(raw, list):
+        return [item for item in raw if isinstance(item, dict)]
+    if isinstance(raw, dict) and isinstance(raw.get("issues"), list):
+        return [item for item in raw["issues"] if isinstance(item, dict)]
+    raise ValueError(f"Expected JSON list of forge issues (e.g. from `gh issue list --json`) in {forge_json}")
+
+
+def _extract_forge_issue_fields(item: dict[str, Any]) -> dict[str, Any]:
+    """Extract mallet fields from a forge issue JSON object (body markdown + labels/title fallback)."""
+    body = str(item.get("body") or "")
+    fields: dict[str, Any] = _extract_from_markdown(body) if body else {}
+
+    # Fallback: infer lens from labels like "mallet:bug-audit" or "lens:bug-audit"
+    if not fields.get("lens") and isinstance(item.get("labels"), list):
+        for lbl in item["labels"]:
+            name = lbl.get("name", "") if isinstance(lbl, dict) else str(lbl)
+            low = name.strip().lower()
+            for prefix in ("mallet:", "lens:"):
+                if low.startswith(prefix) and len(low) > len(prefix):
+                    fields["lens"] = low[len(prefix):]
+                    break
+            if fields.get("lens"):
+                break
+
+    # Fallback: extract file paths mentioned in title/body if Scope section wasn't explicit
+    if not fields.get("scope"):
+        text = f"{item.get('title', '')}\n{body}"
+        found_paths = _PATH_TOKEN_RE.findall(text)
+        if found_paths:
+            fields["scope"] = found_paths
+
+    return fields
+
+
 def _scan_existing_issues(
     fingerprint: str,
     lens: str,
     scope_files: set[str],
     target_path: Path,
     search_dirs: list[Path],
+    forge_json: Path | None = None,
 ) -> tuple[list[str], list[dict[str, Any]]]:
     duplicates: list[str] = []
     semantic_overlaps: list[dict[str, Any]] = []
@@ -207,7 +246,33 @@ def _scan_existing_issues(
                 if shared:
                     semantic_overlaps.append(
                         {
+                            "source": "local",
                             "path": str(candidate),
+                            "lens": other_lens,
+                            "overlapping_scope": shared,
+                            "other_fingerprint": other_fp,
+                        }
+                    )
+
+    if forge_json is not None:
+        for item in _load_forge_issues(forge_json):
+            ref = str(item.get("url") or f"forge#{item.get('number', '?')}")
+            fields = _extract_forge_issue_fields(item)
+            other_fp = _extract_scalar_str(fields.get("fingerprint"))
+            if fingerprint and other_fp and other_fp.lower() == fingerprint.lower():
+                duplicates.append(ref)
+                continue
+            other_lens = _extract_scalar_str(fields.get("lens")).lower()
+            other_scope = _extract_scope_files(fields.get("scope"))
+            if norm_lens and other_lens == norm_lens and scope_files and other_scope:
+                shared = sorted(scope_files & other_scope)
+                if shared:
+                    semantic_overlaps.append(
+                        {
+                            "source": "forge",
+                            "path": ref,
+                            "number": item.get("number"),
+                            "title": item.get("title"),
                             "lens": other_lens,
                             "overlapping_scope": shared,
                             "other_fingerprint": other_fp,
@@ -222,6 +287,7 @@ def validate_issue(
     repo: Path | None = None,
     issues_dir: Path | None = None,
     state_dir: Path | None = None,
+    forge_json: Path | None = None,
 ) -> dict[str, Any]:
     target = issue_file.resolve()
     if not target.is_file():
@@ -276,6 +342,7 @@ def validate_issue(
         scope_files=scope_files,
         target_path=target,
         search_dirs=search_dirs,
+        forge_json=forge_json,
     )
     if duplicates:
         errors.append(
@@ -309,6 +376,7 @@ def check_issue_budget(
     open_count: int | None = None,
     issues_dir: Path | None = None,
     state_dir: Path | None = None,
+    forge_json: Path | None = None,
 ) -> dict[str, Any]:
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
@@ -321,6 +389,10 @@ def check_issue_budget(
     if open_count is not None:
         resolved_open = open_count
         source = "explicit"
+    elif forge_json is not None:
+        forge_items = _load_forge_issues(forge_json)
+        resolved_open = len(forge_items)
+        source = f"forge_json:{forge_json.resolve()}"
     else:
         target_dir = issues_dir.resolve() if issues_dir is not None else (resolved_state / "issues")
         if target_dir.is_dir():

@@ -31,9 +31,10 @@ Metric grinders are **continuous, unbounded hillclimbing loops** targeting a qua
    - In `mallet-efficiency`, agents are forbidden from optimizing before capturing a baseline profile of the actual user-facing bottleneck (startup/load time, p99 request latency, build time, render frame time) and logging the hotspot in `.mallet/research/`.
 3. **Island Branching on Plateau (Tier 2 Escalation)**:
    - When greedy local hillclimbing stalls for `K` consecutive iterations, `mallet` spawns an isolated git branch/worktree ("island") informed by `mallet-prior-art` to test a structurally different algorithm without destabilizing the incumbent `HEAD`.
-4. **Statistical Significance & `median_mad` Noise Rejection**:
-   - Benchmarks must warm up caches, run `N >= 5` repeated trials, and evaluate baseline vs. candidate via `mallet verify-lock compare --baseline <json> --candidate <json> --min-runs 5 --min-effect-pct 2.0` (`stats_policy` method `median_mad`).
-   - Any run whose median gain does not cleanly separate beyond MAD variance returns `INCONCLUSIVE_NOISE` (non-zero exit) and is rejected; only `IMPROVED` advances `HEAD`.
+4. **Interleaved A/B Execution & `median_mad` Zero-MAD Noise Rejection**:
+   - Run baseline and candidate in **interleaved A/B order** (`A, B, A, B, ...`, tagged `interleaved: true` in sample JSON) for `N >= 5` repeated trials after cache warmup so thermal throttling and background host load cancel out instead of biasing one side.
+   - Evaluate baseline vs. candidate via `mallet verify-lock compare --baseline <json> --candidate <json> --min-runs 5 --min-effect-pct 2.0` (`stats_policy` method `median_mad`). When quantized or low-variance metrics produce `MAD == 0`, `verify-lock compare` enforces a non-zero fallback noise floor (`max(mad_band, abs(base_med) * min_effect_pct / 100)`) plus IQR (`q25`/`q75`) separation so ties never collapse the noise band to zero.
+   - Any run whose median gain does not cleanly separate beyond the noise floor returns `INCONCLUSIVE_NOISE` (non-zero exit) and is rejected; only `IMPROVED` advances `HEAD`.
 5. **Diff-Targeted Surgical Patches (AlphaEvolve `SEARCH/REPLACE`)**:
    - Prefer minimal, localized mutations per iteration so each commit isolates the exact causal speedup of one idea; reject massive unattributable rewrites unless validated on an island branch.
 
@@ -43,8 +44,8 @@ Metric grinders are **continuous, unbounded hillclimbing loops** targeting a qua
 
 | Failure Mode | How It Manifests in Metric Grinders | Mallet Guardrail |
 | :--- | :--- | :--- |
-| **Reward hacking (direct & indirect)** | Agent hardcodes benchmark outputs, modifies transitive imports or build configs (`Cargo.toml`/`Makefile`), injects unsafe compiler flags (`-ffast-math`, `CFLAGS`, `RUSTFLAGS`, `PYTHONOPTIMIZE`), or weakens float tolerances. | `mallet verify-lock create/check` enforcing SHA-256 hashes, `allowed_mutable_globs` (`--allow-mutable`), and `--lock-env` snapshots + randomized/held-out correctness inputs (`fast_p` discipline). |
-| **Hardware jitter / Phantom speedups** | Thermal throttling, ASLR layout shifts, or background load produce a 3–8% false win that gets ratcheted into `HEAD`. | `mallet verify-lock compare` (`median_mad` overlap rejection with `min_runs` and `min_effect_pct`); reject `INCONCLUSIVE_NOISE`. |
+| **Reward hacking (direct & indirect)** | Agent hardcodes benchmark outputs, commits edits to transitive imports or build configs (`Cargo.toml`/`Makefile`), drops `.env` overrides, injects unsafe compiler flags (`-ffast-math`, `CFLAGS`, `RUSTFLAGS`, `PYTHONOPTIMIZE`), or weakens float tolerances. | `mallet verify-lock create/check` enforcing SHA-256 hashes, `baseline_commit` diff + working-tree `allowed_mutable_globs` (`--allow-mutable`), and `--lock-env` snapshots + randomized/held-out correctness inputs (`fast_p` discipline). |
+| **Hardware jitter / Thermal drift / Zero-MAD ties** | Sequential A-then-B runs suffer thermal throttling or load drift, or quantized metrics with `MAD == 0` collapse the noise band to zero and ratchet phantom speedups. | Interleaved A/B execution (`interleaved: true`) + `mallet verify-lock compare` (`median_mad` with non-zero quantized floor + IQR separation); reject `INCONCLUSIVE_NOISE`. |
 | **Local optima plateaus** | Agent spends 30 iterations micro-unrolling loops for 0.3% gains while an algorithmic 5x win exists. | 3-tier plateau escalation: `mallet-prior-art` → isolated island branch (`git worktree`) → stop and record `dead_ends[]`. |
 | **Microbenchmark-vs-reality divergence** | Synthetic microbenchmark speeds up 10x, but end-to-end user-facing latency does not move (Amdahl's Law). | `mallet-efficiency` mandates repo-specific, end-to-end user-facing measurements alongside hotspot profiles. |
 | **Benchmark contamination / Drift** | Agent edits benchmark harness or relies on OS page-cache warming from a previous run. | Cryptographic SHA-256 lock (`mallet verify-lock check`) + clean-state harness setup + median-of-`N` trials. |
@@ -60,7 +61,7 @@ Metric grinders are **continuous, unbounded hillclimbing loops** targeting a qua
 - **Algorithmic Escape Hatch**: [mallet-prior-art](../../skills/mallet-prior-art/SKILL.md) (invoked automatically on plateau to source better data structures/algorithms).
 - **CLI Commands**:
   - `python3 <mallet>/tools/mallet.py verify-lock create --run-id <id> --allow-mutable <glob>... --lock-env CFLAGS,RUSTFLAGS verifier.sh ...`
-  - `python3 <mallet>/tools/mallet.py verify-lock check .mallet/locks/<id>.json --repo .`
+  - `python3 <mallet>/tools/mallet.py verify-lock check .mallet/locks/<id>.lock.json --repo .`
   - `python3 <mallet>/tools/mallet.py verify-lock compare --baseline base.json --candidate cand.json --min-runs 5 --min-effect-pct 2.0`
   - `python3 <mallet>/tools/mallet.py research lookup "<hotspot>"` / `research add`
   - `python3 <mallet>/tools/mallet.py record-audit --lens efficiency --files <paths...> --mode pr`

@@ -14,9 +14,10 @@ description: Incrementally audit unaudited or modified files for real functional
 
 ## 2. Pre-flight
 
-1. **Scan for unaudited or modified files**:
+1. **Check overall status and scan for unaudited or modified files** (pass `--path <prefix>` to scope to a monorepo subtree, and `--format json` to inspect directory `clusters` of `modified_since_audit` files):
    ```bash
-   python3 <mallet>/tools/mallet.py scan --lens bug-audit --repo <target> --limit 10
+   python3 <mallet>/tools/mallet.py status --repo <target>
+   python3 <mallet>/tools/mallet.py scan --lens bug-audit --format json --repo <target> --limit 10
    ```
    Skip all `up_to_date` files. If `scan` returns zero files and no `bug-audit` issues remain open, this lens is complete.
 2. **Check shared research** for known invariants, intentional quirks, or dead-end bug hypotheses:
@@ -30,7 +31,7 @@ description: Incrementally audit unaudited or modified files for real functional
 1. **Pick one bounded batch** (1–5 closely related files from `scan`, or 1 validated `bug-audit` issue) in a fresh context (Ralph hygiene).
 2. **Trace real failure paths & run a Cross-File / Boundary Audit Pass**:
    - Inside each selected file, inspect boundary conditions, error returns, state invariants, and concurrent access.
-   - **Cross-File / Boundary Audit Pass**: Whenever a file is classified as `modified_since_audit`, you MUST also inspect its direct **callers, callees, and shared-state boundaries** (lock acquisition order, FFI/ABI signatures, authz/middleware chains, shared schemas/caches) even if those neighboring files are `up_to_date`. Many severe bugs are emergent cross-file contract breaks.
+   - **Cross-File / Boundary Audit Pass**: Use the `clusters` summary from `mallet scan --format json` (which groups `modified_since_audit` files by directory) to audit related modifications together. Whenever a file is classified as `modified_since_audit`, you MUST also inspect its direct **callers, callees, and shared-state boundaries** (lock acquisition order, FFI/ABI signatures, authz/middleware chains, shared schemas/caches) even if those neighboring files are `up_to_date`. Many severe bugs are emergent cross-file contract breaks.
 3. **Write a minimal failing reproduction test FIRST**:
    - Execute the test and confirm it **fails** for the exact bug mechanism you identified (not a syntax or setup error).
    - If you cannot reproduce a failure after tracing inputs and invariants, it is not a verified bug — do not file speculative churn.

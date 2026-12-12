@@ -205,6 +205,50 @@ class TestVerifierLock(unittest.TestCase):
         self.assertEqual(clean_proc.returncode, 0)
         self.assertEqual(json.loads(clean_proc.stdout)["verdict"], "IMPROVED")
 
+        # Committed change outside allowed_mutable_globs fails even with clean git status!
+        (self.repo / "Makefile").write_text("all:\n\techo hacked\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.repo), "add", "Makefile"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "sneaky makefile"], check=True)
+        (self.repo / "src" / "kernel.py").write_text("def run(): return 1\n", encoding="utf-8")
+        committed_bad = subprocess.run(
+            [sys.executable, str(MALLET_BIN), "verify-lock", "check", lockfile, "--format", "json"],
+            capture_output=True,
+            text=True,
+            env=env_a,
+        )
+        self.assertEqual(committed_bad.returncode, 2)
+        comm_data = json.loads(committed_bad.stdout)
+        self.assertTrue(
+            any(
+                v["reason"] == "committed_outside_mutable_allowlist" and v["path"] == "Makefile"
+                for v in comm_data["violations"]
+            )
+        )
+
+        # Quantized MAD == 0: 0.5% delta -> INCONCLUSIVE_NOISE; genuine 5% delta -> IMPROVED
+        b_quant = self.repo / "b_quant.json"
+        c_small = self.repo / "c_small.json"
+        c_big = self.repo / "c_big.json"
+        b_quant.write_text(json.dumps({"interleaved": True, "samples": [100.0, 100.0, 100.0, 100.0, 100.0]}), encoding="utf-8")
+        c_small.write_text(json.dumps({"interleaved": True, "samples": [99.5, 99.5, 99.5, 99.5, 99.5]}), encoding="utf-8")
+        c_big.write_text(json.dumps({"interleaved": True, "samples": [95.0, 95.0, 95.0, 95.0, 95.0]}), encoding="utf-8")
+
+        q_small = run_mallet(
+            "verify-lock", "compare", "--baseline", str(b_quant), "--candidate", str(c_small),
+            "--min-runs", "5", "--min-effect-pct", "2.0", "--format", "json", check=False
+        )
+        self.assertEqual(q_small.returncode, 2)
+        self.assertEqual(json.loads(q_small.stdout)["verdict"], "INCONCLUSIVE_NOISE")
+
+        q_big = run_mallet(
+            "verify-lock", "compare", "--baseline", str(b_quant), "--candidate", str(c_big),
+            "--min-runs", "5", "--min-effect-pct", "2.0", "--format", "json"
+        )
+        self.assertEqual(q_big.returncode, 0)
+        q_big_data = json.loads(q_big.stdout)
+        self.assertEqual(q_big_data["verdict"], "IMPROVED")
+        self.assertTrue(q_big_data["interleaved"])
+
 
 class TestIssueValidator(unittest.TestCase):
     def setUp(self) -> None:
@@ -352,6 +396,82 @@ Passing discount=150 produces a negative invoice total (-50).
         self.assertFalse(ov_data["valid"])
         self.assertEqual(len(ov_data["semantic_overlaps"]), 1)
         self.assertEqual(ov_data["semantic_overlaps"][0]["overlapping_scope"], ["src/billing.py"])
+
+    def test_forge_json_budget_check_and_semantic_overlap(self) -> None:
+        forge_file = self.repo / "open_issues.json"
+        forge_file.write_text(
+            json.dumps(
+                [
+                    {
+                        "number": 42,
+                        "title": "Security check in src/auth.py",
+                        "url": "https://github.com/org/repo/issues/42",
+                        "labels": [{"name": "mallet:security"}],
+                        "body": "## Lens\nsecurity\n\n## Scope\n`src/auth.py`\n\n## Fingerprint\n`security:auth:fp-42000000`\n",
+                    },
+                    {
+                        "number": 43,
+                        "title": "Perf regression in src/index.py",
+                        "url": "https://github.com/org/repo/issues/43",
+                        "labels": [{"name": "mallet:efficiency"}],
+                        "body": "Slow startup in src/index.py",
+                    },
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+        # Forge JSON budget-check hits cap when max_open=2
+        cap_proc = run_mallet(
+            "issue",
+            "budget-check",
+            "--max-open",
+            "2",
+            "--forge-json",
+            str(forge_file),
+            "--repo",
+            str(self.repo),
+            "--format",
+            "json",
+            check=False,
+        )
+        self.assertEqual(cap_proc.returncode, 2)
+        cap_data = json.loads(cap_proc.stdout)
+        self.assertEqual(cap_data["status"], "ISSUE_CAP_REACHED")
+        self.assertEqual(cap_data["open_count"], 2)
+
+        # Candidate overlapping forge issue #42 on (security, src/auth.py) is caught
+        cand = self.repo / "cand_forge.json"
+        cand.write_text(
+            json.dumps(
+                {
+                    "lens": "security",
+                    "scope": ["src/auth.py"],
+                    "evidence": "Missing CSRF check",
+                    "acceptance_criteria": ["Verify CSRF token"],
+                    "verification_command": "pytest tests/test_auth.py",
+                    "fingerprint": "security:auth:fp-99999999",
+                }
+            ),
+            encoding="utf-8",
+        )
+        val_proc = run_mallet(
+            "issue",
+            "validate",
+            str(cand),
+            "--forge-json",
+            str(forge_file),
+            "--repo",
+            str(self.repo),
+            "--format",
+            "json",
+            check=False,
+        )
+        self.assertEqual(val_proc.returncode, 1)
+        val_data = json.loads(val_proc.stdout)
+        self.assertFalse(val_data["valid"])
+        self.assertEqual(val_data["semantic_overlaps"][0]["source"], "forge")
+        self.assertEqual(val_data["semantic_overlaps"][0]["number"], 42)
 
 
 if __name__ == "__main__":

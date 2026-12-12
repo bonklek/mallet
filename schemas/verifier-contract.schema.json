@@ -32,6 +32,10 @@
     "repo_root": {
       "type": "string"
     },
+    "baseline_commit": {
+      "type": "string",
+      "pattern": "^(|[0-9a-f]{40}|[0-9a-f]{64})$"
+    },
     "command": {
       "type": "string"
     },

@@ -4,7 +4,7 @@ Use this file as a **routing table**. Do not load every skill or doc upfront; re
 
 ## Non-Negotiable Invariants
 
-1. **Always check incremental scope first**: Run `python3 <mallet>/tools/mallet.py scan --lens <lens> --repo <target>` before auditing files, and `research lookup` before exploring a topic. Never re-audit unchanged files or retry logged `dead_ends[]`.
+1. **Always check status & incremental scope first**: Run `mallet status --repo <target>` (via `pip install -e <mallet>`, `uvx --from <mallet> mallet`, or `python3 <mallet>/tools/mallet.py`), `scan --lens <lens> --repo <target>` before auditing files, and `research lookup` before exploring a topic. Never re-audit unchanged files or retry logged `dead_ends[]`.
 2. **Never edit locked verifiers**: For metric grinding, run `verify-lock check` before and after changes. Mutating the evaluator is an immediate failure.
 3. **One bounded task per fresh context**: Follow Ralph hygiene ([`docs/learnings/ralph-mode.md`](docs/learnings/ralph-mode.md)). Commit on verified win; revert on loss; log dead ends in `.mallet/research/`.
 4. **Always emit provenance**: Run `record-audit` and include the `Mallet-*` git trailers on every completed audit/PR commit ([`docs/audit-provenance.md`](docs/audit-provenance.md)).

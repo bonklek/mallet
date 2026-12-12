@@ -20,6 +20,7 @@ from .research_dedup import (
     lookup_research,
     reindex_research,
 )
+from .status import collect_status
 from .verifier_guard import check_lock, compare_benchmarks, create_lock
 
 
@@ -135,8 +136,8 @@ def _render_lock_check_text(data: dict[str, Any]) -> str:
     for v in data["violations"]:
         if v["reason"] == "env_changed":
             lines.append(f"  [env_changed] {v['env_var']} (expected={v['expected']!r}, actual={v['actual']!r})")
-        elif v["reason"] == "outside_mutable_allowlist":
-            lines.append(f"  [outside_mutable_allowlist] {v['path']}")
+        elif "allowlist" in v["reason"]:
+            lines.append(f"  [{v['reason']}] {v['path']}")
         else:
             lines.append(f"  [{v['reason']}] {v['path']} (expected={v.get('expected_sha256')}, actual={v.get('actual_sha256')})")
     return "\n".join(lines)
@@ -160,6 +161,25 @@ def _render_issue_budget_text(data: dict[str, Any]) -> str:
         f"{data['status']}: open={data['open_count']}/{data['max_open']} "
         f"(remaining={data['remaining']}, source={data['source']})"
     )
+
+
+def _render_status_text(data: dict[str, Any]) -> str:
+    a = data["audits"]
+    r = data["research"]
+    lk = data["locks"]
+    iss = data["issues"]
+    lines = [
+        f"Mallet status (repo={data['repo']}, state_dir={data['state_dir']})",
+        f"  Audits:   {a['total_runs']} run(s), {a['unique_covered_files']} unique covered file(s)",
+        f"  Research: {r['entries']} entry(ies), {r['evidence_items']} evidence, {r['dead_ends_active']} active / {r['dead_ends_stale']} stale dead_ends",
+        f"  Locks:    {lk['active_count']} active verifier lock(s)",
+        f"  Issues:   {iss['open_count']}/{iss['max_open']} ({iss['budget_status']})",
+    ]
+    for lens, info in a["by_lens"].items():
+        lines.append(
+            f"    - {lens}: {info['runs']} run(s), {info['covered_files']} file(s), v{info['max_lens_version']}"
+        )
+    return "\n".join(lines)
 
 
 def _add_common_state_args(p: argparse.ArgumentParser, include_repo: bool = True) -> None:
@@ -194,10 +214,28 @@ def build_parser() -> argparse.ArgumentParser:
     p_init = subparsers.add_parser("init", help="Scaffold .mallet/ (or --state-dir) and default config.json.")
     _add_common_state_args(p_init)
 
+    # mallet status
+    p_status = subparsers.add_parser("status", help="Show cross-lens audit coverage, research, locks, and issue budget.")
+    p_status.add_argument("--max-age-days", type=int, default=90, help="Stale dead-end age threshold (default: 90).")
+    _add_common_state_args(p_status)
+
     # mallet scan
     p_scan = subparsers.add_parser("scan", help="Find unaudited, modified, renamed, or stale files for a lens.")
     p_scan.add_argument("--lens", required=True, help="Audit lens name (e.g., bug-audit, efficiency, security).")
     p_scan.add_argument("--limit", type=int, default=None, help="Maximum number of files to emit.")
+    p_scan.add_argument(
+        "--path",
+        dest="paths",
+        action="append",
+        default=None,
+        help="Restrict scan to a subtree prefix or glob (repeatable).",
+    )
+    p_scan.add_argument(
+        "--history-depth",
+        type=int,
+        default=200,
+        help="Max commits to inspect for Mallet-* trailers (0 skips git log walk; default: 200).",
+    )
     p_scan.add_argument(
         "--min-lens-version",
         type=int,
@@ -236,7 +274,8 @@ def build_parser() -> argparse.ArgumentParser:
     res_sub = p_res.add_subparsers(dest="research_cmd", required=True)
 
     p_res_lookup = res_sub.add_parser("lookup", help="Search research/ for prior findings, aliases, and dead ends.")
-    p_res_lookup.add_argument("query", help="Search query (ID, alias, keywords, or topic).")
+    p_res_lookup.add_argument("query", nargs="?", default="", help="Search query (empty or '*' lists all entries).")
+    p_res_lookup.add_argument("--all", dest="list_all", action="store_true", help="Return all research entries.")
     p_res_lookup.add_argument("--tags", nargs="*", default=None, help="Optional applicability tags to match.")
     p_res_lookup.add_argument("--limit", type=int, default=10)
     _add_common_state_args(p_res_lookup)
@@ -266,7 +305,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_res_check.add_argument("file", type=Path, help="Path to research JSON file.")
     _add_common_state_args(p_res_check)
 
-    p_res_reindex = res_sub.add_parser("reindex", help="Rebuild research/INDEX.json from all entries.")
+    p_res_reindex = res_sub.add_parser("reindex", help="Deterministically rebuild research/INDEX.json from all entries.")
     _add_common_state_args(p_res_reindex)
 
     p_res_stale = res_sub.add_parser("check-stale", help="Check dead_ends[] for invalidated watched files or age.")
@@ -293,7 +332,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_vl_check.add_argument("lockfile", type=Path, help="Path to lockfile JSON.")
     _add_common_state_args(p_vl_check)
 
-    p_vl_cmp = vl_sub.add_parser("compare", help="Compare baseline vs candidate benchmark JSON using median+MAD.")
+    p_vl_cmp = vl_sub.add_parser("compare", help="Compare baseline vs candidate benchmark JSON using median+MAD+IQR.")
     p_vl_cmp.add_argument("--baseline", type=Path, required=True, help="Baseline samples JSON file.")
     p_vl_cmp.add_argument("--candidate", type=Path, required=True, help="Candidate samples JSON file.")
     p_vl_cmp.add_argument("--min-runs", type=int, default=5, help="Minimum samples required per side (default: 5).")
@@ -308,12 +347,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_iss_val = iss_sub.add_parser("validate", help="Validate issue markdown/JSON fields, fingerprint, and semantic overlap.")
     p_iss_val.add_argument("issue_file", type=Path, help="Path to issue .md or .json file.")
     p_iss_val.add_argument("--issues-dir", type=Path, default=None, help="Directory of existing issues to check.")
+    p_iss_val.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues (e.g. from `gh issue list --json`).")
     _add_common_state_args(p_iss_val)
 
     p_iss_budget = iss_sub.add_parser("budget-check", help="Check whether open issue count has reached max_open cap.")
     p_iss_budget.add_argument("--max-open", type=int, default=None, help="Maximum allowed open issues (default from config: 15).")
     p_iss_budget.add_argument("--open-count", type=int, default=None, help="Explicit current open issue count.")
     p_iss_budget.add_argument("--issues-dir", type=Path, default=None, help="Directory to count open issues in.")
+    p_iss_budget.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues (e.g. from `gh issue list --json`).")
     _add_common_state_args(p_iss_budget)
 
     return parser
@@ -337,6 +378,11 @@ def main(argv: list[str] | None = None) -> int:
             _emit(res, args.format, _render_init_text)
             return 0
 
+        if args.command == "status":
+            res = collect_status(repo=args.repo, state_dir=state_dir, max_age_days=args.max_age_days)
+            _emit(res, args.format, _render_status_text)
+            return 0
+
         if args.command == "scan":
             res = scan_repo(
                 repo=args.repo,
@@ -345,6 +391,8 @@ def main(argv: list[str] | None = None) -> int:
                 include_up_to_date=args.include_up_to_date,
                 min_lens_version=args.min_lens_version,
                 state_dir=state_dir,
+                paths=args.paths,
+                history_depth=args.history_depth,
             )
             _emit(res, args.format, _render_scan_text)
             return 0
@@ -373,6 +421,7 @@ def main(argv: list[str] | None = None) -> int:
                     tags=args.tags,
                     limit=args.limit,
                     state_dir=state_dir,
+                    list_all=args.list_all,
                 )
                 _emit(res, args.format, _render_research_lookup_text)
                 return 0
@@ -463,6 +512,7 @@ def main(argv: list[str] | None = None) -> int:
                     repo=args.repo,
                     issues_dir=args.issues_dir,
                     state_dir=state_dir,
+                    forge_json=args.forge_json,
                 )
                 _emit(res, args.format, _render_issue_validate_text)
                 return 0 if res["valid"] else 1
@@ -474,6 +524,7 @@ def main(argv: list[str] | None = None) -> int:
                     open_count=args.open_count,
                     issues_dir=args.issues_dir,
                     state_dir=state_dir,
+                    forge_json=args.forge_json,
                 )
                 _emit(res, args.format, _render_issue_budget_text)
                 return 0 if res["ok"] else 2

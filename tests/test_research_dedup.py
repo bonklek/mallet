@@ -196,11 +196,16 @@ class TestResearchDedup(unittest.TestCase):
         self.assertTrue(add_res["ok"])
         self.assertEqual(add_res["path"], ".mallet/research/caching/swr-layer.json")
 
-        # INDEX.json should be auto-maintained with alias mapping
+        # Conflict-free guarantee: research add does NOT create/mutate INDEX.json
         index_path = self.repo / ".mallet" / "research" / "INDEX.json"
-        self.assertTrue(index_path.is_file())
-        idx_data = json.loads(index_path.read_text(encoding="utf-8"))
-        self.assertEqual(idx_data["aliases"]["http/stale-revalidation"], "caching/swr-layer")
+        self.assertFalse(index_path.exists())
+
+        # Empty query lookup ("") and --all list all entries instead of returning 0
+        empty_lookup = json.loads(
+            run_mallet("research", "lookup", "", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        self.assertEqual(empty_lookup["match_count"], 1)
+        self.assertEqual(empty_lookup["matches"][0]["id"], "caching/swr-layer")
 
         # Lookup by alias finds the canonical entry
         lookup = json.loads(
@@ -250,11 +255,18 @@ class TestResearchDedup(unittest.TestCase):
         self.assertEqual(stale_data["stale_dead_ends"][0]["id"], "caching/swr-layer")
         self.assertIn("src/cache.py", stale_data["stale_dead_ends"][0]["changed_files"])
 
-        # Explicit reindex command succeeds
-        reidx = json.loads(
+        # Explicit reindex generates deterministic INDEX.json with alias mapping
+        reidx1 = json.loads(
             run_mallet("research", "reindex", "--repo", str(self.repo), "--format", "json").stdout
         )
-        self.assertEqual(reidx["entry_count"], 1)
+        self.assertEqual(reidx1["entry_count"], 1)
+        self.assertTrue(index_path.is_file())
+        content1 = index_path.read_text(encoding="utf-8")
+        idx_data = json.loads(content1)
+        self.assertEqual(idx_data["aliases"]["http/stale-revalidation"], "caching/swr-layer")
+
+        run_mallet("research", "reindex", "--repo", str(self.repo))
+        self.assertEqual(index_path.read_text(encoding="utf-8"), content1)
 
 
 if __name__ == "__main__":

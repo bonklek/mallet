@@ -62,6 +62,7 @@ class TestGitAuditProvenance(unittest.TestCase):
         self.assertTrue((self.repo / ".mallet" / "audits").is_dir())
         self.assertTrue((self.repo / ".mallet" / "research").is_dir())
         self.assertTrue((self.repo / ".mallet" / "locks").is_dir())
+        self.assertTrue((self.repo / ".mallet" / "issues").is_dir())
         self.assertTrue((self.repo / ".mallet" / "config.json").is_file())
 
         # Second init preserves existing config
@@ -368,6 +369,70 @@ class TestGitAuditProvenance(unittest.TestCase):
             self.assertIn("priority_reason", item)
         self.assertGreater(scan["files"][0]["priority_score"], scan["files"][1]["priority_score"])
         self.assertGreater(scan["files"][1]["priority_score"], scan["files"][2]["priority_score"])
+
+    def test_empty_boilerplate_no_rename_collision_and_path_scoping_and_history_depth_0(self) -> None:
+        # Create two empty __init__.py files in different packages
+        (self.repo / "pkg_a").mkdir()
+        (self.repo / "pkg_b").mkdir()
+        (self.repo / "pkg_a" / "__init__.py").write_text("", encoding="utf-8")
+        (self.repo / "pkg_b" / "__init__.py").write_text("", encoding="utf-8")
+        (self.repo / "pkg_b" / "mod.py").write_text("X = 1\n", encoding="utf-8")
+        run_git(self.repo, "add", "pkg_a/__init__.py", "pkg_b/__init__.py", "pkg_b/mod.py")
+        run_git(self.repo, "commit", "-q", "-m", "add packages")
+
+        # Audit ONLY pkg_a/__init__.py and src/auth.py
+        rec = json.loads(
+            run_mallet(
+                "record-audit",
+                "--lens",
+                "bug-audit",
+                "--files",
+                "pkg_a/__init__.py",
+                "src/auth.py",
+                "--run-id",
+                "empty-001",
+                "--repo",
+                str(self.repo),
+                "--format",
+                "json",
+            ).stdout
+        )
+        run_git(self.repo, "add", rec["manifest_path"])
+        run_git(self.repo, "commit", "-q", "-m", f"audit\n\n{rec['trailers_text']}\n")
+
+        # pkg_b/__init__.py MUST stay never_audited (NOT renamed_since_audit!)
+        scan_all = json.loads(
+            run_mallet("scan", "--lens", "bug-audit", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        by_path = {f["path"]: f for f in scan_all["files"]}
+        self.assertEqual(by_path["pkg_b/__init__.py"]["status"], "never_audited")
+
+        # Path scoping: --path pkg_b/ returns ONLY pkg_b/*
+        scan_sub = json.loads(
+            run_mallet(
+                "scan",
+                "--lens",
+                "bug-audit",
+                "--path",
+                "pkg_b/",
+                "--history-depth",
+                "0",
+                "--repo",
+                str(self.repo),
+                "--format",
+                "json",
+            ).stdout
+        )
+        self.assertEqual(sorted(f["path"] for f in scan_sub["files"]), ["pkg_b/__init__.py", "pkg_b/mod.py"])
+
+        # Modify src/auth.py -> clusters should group modified_since_audit under 'src'
+        (self.repo / "src" / "auth.py").write_text("def login(): return False\n", encoding="utf-8")
+        run_git(self.repo, "add", "src/auth.py")
+        run_git(self.repo, "commit", "-q", "-m", "modify auth")
+        scan_mod = json.loads(
+            run_mallet("scan", "--lens", "bug-audit", "--history-depth", "0", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        self.assertEqual(scan_mod["clusters"], [{"directory": "src", "count": 1, "files": ["src/auth.py"]}])
 
 
 if __name__ == "__main__":

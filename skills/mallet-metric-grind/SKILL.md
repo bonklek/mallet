@@ -14,14 +14,18 @@ description: Continuously optimize a quantitative benchmark, kernel, solver, or 
 
 ## 2. Pre-flight
 
-1. **Lock or verify the immutable evaluator** (verifier script, benchmark harness, golden tests, dataset splits):
+1. **Lock or verify the immutable evaluator** (verifier script, benchmark harness, golden tests, dataset splits) with a strict mutable allowlist and locked build-affecting environment variables:
    ```bash
-   # First time:
-   python3 <mallet>/tools/mallet.py verify-lock create --run-id <run-id> verifier.sh tests/oracle_test.py
-   # Every iteration BEFORE and AFTER edits:
-   python3 <mallet>/tools/mallet.py verify-lock check .mallet/locks/<run-id>.lock.json
+   # First time (records baseline_commit, allowed_mutable_globs, locked_env):
+   python3 <mallet>/tools/mallet.py verify-lock create \
+     --run-id <run-id> \
+     --allow-mutable "src/**" \
+     --lock-env CFLAGS RUSTFLAGS PYTHONOPTIMIZE \
+     verifier.sh tests/oracle_test.py
+   # Every iteration BEFORE and AFTER edits (checks locked files, uncommitted + committed diffs since baseline_commit, and locked env vars):
+   python3 <mallet>/tools/mallet.py verify-lock check .mallet/locks/<run-id>.lock.json --repo <target>
    ```
-   **Hard Rule**: Never modify any locked file. Any lock mismatch invalidates the run immediately.
+   **Hard Rule**: Never modify any locked file, touch files outside `--allow-mutable`, or alter locked build/env flags. Any lock mismatch invalidates the run immediately.
 2. **Check `.mallet/research/` for prior experiments and dead ends** so you never retry failed ideas:
    ```bash
    python3 <mallet>/tools/mallet.py research lookup "metric-grind <target-metric>" --repo <target>
@@ -35,10 +39,18 @@ Follow the strict **commit-on-win / reset-on-loss** loop with fresh context per 
 1. **Inspect profiler / error breakdown** from the current best commit to identify where metric points are being lost.
 2. **Form one falsifiable hypothesis** (one focused change per iteration so wins/losses are attributable).
 3. **Implement the patch** touching only mutable target files (never locked verifier or oracle files).
-4. **Verify lock integrity + run locked `verifier.sh` + correctness oracle**:
+4. **Verify lock integrity + run locked `verifier.sh` (interleaved A/B) + correctness oracle**:
    - Confirm `verify-lock check` exits `0`.
    - Confirm correctness oracle passes 100% (no reward hacking, no skipped edge cases, no test overfitting).
-   - Compare metric against `best_score` across repeated runs if noisy.
+   - **Interleaved A/B Benchmark Discipline**: To eliminate thermal throttling and background-load drift, collect at least 5 interleaved baseline/candidate runs (`A, B, A, B, ...`) into JSON sample files and compare via the statistical gate:
+     ```bash
+     python3 <mallet>/tools/mallet.py verify-lock compare \
+       --baseline /tmp/baseline.json \
+       --candidate /tmp/candidate.json \
+       --min-runs 5 \
+       --min-effect-pct 2.0
+     ```
+     Accept only when `verify-lock compare` exits `0` with `IMPROVED` (reject `INCONCLUSIVE_NOISE` or `REGRESSED`).
 5. **Commit on Win / Reset on Loss**:
    - **Win** (strictly better metric + oracle green + lock intact): Commit the change with the exact before/after metric in the commit message and update `best_score`.
    - **Loss or Tie**: Immediately `git checkout -- .` / `git reset --hard` to clean state and log the failed idea in `.mallet/research/` (`dead_ends[]`) with the commit/attempt summary and failure reason.
@@ -50,9 +62,9 @@ Follow the strict **commit-on-win / reset-on-loss** loop with fresh context per 
 ## 4. Verification Gate
 
 A `metric-grind` commit is **ONLY** accepted when ALL of the following hold:
-- **Lock Integrity**: `python3 <mallet>/tools/mallet.py verify-lock check <lockfile>` passes before and after the run.
+- **Lock Integrity**: `python3 <mallet>/tools/mallet.py verify-lock check <lockfile> --repo <target>` passes before and after the run (including committed/uncommitted diff check against `--allow-mutable` and `--lock-env`).
 - **Correctness Oracle**: Full correctness suite passes with zero relaxed tolerances or bypassed checks.
-- **Reproducible Metric Win**: Locked `verifier.sh` reports a genuine improvement over `best_score` beyond measurement noise.
+- **Statistically Separated Metric Win**: Interleaved A/B samples pass `python3 <mallet>/tools/mallet.py verify-lock compare --baseline <json> --candidate <json> --min-runs 5 --min-effect-pct 2.0` (`IMPROVED`, not `INCONCLUSIVE_NOISE`).
 - **Anti-Reward-Hacking Check**: Patch generalizes to the true objective (no hardcoded benchmark inputs, no disabled assertions, no caching across independent benchmark cases unless permitted by the spec).
 
 ## 5. Provenance & Multiplayer Exit

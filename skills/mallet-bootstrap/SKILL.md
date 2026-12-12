@@ -21,13 +21,14 @@ description: Onboard any target repository into Mallet, initialize .mallet/ stat
    ```bash
    python3 <mallet>/tools/mallet.py init --repo <target>
    ```
-3. **Check existing shared research** before picking work so you do not duplicate prior investigations or dead ends:
+3. **Check cross-lens health & existing shared research** before picking work so you see current coverage, stale dead ends, active locks, and issue budgets without duplicating prior investigations:
    ```bash
+   python3 <mallet>/tools/mallet.py status --repo <target>
    python3 <mallet>/tools/mallet.py research lookup "" --repo <target>
    ```
-4. **Probe unaudited surface** across candidate lenses:
+4. **Probe unaudited surface** across candidate lenses (use repeatable `--path` to scope to a specific monorepo subtree):
    ```bash
-   python3 <mallet>/tools/mallet.py scan --lens bug-audit --repo <target> --limit 10
+   python3 <mallet>/tools/mallet.py scan --lens bug-audit --path src/ --repo <target> --limit 10
    ```
 
 ## 3. Execution Loop

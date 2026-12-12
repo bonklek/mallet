@@ -19,12 +19,13 @@ description: Coordinate a swarm of agents using Mallet's Dual-Mode state machine
    ```bash
    python3 <mallet>/tools/mallet.py research lookup "<lens-or-module>" --repo <target>
    ```
-3. **Check work queue, issue budget & incremental scan**:
-   - For Exhaustible lenses: inspect open validated issues. Before entering Generation Mode, run the mandatory issue-cap backpressure check:
+3. **Check work queue, live forge issue budget & incremental scan**:
+   - For Exhaustible lenses: export live open issues from the target repo's forge (e.g., GitHub via `gh`) and run the mandatory issue-cap backpressure check before entering Generation Mode:
      ```bash
-     python3 <mallet>/tools/mallet.py issue budget-check --repo <target>
+     gh issue list --state open --json number,title,body,labels,assignees,url > /tmp/open_issues.json
+     python3 <mallet>/tools/mallet.py issue budget-check --forge-json /tmp/open_issues.json --repo <target>
      ```
-     If the open-issue cap is hit, **halt Generation Mode** (or flip strictly to Execution Mode / PRs). Otherwise, run:
+     (If working offline without a remote forge, omit `--forge-json` to check local `.mallet/issues/`.) If the open-issue cap is hit, **halt Generation Mode** (or flip strictly to Execution Mode / PRs). Otherwise, run:
      ```bash
      python3 <mallet>/tools/mallet.py scan --lens <lens> --repo <target> --limit 10
      ```
@@ -46,7 +47,7 @@ Follow the Dual-Mode state machine ([`docs/architecture.md`](../../docs/architec
        2. Claim exactly **one** open validated issue by assigning yourself and recording a bounded lease TTL (e.g., 60 min; stale expired leases may be reclaimed by another worker).
        3. Load the matching lens skill, fix the issue, pass its Verification Gate, and submit the PR.
      - **Queue == 0 → Automatic Flip to Generation Mode (Code → Issues)**:
-       1. Run `python3 <mallet>/tools/mallet.py issue budget-check --repo <target>`. If the cap is reached, **do not file new issues** — halt Generation Mode or flip back to draining PRs/issues.
+       1. Refresh `/tmp/open_issues.json` via `gh issue list --state open --json number,title,body,labels,assignees,url > /tmp/open_issues.json` and run `python3 <mallet>/tools/mallet.py issue budget-check --forge-json /tmp/open_issues.json --repo <target>`. If the cap is reached, **do not file new issues** — halt Generation Mode or flip back to draining PRs/issues.
        2. Run `mallet scan --lens <lens> --limit N`, claim a disjoint batch of `never_audited`, `modified_since_audit`, or `stale_lens_version` files, audit them using the lens skill, and file validated issues (or record a clean audit). Once validated issues are filed, workers flip back to Execution Mode.
      - **Queue == 0 AND `scan` returns 0 files**: Lens is exhausted. Advance to the next configured lens or stop cleanly.
 2. **Ralph Hygiene**: One issue or one bounded scan batch per fresh agent context. Never accumulate unrelated changes across tasks.
@@ -58,10 +59,10 @@ Follow the Dual-Mode state machine ([`docs/architecture.md`](../../docs/architec
 ## 4. Verification Gate
 
 - **In Generation Mode (Filing Issues)**:
-  - `python3 <mallet>/tools/mallet.py issue budget-check --repo <target>` MUST pass before filing any new issue (prevents maintainer DoS / issue spam).
-  - Every issue MUST pass schema and duplicate-fingerprint/overlapping-scope validation before being published:
+  - `python3 <mallet>/tools/mallet.py issue budget-check --forge-json /tmp/open_issues.json --repo <target>` MUST pass before filing any new issue (prevents maintainer DoS / issue spam).
+  - Every issue MUST pass schema and duplicate-fingerprint/overlapping-scope validation (including against live forge issues) before being published:
     ```bash
-    python3 <mallet>/tools/mallet.py issue validate <issue-file> --repo <target>
+    python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --repo <target>
     ```
     Required fields: `Lens`, `Scope`, `Evidence`, `Acceptance Criteria`, `Verification Command`, `Fingerprint`. Unvalidated or speculative issues are rejected.
 - **In Execution Mode (Landing PRs)**: Every PR MUST satisfy its lens skill's Verification Gate (e.g., failing→passing repro test, before/after profile, locked verifier win) with zero regressions.

@@ -70,9 +70,13 @@ Copy [templates/formal-verify/spec-plan.md](../../templates/formal-verify/spec-p
 
 1. Copy the matching starter template into the target repo and adapt it to the target component.
 2. Run the verifier command from `spec-plan.md` end-to-end to confirm the toolchain parses, builds, and executes cleanly (even if obligations initially fail).
-3. **Lock the verifier bounds & spec contract** (e.g., TLC `.cfg` `CONSTANTS`, Kani harness/unwind parameters, or immutable spec interface) so Stage 3 cannot game verification by shrinking state bounds or weakening properties:
+3. **Lock the verifier bounds & spec contract** (e.g., TLC `.cfg` `CONSTANTS`, Kani harness/unwind parameters, or immutable spec interface) with `--allow-mutable` restricting edits to the target production/fix paths, so Stage 3 cannot game verification by shrinking state bounds or weakening properties:
    ```bash
-   python3 <mallet>/tools/mallet.py verify-lock create --run-id <run-id> <spec-or-cfg-files...>
+   python3 <mallet>/tools/mallet.py verify-lock create \
+     <spec-or-cfg-files...> \
+     --run-id <run-id> \
+     --allow-mutable "<target-src-glob>" \
+     --repo .
    ```
 
 ### Stage 3: Counterexample & Obligation Hillclimb
@@ -101,9 +105,9 @@ Passing verification alone is **insufficient**: a vacuous spec (`TRUE`, contradi
 
 Before declaring success, you **MUST** pass the Anti-Vacuity Gate:
 
-1. **Bounds & spec lock check:** Confirm locked verifier bounds (`unwind`, TLC `CONSTANTS`) and spec files were not weakened:
+1. **Bounds & spec lock check:** Confirm locked verifier bounds (`unwind`, TLC `CONSTANTS`) and spec files were not weakened, and no edits occurred outside `--allow-mutable`:
    ```bash
-   python3 <mallet>/tools/mallet.py verify-lock check .mallet/locks/<run-id>.json --repo .
+   python3 <mallet>/tools/mallet.py verify-lock check .mallet/locks/<run-id>.lock.json --repo .
    ```
 2. **Clean pass:** Run the full verifier command on the unmodified target; confirm **0 failing checks, 0 unproven obligations, 0 `sorry`/admitted lemmas**.
 3. **Inject mutants (at least one `code-level` fault injection from `spec-plan.md`):**

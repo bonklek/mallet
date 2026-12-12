@@ -1,4 +1,4 @@
-"""SHA-256 cryptographic file locking, mutable allowlist, env guards, and median+MAD benchmark comparison."""
+"""SHA-256 cryptographic file locking, baseline-commit mutable allowlist, env guards, and median+MAD+IQR benchmark comparison."""
 
 from __future__ import annotations
 
@@ -10,7 +10,14 @@ from pathlib import Path
 from typing import Any
 
 from . import MALLET_VERSION
-from .git_audit import _match_pattern, resolve_repo_root, resolve_state_dir, run_git, utc_now_iso
+from .git_audit import (
+    _match_pattern,
+    atomic_write_json,
+    resolve_repo_root,
+    resolve_state_dir,
+    run_git,
+    utc_now_iso,
+)
 
 _MAD_SCALE = 1.4826
 
@@ -72,12 +79,16 @@ def create_lock(
 
     lockfile_abs.parent.mkdir(parents=True, exist_ok=True)
 
+    head_proc = run_git(root, ["rev-parse", "HEAD"], check=False)
+    baseline_commit = head_proc.stdout.strip() if head_proc.returncode == 0 else ""
+
     payload: dict[str, Any] = {
         "version": MALLET_VERSION,
         "run_id": run_id,
         "created_at": utc_now_iso(),
         "algorithm": "sha256",
         "repo_root": str(root),
+        "baseline_commit": baseline_commit,
         "files": dict(sorted(locked.items())),
     }
     if command:
@@ -95,7 +106,7 @@ def create_lock(
             "method": "median_mad",
         }
 
-    lockfile_abs.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    atomic_write_json(lockfile_abs, payload)
 
     try:
         lockfile_display = lockfile_abs.relative_to(root).as_posix()
@@ -106,6 +117,7 @@ def create_lock(
         "lockfile": lockfile_display,
         "lockfile_abs": str(lockfile_abs),
         "run_id": run_id,
+        "baseline_commit": baseline_commit,
         "file_count": len(locked),
         "files": payload["files"],
         "allowed_mutable_globs": payload.get("allowed_mutable_globs"),
@@ -129,6 +141,33 @@ def _git_dirty_files(repo: Path) -> list[str]:
         if path_part:
             dirty.append(path_part)
     return dirty
+
+
+def _git_committed_changes_since(repo: Path, baseline_commit: str) -> list[str]:
+    if not baseline_commit:
+        return []
+    proc = run_git(repo, ["diff", "--name-only", f"{baseline_commit}..HEAD"], check=False)
+    if proc.returncode != 0 or not proc.stdout:
+        return []
+    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+
+
+def _find_env_override_files(repo: Path) -> list[str]:
+    """Detect untracked or gitignored .env / .env.* override files."""
+    found: list[str] = []
+    proc = run_git(repo, ["status", "--porcelain", "--ignored", "-uall"], check=False)
+    if proc.returncode == 0 and proc.stdout:
+        for raw_line in proc.stdout.splitlines():
+            if len(raw_line) < 4:
+                continue
+            status_code = raw_line[:2]
+            if status_code not in ("!!", "??"):
+                continue
+            path_part = raw_line[3:].strip().strip('"')
+            name = Path(path_part).name
+            if name == ".env" or name.startswith(".env."):
+                found.append(path_part)
+    return found
 
 
 def check_lock(lockfile: Path, repo: Path | None = None) -> dict[str, Any]:
@@ -178,21 +217,35 @@ def check_lock(lockfile: Path, repo: Path | None = None) -> dict[str, Any]:
                 }
             )
 
-    # 2. Check mutable allowlist against git status --porcelain
+    # 2. Check mutable allowlist against uncommitted, committed (since baseline_commit), and .env overrides
     allowed_globs = payload.get("allowed_mutable_globs")
     if isinstance(allowed_globs, list):
         try:
             lock_rel = lock_path.relative_to(base_root).as_posix()
         except ValueError:
             lock_rel = None
-        for dirty_path in _git_dirty_files(base_root):
-            if dirty_path == lock_rel or dirty_path.startswith(".mallet/"):
+
+        seen_violation_paths: set[str] = set()
+        candidates: list[tuple[str, str]] = []
+        for p in _git_dirty_files(base_root):
+            candidates.append((p, "outside_mutable_allowlist"))
+        baseline_commit = str(payload.get("baseline_commit") or "").strip()
+        for p in _git_committed_changes_since(base_root, baseline_commit):
+            candidates.append((p, "committed_outside_mutable_allowlist"))
+        for p in _find_env_override_files(base_root):
+            candidates.append((p, "env_override_outside_mutable_allowlist"))
+
+        for changed_path, reason in candidates:
+            if changed_path == lock_rel or changed_path.startswith(".mallet/"):
                 continue
-            if not any(_match_pattern(dirty_path, glob) for glob in allowed_globs):
+            if changed_path in seen_violation_paths:
+                continue
+            if not any(_match_pattern(changed_path, glob) for glob in allowed_globs):
+                seen_violation_paths.add(changed_path)
                 violations.append(
                     {
-                        "path": dirty_path,
-                        "reason": "outside_mutable_allowlist",
+                        "path": changed_path,
+                        "reason": reason,
                         "allowed_mutable_globs": allowed_globs,
                     }
                 )
@@ -216,31 +269,39 @@ def check_lock(lockfile: Path, repo: Path | None = None) -> dict[str, Any]:
         "ok": len(violations) == 0,
         "lockfile": str(lock_path),
         "run_id": payload.get("run_id"),
+        "baseline_commit": payload.get("baseline_commit"),
         "checked_count": len(files_spec),
         "violations": violations,
     }
 
 
-def _load_samples(path: Path) -> tuple[list[float], str | None]:
+def _load_samples(path: Path) -> tuple[list[float], str | None, bool]:
     raw = json.loads(path.read_text(encoding="utf-8"))
     direction: str | None = None
+    interleaved = False
     if isinstance(raw, list):
         samples = raw
     elif isinstance(raw, dict):
         direction = raw.get("direction") or raw.get("metric_direction")
+        interleaved = bool(raw.get("interleaved", False))
         samples = raw.get("samples") if "samples" in raw else raw.get("values")
     else:
         samples = None
     if not isinstance(samples, list) or not all(isinstance(x, (int, float)) for x in samples):
         raise ValueError(f"Expected a JSON list of numbers or object with 'samples'/'values' in {path}")
-    return [float(x) for x in samples], direction
+    return [float(x) for x in samples], direction, interleaved
 
 
-def _median_and_mad(samples: list[float]) -> tuple[float, float]:
+def _median_mad_quartiles(samples: list[float]) -> tuple[float, float, float, float]:
     med = float(statistics.median(samples))
     deviations = [abs(x - med) for x in samples]
     mad = float(statistics.median(deviations))
-    return med, mad
+    if len(samples) >= 2:
+        qs = statistics.quantiles(samples, n=4, method="inclusive")
+        q25, q75 = float(qs[0]), float(qs[2])
+    else:
+        q25 = q75 = med
+    return med, mad, q25, q75
 
 
 def compare_benchmarks(
@@ -250,9 +311,10 @@ def compare_benchmarks(
     min_effect_pct: float = 2.0,
     direction: str | None = None,
 ) -> dict[str, Any]:
-    b_samples, b_dir = _load_samples(baseline_path)
-    c_samples, c_dir = _load_samples(candidate_path)
+    b_samples, b_dir, b_interleaved = _load_samples(baseline_path)
+    c_samples, c_dir, c_interleaved = _load_samples(candidate_path)
     resolved_dir = direction or b_dir or c_dir or "minimize"
+    interleaved = b_interleaved or c_interleaved
     if resolved_dir not in ("minimize", "maximize"):
         raise ValueError(f"Unsupported metric direction: {resolved_dir!r}")
 
@@ -262,33 +324,45 @@ def compare_benchmarks(
             "verdict": "INCONCLUSIVE_NOISE",
             "reason": f"Insufficient runs: baseline={len(b_samples)}, candidate={len(c_samples)}, required>={min_runs}",
             "direction": resolved_dir,
+            "interleaved": interleaved,
             "min_runs": min_runs,
             "min_effect_pct": min_effect_pct,
             "baseline": {"count": len(b_samples)},
             "candidate": {"count": len(c_samples)},
         }
 
-    med_b, mad_b = _median_and_mad(b_samples)
-    med_c, mad_c = _median_and_mad(c_samples)
+    med_b, mad_b, q25_b, q75_b = _median_mad_quartiles(b_samples)
+    med_c, mad_c, q25_c, q75_c = _median_mad_quartiles(c_samples)
     band_b = _MAD_SCALE * mad_b
     band_c = _MAD_SCALE * mad_c
 
     denom = abs(med_b) if med_b != 0 else 1.0
+    noise_floor = abs(med_b) * (min_effect_pct / 100.0)
+    effective_sep = max(band_b + band_c, noise_floor)
+    delta = med_b - med_c if resolved_dir == "minimize" else med_c - med_b
+    effect_pct = (delta / denom) * 100.0
+
+    # Check both MAD+floor separation AND IQR separation (guards against quantized MAD==0 ties)
     if resolved_dir == "minimize":
-        effect_pct = ((med_b - med_c) / denom) * 100.0
-        separated_improved = (med_c + band_c) < (med_b - band_b)
-        separated_regressed = (med_c - band_c) > (med_b + band_b)
+        mad_improved = delta >= effective_sep and (med_c + band_c) < (med_b - band_b)
+        iqr_improved = q75_c < q25_b
+        mad_regressed = (-delta) >= effective_sep and (med_c - band_c) > (med_b + band_b)
+        iqr_regressed = q25_c > q75_b
     else:
-        effect_pct = ((med_c - med_b) / denom) * 100.0
-        separated_improved = (med_c - band_c) > (med_b + band_b)
-        separated_regressed = (med_c + band_c) < (med_b - band_b)
+        mad_improved = delta >= effective_sep and (med_c - band_c) > (med_b + band_b)
+        iqr_improved = q25_c > q75_b
+        mad_regressed = (-delta) >= effective_sep and (med_c + band_c) < (med_b - band_b)
+        iqr_regressed = q75_c < q25_b
+
+    separated_improved = mad_improved and iqr_improved
+    separated_regressed = mad_regressed and iqr_regressed
 
     if effect_pct >= min_effect_pct and separated_improved:
         verdict = "IMPROVED"
         ok = True
         reason = (
             f"Statistically separated {effect_pct:.2f}% improvement "
-            f"(>= {min_effect_pct:.2f}%, non-overlapping median+/-1.4826*MAD bands)."
+            f"(>= {min_effect_pct:.2f}%, non-overlapping MAD/IQR bands)."
         )
     elif separated_regressed and effect_pct <= -min_effect_pct:
         verdict = "REGRESSED"
@@ -299,7 +373,7 @@ def compare_benchmarks(
         ok = False
         reason = (
             f"Effect {effect_pct:.2f}% is below threshold ({min_effect_pct:.2f}%) "
-            "or MAD bands overlap (noise)."
+            "or MAD/IQR bands overlap (noise)."
         )
 
     return {
@@ -308,19 +382,25 @@ def compare_benchmarks(
         "reason": reason,
         "method": "median_mad",
         "direction": resolved_dir,
+        "interleaved": interleaved,
         "min_runs": min_runs,
         "min_effect_pct": min_effect_pct,
+        "noise_floor": round(noise_floor, 6),
         "effect_pct": round(effect_pct, 4),
         "baseline": {
             "count": len(b_samples),
             "median": round(med_b, 6),
             "mad": round(mad_b, 6),
             "band": round(band_b, 6),
+            "q25": round(q25_b, 6),
+            "q75": round(q75_b, 6),
         },
         "candidate": {
             "count": len(c_samples),
             "median": round(med_c, 6),
             "mad": round(mad_c, 6),
             "band": round(band_c, 6),
+            "q25": round(q25_c, 6),
+            "q75": round(q75_c, 6),
         },
     }

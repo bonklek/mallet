@@ -8,7 +8,7 @@ See also: [research-claim.schema.json](../schemas/research-claim.schema.json), [
 
 ## 1. Core Invariants
 
-1. **One File Per Canonical Topic (Sharded + Indexed)**: Every topic has exactly one canonical JSON file stored in sharded layout at `.mallet/research/<domain>/<slug>.json` (backwards-compatible with legacy flat `.mallet/research/*.json`). A canonical `.mallet/research/INDEX.json` (maintained automatically and rebuildable via `mallet research reindex`) maps IDs, `aliases[]`, and `tags[]` across domains to prevent merge conflicts and lexical drift. Never create `topic-v2.json`, `topic-notes.json`, or per-agent scratch files.
+1. **One File Per Canonical Topic (Conflict-Free Sharded Writes + On-Demand Index)**: Every topic has exactly one canonical JSON file stored in sharded layout at `.mallet/research/<domain>/<slug>.json` (backwards-compatible with legacy flat `.mallet/research/*.json`). `mallet research add` writes **only** the sharded `<domain>/<slug>.json` file using atomic temp-file + `os.replace()` + advisory file locking (`fcntl.flock`) so parallel swarm PRs and shared `--state-dir` workers never suffer `INDEX.json` merge conflicts or last-writer-wins corruption. An optional deterministic `.mallet/research/INDEX.json` can be rebuilt on demand via `mallet research reindex`. Never create `topic-v2.json`, `topic-notes.json`, or per-agent scratch files.
 2. **Canonical Topic ID (`domain/slug`) & `aliases[]`**:
    - Format: `^[a-z0-9-]+/[a-z0-9-]+$` (lowercase ASCII, hyphen-separated).
    - Examples: `perf/json-streaming-parser`, `concurrency/lockfree-ringbuffer`, `fv/raft-log-matching-inv`, `math/erdos-418-density-bound`.
@@ -126,7 +126,7 @@ Before researching or mutating code, query existing findings by keywords, tags, 
 python3 <mallet>/tools/mallet.py research lookup "<keywords or topic>" --repo .
 ```
 
-The CLI consults `.mallet/research/INDEX.json` (and sharded `.mallet/research/<domain>/<slug>.json` plus legacy flat files) for:
+The CLI scans sharded `.mallet/research/<domain>/<slug>.json` files (and legacy flat files) directly — or lists all entries sorted by `updated_at` desc when called with `""`, `"*"`, or `--all` — matching by:
 1. Exact `id` match (`domain/slug`).
 2. `aliases[]` match (cross-terminology semantic dedup).
 3. Normalized `slug` / `title` token overlap.
@@ -138,7 +138,7 @@ To detect dead ends whose underlying files or age assumptions have changed, run:
 python3 <mallet>/tools/mallet.py research check-stale --max-age-days 90 --repo .
 ```
 
-`research check-stale` runs `git diff <tested_at_commit>..HEAD` against each `dead_ends[].invalidated_when.files_changed` list and checks age thresholds, flagging entries as `stale` so swarms can safely reconsider previously blocked approaches. Rebuild `.mallet/research/INDEX.json` after manual merges with `python3 <mallet>/tools/mallet.py research reindex --repo .`.
+`research check-stale` runs `git diff <tested_at_commit>..HEAD` against each `dead_ends[].invalidated_when.files_changed` list and checks age thresholds, flagging entries as `stale` so swarms can safely reconsider previously blocked approaches. When an explicit summary index is needed, generate a deterministic `.mallet/research/INDEX.json` on demand with `python3 <mallet>/tools/mallet.py research reindex --repo .` (`research add` intentionally avoids touching `INDEX.json` to eliminate PR merge conflicts across concurrent workers).
 
 ### Step 2: Decision Tree
 

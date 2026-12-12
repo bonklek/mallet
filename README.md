@@ -4,12 +4,20 @@
 
 ## Quickstart (Point Any Swarm at Mallet)
 
-1. **Keep `mallet` accessible** alongside your target repository (e.g., cloned at `<mallet>` such as `~/Developer/mallet`).
-2. **Initialize your target repository** (zero external dependencies; Python 3 stdlib + `git` only):
+1. **Install or reference `mallet`** (zero external dependencies; Python 3 stdlib + `git` only):
+   ```bash
+   # Option A: Install editable CLI into your environment
+   pip install -e <mallet>
+   # Option B: Run on demand via uvx without global install
+   uvx --from <mallet> mallet status --repo /path/to/target-repo
+   # Option C: Invoke directly with Python 3 (used in skill examples below)
+   python3 <mallet>/tools/mallet.py status --repo /path/to/target-repo
+   ```
+2. **Initialize your target repository**:
    ```bash
    python3 <mallet>/tools/mallet.py init --repo /path/to/target-repo
    ```
-   This scaffolds `.mallet/{audits,research,locks}` and `.mallet/config.json`.
+   This scaffolds `.mallet/{audits,research,locks,issues}` and `.mallet/config.json`.
 3. **Give your agent or swarm its entrypoint**:
    - Point agents at [`AGENTS.md`](AGENTS.md) and start with [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md).
    - For multi-agent queues, add [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md).
@@ -60,16 +68,18 @@ If your target repository forbids committing `.mallet/` files into `main`, pass 
 
 ```bash
 python3 <mallet>/tools/mallet.py init [--repo PATH] [--state-dir PATH]
-python3 <mallet>/tools/mallet.py scan --lens <lens> [--repo PATH] [--state-dir PATH] [--min-lens-version N] [--format json|text] [--limit N]
+python3 <mallet>/tools/mallet.py status [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py scan --lens <lens> [--path PREFIX...] [--history-depth N] [--repo PATH] [--state-dir PATH] [--min-lens-version N] [--format json|text] [--limit N]
 python3 <mallet>/tools/mallet.py record-audit --lens <lens> --files <paths...> [--mode pr|issue] [--lens-version N] [--scope-type file|subsystem] [--run-id ID] [--repo PATH] [--state-dir PATH]
-python3 <mallet>/tools/mallet.py research lookup <query> [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py research lookup <query> [--all] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py research add ...
+python3 <mallet>/tools/mallet.py research reindex [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py research check-stale [--max-age-days 90] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py verify-lock create --run-id <id> [--allow-mutable GLOB...] [--lock-env VAR...] <files...>
 python3 <mallet>/tools/mallet.py verify-lock check <lockfile> [--repo PATH]
 python3 <mallet>/tools/mallet.py verify-lock compare --baseline <json> --candidate <json> [--min-runs 5] [--min-effect-pct 2.0]
-python3 <mallet>/tools/mallet.py issue validate <issue-file> [--repo PATH] [--state-dir PATH]
-python3 <mallet>/tools/mallet.py issue budget-check [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py issue validate <issue-file> [--forge-json PATH] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py issue budget-check [--forge-json PATH] [--repo PATH] [--state-dir PATH]
 ```
 
 ## Documentation & Research Foundations

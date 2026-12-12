@@ -1,4 +1,4 @@
-"""Remispec-inspired non-duplicated research registry with sharded storage, INDEX.json, aliases, and stale dead-end checks."""
+"""Remispec-inspired non-duplicated research registry with conflict-free sharded storage, atomic locked writes, aliases, and stale dead-end checks."""
 
 from __future__ import annotations
 
@@ -10,7 +10,16 @@ from pathlib import Path
 from typing import Any
 
 from . import MALLET_VERSION
-from .git_audit import _display_path, _match_pattern, resolve_repo_root, resolve_state_dir, run_git, utc_now_iso
+from .git_audit import (
+    _display_path,
+    _match_pattern,
+    atomic_write_json,
+    resolve_repo_root,
+    resolve_state_dir,
+    run_git,
+    state_lock,
+    utc_now_iso,
+)
 
 _ID_PART_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 _TOKEN_RE = re.compile(r"[a-z0-9]{2,}")
@@ -88,42 +97,43 @@ def load_all_entries(repo: Path, state_dir: Path | None = None) -> list[tuple[Pa
 
 
 def reindex_research(repo: Path | None = None, state_dir: Path | None = None) -> dict[str, Any]:
-    """Rebuild <state_dir>/research/INDEX.json from all research entries."""
+    """Deterministically rebuild <state_dir>/research/INDEX.json on demand."""
     root = resolve_repo_root(repo, require_git=False)
-    base = research_dir(root, state_dir=state_dir)
+    resolved_state = resolve_state_dir(root, state_dir)
+    base = research_dir(root, state_dir=resolved_state)
     base.mkdir(parents=True, exist_ok=True)
-    entries = load_all_entries(root, state_dir=state_dir)
 
-    index_items: list[dict[str, Any]] = []
-    alias_map: dict[str, str] = {}
-    for path, entry in entries:
-        entry_id = str(entry.get("id", ""))
-        aliases = [str(a).strip().lower() for a in entry.get("aliases", []) if str(a).strip()]
-        for alias in aliases:
-            alias_map[alias] = entry_id
-        index_items.append(
-            {
-                "id": entry_id,
-                "title": entry.get("title", ""),
-                "status": entry.get("status", "active"),
-                "aliases": aliases,
-                "applicability_tags": entry.get("applicability_tags", []),
-                "evidence_count": len(entry.get("evidence", [])),
-                "dead_ends_count": len(entry.get("dead_ends", [])),
-                "path": path.relative_to(base).as_posix(),
-                "updated_at": entry.get("updated_at", ""),
-            }
-        )
+    with state_lock(resolved_state, "research"):
+        entries = load_all_entries(root, state_dir=resolved_state)
+        index_items: list[dict[str, Any]] = []
+        alias_map: dict[str, str] = {}
+        for path, entry in entries:
+            entry_id = str(entry.get("id", ""))
+            aliases = sorted({str(a).strip().lower() for a in entry.get("aliases", []) if str(a).strip()})
+            for alias in aliases:
+                alias_map[alias] = entry_id
+            index_items.append(
+                {
+                    "id": entry_id,
+                    "title": entry.get("title", ""),
+                    "status": entry.get("status", "active"),
+                    "aliases": aliases,
+                    "applicability_tags": sorted(str(t) for t in entry.get("applicability_tags", [])),
+                    "evidence_count": len(entry.get("evidence", [])),
+                    "dead_ends_count": len(entry.get("dead_ends", [])),
+                    "path": path.relative_to(base).as_posix(),
+                    "updated_at": entry.get("updated_at", ""),
+                }
+            )
 
-    index_payload = {
-        "version": MALLET_VERSION,
-        "generated_at": utc_now_iso(),
-        "entry_count": len(index_items),
-        "aliases": dict(sorted(alias_map.items())),
-        "entries": sorted(index_items, key=lambda x: x["id"]),
-    }
-    index_path = base / "INDEX.json"
-    index_path.write_text(json.dumps(index_payload, indent=2) + "\n", encoding="utf-8")
+        index_payload = {
+            "version": MALLET_VERSION,
+            "entry_count": len(index_items),
+            "aliases": dict(sorted(alias_map.items())),
+            "entries": sorted(index_items, key=lambda x: x["id"]),
+        }
+        index_path = base / "INDEX.json"
+        atomic_write_json(index_path, index_payload)
 
     return {
         "ok": True,
@@ -152,17 +162,19 @@ def _entry_text_blob(entry: dict[str, Any]) -> str:
 
 
 def lookup_research(
-    query: str,
+    query: str = "",
     repo: Path | None = None,
     tags: list[str] | None = None,
     limit: int = 10,
     state_dir: Path | None = None,
+    list_all: bool = False,
 ) -> dict[str, Any]:
     root = resolve_repo_root(repo, require_git=False)
     entries = load_all_entries(root, state_dir=state_dir)
     q_lower = query.strip().lower()
     q_tokens = tokenize(query)
     q_tags = {t.strip().lower() for t in (tags or []) if t.strip()}
+    wildcard_mode = list_all or q_lower in ("", "*")
 
     matches: list[dict[str, Any]] = []
     for path, entry in entries:
@@ -171,25 +183,46 @@ def lookup_research(
         title = str(entry.get("title", ""))
         summary = str(entry.get("summary", ""))
         entry_tags = {str(t).lower() for t in entry.get("applicability_tags", [])}
-        entry_tokens = tokenize(_entry_text_blob(entry))
 
+        if wildcard_mode:
+            if q_tags and not (q_tags & entry_tags):
+                continue
+            matches.append(
+                {
+                    "id": entry.get("id"),
+                    "title": title,
+                    "status": entry.get("status", "active"),
+                    "score": 1.0,
+                    "matched_on": ["all"],
+                    "aliases": aliases,
+                    "applicability_tags": entry.get("applicability_tags", []),
+                    "evidence_count": len(entry.get("evidence", [])),
+                    "dead_ends_count": len(entry.get("dead_ends", [])),
+                    "summary": summary,
+                    "updated_at": entry.get("updated_at", ""),
+                    "path": _display_path(path, root),
+                }
+            )
+            continue
+
+        entry_tokens = tokenize(_entry_text_blob(entry))
         score = 0.0
         matched_on: list[str] = []
 
-        if q_lower and q_lower == entry_id:
+        if q_lower == entry_id:
             score += 1.0
             matched_on.append("exact_id")
-        elif q_lower and q_lower in aliases:
+        elif q_lower in aliases:
             score += 0.95
             matched_on.append("exact_alias")
-        elif q_lower and (q_lower in entry_id or any(q_lower in a for a in aliases)):
+        elif q_lower in entry_id or any(q_lower in a for a in aliases):
             score += 0.65
             matched_on.append("id_or_alias_substring")
 
-        if q_lower and q_lower in title.lower():
+        if q_lower in title.lower():
             score += 0.5
             matched_on.append("title_substring")
-        elif q_lower and q_lower in summary.lower():
+        elif q_lower in summary.lower():
             score += 0.35
             matched_on.append("summary_substring")
 
@@ -218,12 +251,17 @@ def lookup_research(
                     "evidence_count": len(entry.get("evidence", [])),
                     "dead_ends_count": len(entry.get("dead_ends", [])),
                     "summary": summary,
+                    "updated_at": entry.get("updated_at", ""),
                     "path": _display_path(path, root),
                 }
             )
 
-    matches.sort(key=lambda item: (-item["score"], item["id"]))
-    if limit > 0:
+    if wildcard_mode:
+        matches.sort(key=lambda item: (item.get("updated_at", ""), item["id"]), reverse=True)
+    else:
+        matches.sort(key=lambda item: (-item["score"], item["id"]))
+
+    if limit > 0 and not list_all:
         matches = matches[:limit]
 
     return {
@@ -333,6 +371,7 @@ def add_research_entry(
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
     root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
     canonical_id, domain, slug = normalize_id(entry_id)
 
     if status is not None and status not in VALID_STATUSES:
@@ -342,169 +381,167 @@ def add_research_entry(
     if dead_end and not dead_end_reason:
         raise ValueError("--reason is required when recording a --dead-end.")
 
-    existing_path: Path | None = None
-    existing_data: dict[str, Any] | None = None
-    for path, entry in load_all_entries(root, state_dir=state_dir):
-        if str(entry.get("id", "")).lower() == canonical_id:
-            existing_path = path
-            existing_data = entry
-            break
+    with state_lock(resolved_state, "research"):
+        existing_path: Path | None = None
+        existing_data: dict[str, Any] | None = None
+        for path, entry in load_all_entries(root, state_dir=resolved_state):
+            if str(entry.get("id", "")).lower() == canonical_id:
+                existing_path = path
+                existing_data = entry
+                break
 
-    now = utc_now_iso()
-    tested_commit = commit_sha or _current_head_sha(root)
+        now = utc_now_iso()
+        tested_commit = commit_sha or _current_head_sha(root)
 
-    if existing_data is not None and existing_path is not None:
-        action = "updated"
-        data = dict(existing_data)
-        data.setdefault("aliases", [])
-        if title:
-            data["title"] = title
-        if summary:
-            data["summary"] = summary
-        if status:
-            data["status"] = status
-        if supersedes is not None:
-            data["supersedes"] = supersedes
+        if existing_data is not None and existing_path is not None:
+            action = "updated"
+            data = dict(existing_data)
+            data.setdefault("aliases", [])
+            if title:
+                data["title"] = title
+            if summary:
+                data["summary"] = summary
+            if status:
+                data["status"] = status
+            if supersedes is not None:
+                data["supersedes"] = supersedes
 
-        if tags:
-            data["applicability_tags"] = list(
-                dict.fromkeys([*data.get("applicability_tags", []), *[t.strip().lower() for t in tags if t.strip()]])
-            )
-        if aliases:
-            data["aliases"] = list(
-                dict.fromkeys([*data.get("aliases", []), *[a.strip().lower() for a in aliases if a.strip()]])
-            )
-        if linked_issues:
-            data["linked_issues"] = list(dict.fromkeys([*data.get("linked_issues", []), *linked_issues]))
-        if source:
-            data["sources"] = list(dict.fromkeys([*data.get("sources", []), source]))
+            if tags:
+                data["applicability_tags"] = list(
+                    dict.fromkeys([*data.get("applicability_tags", []), *[t.strip().lower() for t in tags if t.strip()]])
+                )
+            if aliases:
+                data["aliases"] = list(
+                    dict.fromkeys([*data.get("aliases", []), *[a.strip().lower() for a in aliases if a.strip()]])
+                )
+            if linked_issues:
+                data["linked_issues"] = list(dict.fromkeys([*data.get("linked_issues", []), *linked_issues]))
+            if source:
+                data["sources"] = list(dict.fromkeys([*data.get("sources", []), source]))
 
-        evidence_added = False
+            evidence_added = False
+            if evidence:
+                ev_list = list(data.get("evidence", []))
+                if not any(isinstance(e, dict) and e.get("summary") == evidence for e in ev_list):
+                    ev_item: dict[str, Any] = {"added_at": now, "summary": evidence}
+                    if source:
+                        ev_item["source"] = source
+                    if commit_sha:
+                        ev_item["commit_sha"] = commit_sha
+                    ev_list.append(ev_item)
+                    evidence_added = True
+                data["evidence"] = ev_list
+
+            dead_end_added = False
+            if dead_end:
+                de_list = list(data.get("dead_ends", []))
+                if not any(
+                    isinstance(d, dict) and d.get("approach") == dead_end and d.get("reason") == dead_end_reason
+                    for d in de_list
+                ):
+                    de_item: dict[str, Any] = {
+                        "added_at": now,
+                        "approach": dead_end,
+                        "reason": dead_end_reason,
+                        "tested_at_commit": tested_commit,
+                        "invalidated_when": _build_invalidated_when(watch_files, invalidated_when),
+                        "status": dead_end_status,
+                    }
+                    if commit_sha:
+                        de_item["commit_sha"] = commit_sha
+                    if lens:
+                        de_item["lens"] = lens
+                    de_list.append(de_item)
+                    dead_end_added = True
+                data["dead_ends"] = de_list
+
+            data["updated_at"] = now
+            atomic_write_json(existing_path, data)
+
+            return {
+                "ok": True,
+                "action": action,
+                "id": canonical_id,
+                "path": _display_path(existing_path, root),
+                "evidence_added": evidence_added,
+                "dead_end_added": dead_end_added,
+                "entry": data,
+            }
+
+        if not title:
+            raise ValueError(f"Creating a new research entry '{canonical_id}' requires --title.")
+
+        similar = find_similar_entries(
+            root, canonical_id, title=title, tags=tags, aliases=aliases, state_dir=resolved_state
+        )
+        if similar and not allow_similar:
+            return {
+                "ok": False,
+                "action": "duplicate_blocked",
+                "id": canonical_id,
+                "message": (
+                    "Potential duplicate research entry detected. Update the existing canonical "
+                    "entry (append evidence/dead_ends) instead of creating a duplicate, or pass --allow-similar."
+                ),
+                "similar_entries": similar,
+            }
+
+        clean_tags = list(dict.fromkeys([t.strip().lower() for t in (tags or []) if t.strip()]))
+        clean_aliases = list(dict.fromkeys([a.strip().lower() for a in (aliases or []) if a.strip()]))
+        ev_list: list[dict[str, Any]] = []
         if evidence:
-            ev_list = list(data.get("evidence", []))
-            if not any(isinstance(e, dict) and e.get("summary") == evidence for e in ev_list):
-                ev_item: dict[str, Any] = {"added_at": now, "summary": evidence}
-                if source:
-                    ev_item["source"] = source
-                if commit_sha:
-                    ev_item["commit_sha"] = commit_sha
-                ev_list.append(ev_item)
-                evidence_added = True
-            data["evidence"] = ev_list
+            ev_item = {"added_at": now, "summary": evidence}
+            if source:
+                ev_item["source"] = source
+            if commit_sha:
+                ev_item["commit_sha"] = commit_sha
+            ev_list.append(ev_item)
 
-        dead_end_added = False
+        de_list: list[dict[str, Any]] = []
         if dead_end:
-            de_list = list(data.get("dead_ends", []))
-            if not any(
-                isinstance(d, dict) and d.get("approach") == dead_end and d.get("reason") == dead_end_reason
-                for d in de_list
-            ):
-                de_item: dict[str, Any] = {
-                    "added_at": now,
-                    "approach": dead_end,
-                    "reason": dead_end_reason,
-                    "tested_at_commit": tested_commit,
-                    "invalidated_when": _build_invalidated_when(watch_files, invalidated_when),
-                    "status": dead_end_status,
-                }
-                if commit_sha:
-                    de_item["commit_sha"] = commit_sha
-                if lens:
-                    de_item["lens"] = lens
-                de_list.append(de_item)
-                dead_end_added = True
-            data["dead_ends"] = de_list
+            de_item = {
+                "added_at": now,
+                "approach": dead_end,
+                "reason": dead_end_reason,
+                "tested_at_commit": tested_commit,
+                "invalidated_when": _build_invalidated_when(watch_files, invalidated_when),
+                "status": dead_end_status,
+            }
+            if commit_sha:
+                de_item["commit_sha"] = commit_sha
+            if lens:
+                de_item["lens"] = lens
+            de_list.append(de_item)
 
-        data["updated_at"] = now
-        existing_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-        reindex_research(root, state_dir=state_dir)
+        data = {
+            "version": MALLET_VERSION,
+            "id": canonical_id,
+            "domain": domain,
+            "slug": slug,
+            "title": title,
+            "status": status or "active",
+            "summary": summary or "",
+            "applicability_tags": clean_tags,
+            "aliases": clean_aliases,
+            "sources": [source] if source else [],
+            "evidence": ev_list,
+            "dead_ends": de_list,
+            "supersedes": supersedes,
+            "linked_issues": list(dict.fromkeys(linked_issues or [])),
+            "created_at": now,
+            "updated_at": now,
+        }
+
+        target_path = entry_path_for_id(root, canonical_id, state_dir=resolved_state)
+        atomic_write_json(target_path, data)
 
         return {
             "ok": True,
-            "action": action,
+            "action": "created",
             "id": canonical_id,
-            "path": _display_path(existing_path, root),
-            "evidence_added": evidence_added,
-            "dead_end_added": dead_end_added,
+            "path": _display_path(target_path, root),
             "entry": data,
         }
-
-    if not title:
-        raise ValueError(f"Creating a new research entry '{canonical_id}' requires --title.")
-
-    similar = find_similar_entries(
-        root, canonical_id, title=title, tags=tags, aliases=aliases, state_dir=state_dir
-    )
-    if similar and not allow_similar:
-        return {
-            "ok": False,
-            "action": "duplicate_blocked",
-            "id": canonical_id,
-            "message": (
-                "Potential duplicate research entry detected. Update the existing canonical "
-                "entry (append evidence/dead_ends) instead of creating a duplicate, or pass --allow-similar."
-            ),
-            "similar_entries": similar,
-        }
-
-    clean_tags = list(dict.fromkeys([t.strip().lower() for t in (tags or []) if t.strip()]))
-    clean_aliases = list(dict.fromkeys([a.strip().lower() for a in (aliases or []) if a.strip()]))
-    ev_list: list[dict[str, Any]] = []
-    if evidence:
-        ev_item = {"added_at": now, "summary": evidence}
-        if source:
-            ev_item["source"] = source
-        if commit_sha:
-            ev_item["commit_sha"] = commit_sha
-        ev_list.append(ev_item)
-
-    de_list: list[dict[str, Any]] = []
-    if dead_end:
-        de_item = {
-            "added_at": now,
-            "approach": dead_end,
-            "reason": dead_end_reason,
-            "tested_at_commit": tested_commit,
-            "invalidated_when": _build_invalidated_when(watch_files, invalidated_when),
-            "status": dead_end_status,
-        }
-        if commit_sha:
-            de_item["commit_sha"] = commit_sha
-        if lens:
-            de_item["lens"] = lens
-        de_list.append(de_item)
-
-    data = {
-        "version": MALLET_VERSION,
-        "id": canonical_id,
-        "domain": domain,
-        "slug": slug,
-        "title": title,
-        "status": status or "active",
-        "summary": summary or "",
-        "applicability_tags": clean_tags,
-        "aliases": clean_aliases,
-        "sources": [source] if source else [],
-        "evidence": ev_list,
-        "dead_ends": de_list,
-        "supersedes": supersedes,
-        "linked_issues": list(dict.fromkeys(linked_issues or [])),
-        "created_at": now,
-        "updated_at": now,
-    }
-
-    target_path = entry_path_for_id(root, canonical_id, state_dir=state_dir)
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    target_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    reindex_research(root, state_dir=state_dir)
-
-    return {
-        "ok": True,
-        "action": "created",
-        "id": canonical_id,
-        "path": _display_path(target_path, root),
-        "entry": data,
-    }
 
 
 def check_research_file(
