@@ -220,6 +220,37 @@ def _count_source_loc(repo: Path, rel_path: str) -> int:
         return 0
 
 
+def _constrain_target_paths(
+    raw_targets: list[str],
+    matched_scoped: list[str],
+) -> list[str]:
+    """Intersect candidate target_paths with caller --path selectors so suggestions never expand scope."""
+    if not matched_scoped:
+        return raw_targets
+    constrained: list[str] = []
+    seen: set[str] = set()
+
+    def _add(p: str) -> None:
+        if p and p not in seen:
+            seen.add(p)
+            constrained.append(p)
+
+    for target in raw_targets:
+        clean = target.rstrip("/")
+        if not clean:
+            continue
+        if _matches_path_scope(clean, matched_scoped):
+            _add(target)
+            continue
+        # If target is a broader parent bucket (e.g., tools/build or ".") containing narrower
+        # caller selectors (e.g., tools/build/test or tools/build/test/a.ts), narrow to the selector(s).
+        for sel in matched_scoped:
+            sel_clean = sel.rstrip("/")
+            if clean == "." or _matches_path_scope(sel_clean, [clean]):
+                _add(sel)
+    return constrained or list(matched_scoped)
+
+
 def _build_campaign_cmd(
     campaign_id: str,
     title: str,
@@ -354,12 +385,13 @@ def generate_autocritique_dossier(
     god_files.sort(key=lambda g: (-g["loc"], -g["churn_90d"], g["path"]))
 
     # Synthesize 3-5 concrete, evidence-backed candidate AREAS
+    matched_scoped = [p for p in scoped_paths if p not in unmatched_paths]
     candidate_areas: list[dict[str, Any]] = []
 
     # AREA A: High-churn monolith / architectural decomposition
     if god_files:
         top_monolith_sub = subsystems[0] if subsystems else None
-        top_paths = [g["path"] for g in god_files[:4]]
+        top_paths = _constrain_target_paths([g["path"] for g in god_files[:4]], matched_scoped)
         monolith_loc = sum(g["loc"] for g in god_files[:5])
         sub_label = top_monolith_sub["subsystem"] if top_monolith_sub else "core"
         title = f"Decompose high-churn monoliths in {sub_label}"
@@ -398,7 +430,10 @@ def generate_autocritique_dossier(
     # AREA B: Co-change coupling & shared contract boundaries
     if coupled_pairs:
         top_pairs = coupled_pairs[:3]
-        coupled_files = sorted({f for p in top_pairs for f in (p["file_a"], p["file_b"])})[:6]
+        coupled_files = _constrain_target_paths(
+            sorted({f for p in top_pairs for f in (p["file_a"], p["file_b"])})[:6],
+            matched_scoped,
+        )
         title = "Extract shared contracts for tightly coupled co-changing modules"
         area_desc = (
             f"Top co-changing pairs share {top_pairs[0]['shared_commits']} commits in 90d "
@@ -443,6 +478,7 @@ def generate_autocritique_dossier(
             f"{hottest['source_loc']} LOC, churn_90d={hottest['churn_90d']}) has 0% audited coverage on {', '.join(missing)}."
         )
         north_star = f"Achieve >= 80% audited coverage across {', '.join(missing)} in {hottest['subsystem']} and fix all P0/major findings"
+        blindspot_targets = _constrain_target_paths([hottest["subsystem"]], matched_scoped)
         candidate_areas.append(
             {
                 "area_id": "area-cross-lens-blindspots",
@@ -452,7 +488,7 @@ def generate_autocritique_dossier(
                 "evidence": area_desc,
                 "north_star": north_star,
                 "candidate_lenses": missing,
-                "target_paths": [hottest["subsystem"]],
+                "target_paths": blindspot_targets,
                 "suggested_campaign_cmd": _build_campaign_cmd(
                     "camp-blindspot-hardening",
                     title,
@@ -461,7 +497,7 @@ def generate_autocritique_dossier(
                     "major",
                     "subsystem",
                     missing,
-                    [hottest["subsystem"]],
+                    blindspot_targets,
                 ),
             }
         )
@@ -475,8 +511,10 @@ def generate_autocritique_dossier(
         )
         north_star = "Lock >= 1 immutable verifier contract (mallet verify-lock) and cut CI/test wall-clock >= 40% with zero dropped checks"
         lenses = ["ci-perf", "efficiency", "metric-grind"] if stack["has_ci"] else ["efficiency", "metric-grind"]
-        ci_targets = [f for f in tracked_files if f.startswith(".github/workflows/")][:3] or (
-            [subsystems[0]["subsystem"]] if subsystems else []
+        ci_targets = _constrain_target_paths(
+            [f for f in tracked_files if f.startswith(".github/workflows/")][:3]
+            or ([subsystems[0]["subsystem"]] if subsystems else []),
+            matched_scoped,
         )
         candidate_areas.append(
             {
@@ -507,7 +545,10 @@ def generate_autocritique_dossier(
         area_desc = "Survey top external implementations for this repository's core problem domain to identify 5-10x algorithmic or UX leaps."
         north_star = "Log >= 3 non-duplicated prior-art claims in .mallet/research/ and ship top structural upgrade"
         lenses = ["prior-art", "efficiency", "architecture"]
-        top_sub_paths = [s["subsystem"] for s in subsystems[:2] if s["subsystem"] != "."]
+        top_sub_paths = _constrain_target_paths(
+            [s["subsystem"] for s in subsystems[:2] if s["subsystem"] != "."],
+            matched_scoped,
+        )
         candidate_areas.append(
             {
                 "area_id": "area-prior-art-sota",
