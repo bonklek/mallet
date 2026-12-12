@@ -340,6 +340,52 @@ class TestMonorepoFeedback(unittest.TestCase):
             finally:
                 unreadable.chmod(0o644)
 
+    def test_scoped_next_stop_identifies_completed_path_and_keeps_parent_actionable(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            state = Path(tmp) / "state"
+            repo.mkdir(parents=True, exist_ok=True)
+            run_git(repo, "init", "-b", "main")
+            run_git(repo, "config", "user.email", "test@example.com")
+            run_git(repo, "config", "user.name", "Test")
+            (repo / "src").mkdir(parents=True, exist_ok=True)
+            (repo / "src/a.ts").write_text("export const a = 1;\n", encoding="utf-8")
+            (repo / "src/b.ts").write_text("export const b = 2;\n", encoding="utf-8")
+            run_git(repo, "add", ".")
+            run_git(repo, "commit", "-q", "-m", "chore: initial")
+
+            common = ["--repo", str(repo), "--state-dir", str(state), "--format", "json"]
+            run_mallet("init", *common)
+            run_mallet(
+                "record-audit", "--lens", "reliability", "--snapshot", "worktree",
+                "--files", "src/a.ts", "--run-id", "rel-a", *common,
+            )
+
+            # Scoped next on src/a.ts stops, names src/a.ts, and labels repository-wide status explicitly
+            stop_a = json.loads(
+                run_mallet(
+                    "next", "--lens", "reliability", "--snapshot", "worktree",
+                    "--path", "src/a.ts", *common,
+                ).stdout
+            )
+            self.assertEqual(stop_a["action"], "stop")
+            self.assertIn("src/a.ts", stop_a["reason"])
+            self.assertIn("repository", stop_a["reason"].lower())
+            self.assertEqual(stop_a["recommended_command"], "mallet status --snapshot worktree")
+            self.assertTrue(stop_a["details"]["scope_complete_only"])
+            self.assertEqual(stop_a["details"]["scoped_paths"], ["src/a.ts"])
+            self.assertEqual(stop_a["details"]["recommended_command_scope"], "repository")
+
+            # Same command against parent dir `src` still selects src/b.ts
+            next_src = json.loads(
+                run_mallet(
+                    "next", "--lens", "reliability", "--snapshot", "worktree",
+                    "--path", "src", *common,
+                ).stdout
+            )
+            self.assertEqual(next_src["action"], "audit_files")
+            self.assertEqual(next_src["targets"], ["src/b.ts"])
+
 
 if __name__ == "__main__":
     unittest.main()
