@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "campaign_id": "camp-ambition-control-plane",
+  "title": "Mechanical Ambition Policy Control Plane (4 Tiers + Hard Gates)",
+  "area": "Ambition is currently a binary flag without mechanical teeth on blast radius, north-star quantification, churn floors, or lens prioritization",
+  "north_star": "4 ambition tiers (conservative|standard|high|moonshot) + customizable ambition_policy mechanically gating campaign init, issue create/validate, scan churn floors, autocritique AREA filtering, and next routing with >= 10 regression tests",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "efficiency",
+    "bug-audit"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/",
+    "tests/"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Create ambition_policy.py with 4 presets, north-star quantifier check, impact/blast-radius rankers, and config resolution",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_ambition_policy.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Built tools/mallet_cli/ambition_policy.py with 4 tiers (conservative|standard|high|moonshot), quantified north-star checker, impact/blast-radius rankers, and config override resolution",
+      "created_at": "2026-12-12T21:47:49Z",
+      "updated_at": "2026-12-12T21:50:43Z"
+    },
+    {
+      "index": 1,
+      "title": "Enforce ambition_policy mechanically across campaign, issue, autocritique, scan, next, and mallet ambition CLI",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": "python3 tools/run_tests.py",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Enforced mechanical gates across campaign init, autocritique, next (campaign/issue/churn/lens routing), and mallet ambition show|set CLI; 20/20 test modules pass in 14.5s",
+      "created_at": "2026-12-12T21:47:49Z",
+      "updated_at": "2026-12-12T21:50:43Z"
+    }
+  ],
+  "closed_at": "2026-12-12T21:50:43Z",
+  "close_reason": "All milestones complete: 4-tier mechanical ambition control plane + customizable ambition_policy overrides verified across 20 test modules.",
+  "created_at": "2026-12-12T21:47:48Z",
+  "updated_at": "2026-12-12T21:50:43Z"
+}

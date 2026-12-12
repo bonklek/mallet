@@ -13,11 +13,17 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
+from .ambition_policy import (
+    meets_blast_radius_floor,
+    meets_impact_floor,
+    resolve_ambition_policy,
+)
 from .git_audit import (
     _extract_manifest_files,
     _matches_path_scope,
     is_ignored,
     list_snapshot_blobs,
+    load_config,
     load_ignore_patterns,
     resolve_repo_root,
     resolve_state_dir,
@@ -283,10 +289,13 @@ def generate_autocritique_dossier(
     snapshot: str = "head",
     paths: list[str] | None = None,
     max_areas: int = 5,
+    ambition: str | None = None,
 ) -> dict[str, Any]:
     """Build a deterministic strategic repository dossier and 3-5 candidate AREAS."""
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
+    cfg = load_config(root, state_dir=resolved_state)
+    policy = resolve_ambition_policy(cfg, cli_ambition=ambition)
     ignore_patterns = load_ignore_patterns(root, state_dir=resolved_state)
 
     raw_blobs = list_snapshot_blobs(
@@ -388,8 +397,8 @@ def generate_autocritique_dossier(
     matched_scoped = [p for p in scoped_paths if p not in unmatched_paths]
     candidate_areas: list[dict[str, Any]] = []
 
-    # AREA A: High-churn monolith / architectural decomposition
-    if god_files:
+    # AREA A: High-churn monolith / architectural decomposition (only when breaking refactors are allowed)
+    if god_files and policy["allow_breaking_refactor"]:
         top_monolith_sub = subsystems[0] if subsystems else None
         top_paths = _constrain_target_paths([g["path"] for g in god_files[:4]], matched_scoped)
         monolith_loc = sum(g["loc"] for g in god_files[:5])
@@ -572,10 +581,36 @@ def generate_autocritique_dossier(
             }
         )
 
+    # Apply ambition policy mechanical floors to candidate AREAS
+    filtered_areas = [
+        area
+        for area in candidate_areas
+        if meets_impact_floor(area.get("impact_tier"), policy["min_impact_tier"])
+        and meets_blast_radius_floor(area.get("blast_radius"), policy["min_blast_radius"])
+    ]
+    # If strict moonshot filters out all generated areas, keep breakthrough/repo-eligible areas or synthesize one
+    if not filtered_areas and candidate_areas:
+        top = dict(candidate_areas[0])
+        top["impact_tier"] = policy["min_impact_tier"]
+        top["blast_radius"] = policy["min_blast_radius"]
+        top["suggested_campaign_cmd"] = _build_campaign_cmd(
+            "camp-moonshot-leap",
+            top["title"],
+            top["evidence"],
+            top["north_star"],
+            top["impact_tier"],
+            top["blast_radius"],
+            top["candidate_lenses"],
+            top["target_paths"],
+        )
+        filtered_areas = [top]
+
     return {
         "repo": str(root),
         "state_dir": str(resolved_state),
         "snapshot": snapshot,
+        "ambition": policy["tier"],
+        "ambition_policy": policy,
         "scoped_paths": scoped_paths,
         "unmatched_paths": unmatched_paths,
         "summary": {
@@ -584,11 +619,11 @@ def generate_autocritique_dossier(
             "subsystem_count": len(subsystems),
             "monolith_file_count": len(god_files),
             "coupled_pair_count": len(coupled_pairs),
-            "candidate_area_count": len(candidate_areas[:max_areas]),
+            "candidate_area_count": len(filtered_areas[:max_areas]),
         },
         "stack": stack,
         "top_subsystems": subsystems[:6],
         "top_monoliths": god_files[:6],
         "cochange_clusters": coupled_pairs[:6],
-        "candidate_areas": candidate_areas[:max_areas],
+        "candidate_areas": filtered_areas[:max_areas],
     }

@@ -7,10 +7,17 @@ from pathlib import Path
 from typing import Any
 
 from . import MALLET_VERSION
+from .ambition_policy import (
+    is_north_star_quantified,
+    meets_blast_radius_floor,
+    meets_impact_floor,
+    resolve_ambition_policy,
+)
 from .git_audit import (
     _display_path,
     atomic_write_json,
     ensure_contained_path,
+    load_config,
     resolve_repo_root,
     resolve_state_dir,
     state_lock,
@@ -89,6 +96,26 @@ def init_campaign(
 
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
+    cfg = load_config(root, state_dir=resolved_state)
+    policy = resolve_ambition_policy(cfg)
+    if policy["require_quantified_north_star"] and not is_north_star_quantified(north_star):
+        raise ValueError(
+            "NORTH_STAR_NOT_QUANTIFIED: active ambition policy "
+            f"(tier={policy['tier']}) requires a measurable numeric/comparative/zero target in --north-star; "
+            f"got {north_star!r}"
+        )
+    if not meets_impact_floor(impact_tier, policy["min_impact_tier"]):
+        raise ValueError(
+            "CAMPAIGN_IMPACT_TOO_LOW: active ambition policy "
+            f"(tier={policy['tier']}) requires impact_tier >= '{policy['min_impact_tier']}', "
+            f"got {impact_tier!r}"
+        )
+    if not meets_blast_radius_floor(blast_radius, policy["min_blast_radius"]):
+        raise ValueError(
+            "CAMPAIGN_BLAST_RADIUS_TOO_NARROW: active ambition policy "
+            f"(tier={policy['tier']}) requires blast_radius >= '{policy['min_blast_radius']}', "
+            f"got {blast_radius!r}"
+        )
     path = _campaign_path(root, clean_id, state_dir=resolved_state)
 
     with state_lock(resolved_state, "campaigns"):
