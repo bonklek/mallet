@@ -1,6 +1,6 @@
 # Mallet
 
-**Mallet** is a general-purpose hillclimbing toolkit, CLI, and skill library for coding agents and agent swarms. Point a swarm inside **any target repository** at `mallet` to spend tokens productively—finding real bugs, cutting user-facing latency, hardening security, proving invariants, or grinding a benchmark metric—without re-auditing unchanged files, duplicating research, or reward-hacking evaluators.
+**Mallet** is a general-purpose hillclimbing toolkit, CLI, and skill library for coding agents and agent swarms. Point a swarm inside **any target repository** at `mallet` to spend tokens productively on bugs, latency, security, proofs, or benchmark metrics. Built-in provenance and locks prevent re-auditing unchanged files, duplicating research, or reward-hacking evaluators.
 
 ## Quickstart (Point Any Swarm at Mallet)
 
@@ -36,15 +36,15 @@
    Append the emitted `Mallet-*` trailers to your commit message so future runs skip unchanged files automatically.
 
 ### Zero-Pollution Mode (`--state-dir`)
-If your target repository forbids committing `.mallet/` files into `main`, pass `--state-dir PATH` (or set `export MALLET_STATE_DIR=/path/to/state`) to any `mallet.py` command—pointing either to a local directory or a separate git worktree on an orphan branch (`mallet-state`). Your target repo's `git status --porcelain` stays completely clean, and `record-audit` emits portable `Mallet-Audited-Manifest: state://audits/<run-id>.json` trailers (never leaking local home paths into git history).
+If your target repository forbids committing `.mallet/` files into `main`, pass `--state-dir PATH` (or set `export MALLET_STATE_DIR=/path/to/state`) to any `mallet.py` command. Point it to a local directory or a separate git worktree on an orphan branch (`mallet-state`). Your target repo's `git status --porcelain` stays completely clean, and `record-audit` emits portable `Mallet-Audited-Manifest: state://audits/<run-id>.json` trailers (never leaking local home paths into git history).
 
 ### Out-of-Band CI Enforcement, Ralph Outer Loop & Integrations
 Do not rely solely on self-policed checks inside an agent's writable workspace. Drop in Mallet's external verification, outer-loop, and runnable demo assets:
-- **GitHub Actions PR Gate (Target Repos)**: [`templates/ci/mallet-verify.yml`](templates/ci/mallet-verify.yml) — fail-closed CLI install (`MALLET_INSTALL_SPEC`), Zero-Pollution `--state-dir` (`MALLET_STATE_DIR`), `mallet status`, `mallet verify-lock check-all` (with trusted `MALLET_REQUIRED_LOCKS` / `MALLET_STRICT_LOCKS`), `mallet research check-stale`, and `Mallet-*` trailer checks on pull requests.
-- **Self-Hosted Mallet CI**: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — validates `mallet` itself on Python 3.11/3.12 (parallel LPT test runner [`tools/run_tests.py`](tools/run_tests.py), strict `mallet verify-lock check-all --strict --require-lock mallet-core-invariants`, `pip install -e .`, `mallet --version`, `mallet doctor`, all 6 runnable demos in parallel, and all shell/integration adapter dry-runs).
+- **GitHub Actions PR Gate (Target Repos)**: [`templates/ci/mallet-verify.yml`](templates/ci/mallet-verify.yml) enforces fail-closed CLI install (`MALLET_INSTALL_SPEC`) and Zero-Pollution `--state-dir` (`MALLET_STATE_DIR`). It runs `mallet status`, `mallet verify-lock check-all` (with `MALLET_REQUIRED_LOCKS` / `MALLET_STRICT_LOCKS`), `mallet research check-stale`, and `Mallet-*` trailer checks on pull requests.
+- **Self-Hosted Mallet CI**: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) validates `mallet` on Python 3.11/3.12 with parallel LPT test runner [`tools/run_tests.py`](tools/run_tests.py). It also runs strict `mallet verify-lock check-all --strict --require-lock mallet-core-invariants`, `pip install -e .`, `mallet --version`, `mallet doctor`, all 6 demos in parallel, and adapter dry-runs.
 - **Git Pre-Push Hook**: [`templates/ci/pre-push-mallet.sh`](templates/ci/pre-push-mallet.sh) — copy to `.git/hooks/pre-push` for local pre-push enforcement.
-- **Ralph Outer-Loop Runner**: [`templates/loops/ralph-loop.sh`](templates/loops/ralph-loop.sh) — bounded, fresh-context automation loop with startup `mallet doctor`, `MAX_CONSECUTIVE_FAILURES` isolation, `MALLET_LENSES`/`MALLET_PATH_PREFIX`/`MALLET_FORGE_JSON`/`MALLET_PRS_JSON` plumbing, `issue_cap_reached` mode switching, and `mallet verify-lock check`.
-- **Harness Integrations**: [`integrations/README.md`](integrations/README.md) — ready-to-run adapters for Claude Code (Ralph loop), Gemini CLI (Ralph loop), Codex / Astra (persistent mode), cross-platform Python 3 ([`integrations/generic/run-mallet-loop.py`](integrations/generic/run-mallet-loop.py)), GitHub Actions nightly swarm, and parallel multi-worker swarms.
+- **Ralph Outer-Loop Runner**: [`templates/loops/ralph-loop.sh`](templates/loops/ralph-loop.sh) runs a bounded, fresh-context loop with `mallet doctor`, `MAX_CONSECUTIVE_FAILURES` isolation, and `mallet verify-lock check`. It plumbs `MALLET_LENSES`/`MALLET_PATH_PREFIX`/`MALLET_FORGE_JSON`/`MALLET_PRS_JSON` and handles `issue_cap_reached` mode switching.
+- **Harness Integrations**: [`integrations/README.md`](integrations/README.md) ships adapters for Claude Code (Ralph loop), Gemini CLI (Ralph loop), and Codex / Astra (persistent mode). It also includes cross-platform Python 3 ([`integrations/generic/run-mallet-loop.py`](integrations/generic/run-mallet-loop.py)), GitHub Actions nightly swarms, and parallel multi-worker swarms.
 - **Runnable Examples**: [`examples/README.md`](examples/README.md) — zero-dependency `audit-demo`, `metric-grind-demo`, [`formal-verify-demo`](examples/formal-verify-demo/README.md), [`math-proof-demo`](examples/math-proof-demo/README.md), [`multiplayer-swarm-demo`](examples/multiplayer-swarm-demo/README.md), and [`security-and-mutation-demo`](examples/security-and-mutation-demo/README.md) sandboxes you can execute immediately.
 
 ## Core Principles
@@ -53,7 +53,7 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 - **Blob-SHA Incremental Provenance**: Git history (`Mallet-*` trailers and optional `refs/notes/mallet`) plus `.mallet/audits/<run-id>.json` manifests ensure swarms only inspect `never_audited` or `modified_since_audit` files. See [`docs/audit-provenance.md`](docs/audit-provenance.md).
 - **Non-Duplicated Shared Research**: `.mallet/research/` stores canonical `domain/slug` entries with append-only `evidence[]` and `dead_ends[]` (including commit SHAs and failure reasons) so swarms never repeat failed experiments. See [`docs/remispec-research-format.md`](docs/remispec-research-format.md).
 - **Tamper-Evident Evaluation**: Metric grinders lock verifier scripts and benchmarks via `mallet verify-lock` (SHA-256) so agents cannot edit the scoring harness.
-- **Ralph Hygiene & 3-Tier Plateau Escalation**: One bounded task per fresh context; when stuck, escalate cleanly from **Tier 1 (Prior-Art Research)** → **Tier 2 (Island Branch)** → **Tier 3 (Stop & Log Dead Ends)**.
+- **Ralph Hygiene & 3-Tier Plateau Escalation**: Run one bounded task per fresh context. When stuck, escalate from **Tier 1 (Prior-Art Research)** → **Tier 2 (Island Branch)** → **Tier 3 (Stop & Log Dead Ends)**.
 
 ## Skill Catalog
 
@@ -91,7 +91,7 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 
 ## Ambition & Strategy Control Plane
 
-Mallet enforces work direction mechanically via a **4-tier Ambition Ladder** (`conservative`, `standard`, `high`, `moonshot`), **5 orthogonal Strategy Profiles** (`balanced`, `speed`, `hardening`, `modernize`, `cost`), **risk envelopes**, and **per-path monorepo overlays** (`path_policies`):
+Mallet enforces work direction via a **4-tier Ambition Ladder** (`conservative`, `standard`, `high`, `moonshot`) and **5 Strategy Profiles** (`balanced`, `speed`, `hardening`, `modernize`, `cost`). It also supports risk envelopes and per-path monorepo overlays (`path_policies`):
 
 ```bash
 # Inspect effective policy & provenance for any path

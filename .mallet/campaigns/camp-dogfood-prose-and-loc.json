@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "campaign_id": "camp-dogfood-prose-and-loc",
+  "title": "Dogfood prose-audit & loc-reduction on Mallet (README/AGENTS clarity + verifier_guard & research_dedup splits)",
+  "area": "11 over-limit prose sentences (up to 79 words) in README.md/AGENTS.md + 964-LOC verifier_guard.py and 885-LOC research_dedup.py",
+  "north_star": "Cut over-limit sentences in README.md & AGENTS.md from 11 to <= 1 with 100% meaning preservation, and cut verifier_guard.py >= 280 LOC + research_dedup.py >= 250 LOC with 30/30 tests green",
+  "impact_tier": "breakthrough",
+  "blast_radius": "subsystem",
+  "status": "completed",
+  "lenses": [
+    "prose-audit",
+    "loc-reduction",
+    "architecture"
+  ],
+  "target_paths": [
+    "README.md",
+    "AGENTS.md",
+    "tools/mallet_cli/verifier_guard.py",
+    "tools/mallet_cli/research_dedup.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Tighten over-limit sentences in README.md and AGENTS.md with 100% meaning preservation",
+      "lens": "prose-audit",
+      "status": "done",
+      "verify_cmd": "python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md --json && python3 -m unittest tests/test_docs_and_cli_parity.py tests/test_cli_readme_parity.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Dogfooded prose-audit on README.md (8 -> 0 over-limit, 174/174 tokens retained) and AGENTS.md (3 -> 0 over-limit, 82/82 tokens retained)",
+      "created_at": "2026-12-12T23:35:56Z",
+      "updated_at": "2026-12-12T23:40:12Z"
+    },
+    {
+      "index": 1,
+      "title": "Extract stats_compare.py from verifier_guard.py (-280+ LOC, 100% re-export parity)",
+      "lens": "loc-reduction",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_benchmark_harness.py tests/test_verifier_and_issues.py tests/test_verifier_guard_extra.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Extracted tools/mallet_cli/stats_compare.py from verifier_guard.py (1065 -> 785 LOC, -280 LOC, 24/24 pass)",
+      "created_at": "2026-12-12T23:35:56Z",
+      "updated_at": "2026-12-12T23:40:13Z"
+    },
+    {
+      "index": 2,
+      "title": "Extract research_parser.py from research_dedup.py (-250+ LOC, 100% re-export parity)",
+      "lens": "loc-reduction",
+      "status": "done",
+      "verify_cmd": "python3 -m unittest tests/test_research_dedup.py tests/test_redact_integration.py -v",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Extracted tools/mallet_cli/research_parser.py from research_dedup.py (996 -> 684 LOC, -312 LOC, 13/13 pass)",
+      "created_at": "2026-12-12T23:35:56Z",
+      "updated_at": "2026-12-12T23:40:14Z"
+    }
+  ],
+  "closed_at": "2026-12-12T23:40:15Z",
+  "close_reason": "All 3 parallel milestones complete: 0 over-limit sentences with 100% token retention, -592 LOC across verifier_guard/research_dedup, 30/30 test modules pass.",
+  "created_at": "2026-12-12T23:35:56Z",
+  "updated_at": "2026-12-12T23:40:15Z"
+}
