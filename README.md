@@ -44,7 +44,7 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 - **Git Pre-Push Hook**: [`templates/ci/pre-push-mallet.sh`](templates/ci/pre-push-mallet.sh) — copy to `.git/hooks/pre-push` for local pre-push enforcement.
 - **Ralph Outer-Loop Runner**: [`templates/loops/ralph-loop.sh`](templates/loops/ralph-loop.sh) — bounded, fresh-context automation loop with startup `mallet doctor`, `MAX_CONSECUTIVE_FAILURES` isolation, `MALLET_LENSES`/`MALLET_PATH_PREFIX`/`MALLET_FORGE_JSON`/`MALLET_PRS_JSON` plumbing, `issue_cap_reached` mode switching, and `mallet verify-lock check`.
 - **Harness Integrations**: [`integrations/README.md`](integrations/README.md) — ready-to-run adapters for Claude Code (Ralph loop), Gemini CLI (Ralph loop), Codex / Astra (persistent mode), cross-platform Python 3 ([`integrations/generic/run-mallet-loop.py`](integrations/generic/run-mallet-loop.py)), GitHub Actions nightly swarm, and parallel multi-worker swarms.
-- **Runnable Examples**: [`examples/README.md`](examples/README.md) — zero-dependency `audit-demo`, `metric-grind-demo`, [`formal-verify-demo`](examples/formal-verify-demo/README.md), [`math-proof-demo`](examples/math-proof-demo/README.md), and [`multiplayer-swarm-demo`](examples/multiplayer-swarm-demo/README.md) sandboxes you can execute immediately.
+- **Runnable Examples**: [`examples/README.md`](examples/README.md) — zero-dependency `audit-demo`, `metric-grind-demo`, [`formal-verify-demo`](examples/formal-verify-demo/README.md), [`math-proof-demo`](examples/math-proof-demo/README.md), [`multiplayer-swarm-demo`](examples/multiplayer-swarm-demo/README.md), and [`security-and-mutation-demo`](examples/security-and-mutation-demo/README.md) sandboxes you can execute immediately.
 
 ## Core Principles
 
@@ -60,7 +60,7 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 - [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md) — Onboard any target repo, choose archetype and lens, and launch the first loop.
 - [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md) — Dual-Mode Issues ↔ PRs coordination protocol for swarms.
 
-### 11 Improvement Lenses
+### 19 Improvement Lenses (21 Total Skills)
 
 | Lens | Archetype | Skill | Primary Verification Gate |
 |---|---|---|---|
@@ -75,6 +75,14 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 | `a11y-ux` | Exhaustible | [`skills/mallet-a11y-ux/SKILL.md`](skills/mallet-a11y-ux/SKILL.md) | Automated a11y/keyboard/contrast check + user flow |
 | `formal-verify` | Hybrid | [`skills/mallet-formal-verify/SKILL.md`](skills/mallet-formal-verify/SKILL.md) | Discharged obligations + anti-vacuity spec mutation gate |
 | `math-proof` | Continuous | [`skills/mallet-math-proof/SKILL.md`](skills/mallet-math-proof/SKILL.md) | Falsify-first + zero `sorry` + `#print axioms` gate |
+| `fuzz-pbt` | Hybrid | [`skills/mallet-fuzz-pbt/SKILL.md`](skills/mallet-fuzz-pbt/SKILL.md) | Minimized fuzz/PBT counterexample → permanent regression test |
+| `eval-grind` | Continuous | [`skills/mallet-eval-grind/SKILL.md`](skills/mallet-eval-grind/SKILL.md) | Locked held-out eval suite + statistical `verify-lock compare` |
+| `size-mem-grind` | Continuous | [`skills/mallet-size-mem-grind/SKILL.md`](skills/mallet-size-mem-grind/SKILL.md) | Locked byte-size / RSS peak / cold-start bench + tests |
+| `query-perf` | Hybrid | [`skills/mallet-query-perf/SKILL.md`](skills/mallet-query-perf/SKILL.md) | Locked seed `EXPLAIN ANALYZE` + exact result equivalence |
+| `compat-audit` | Exhaustible | [`skills/mallet-compat-audit/SKILL.md`](skills/mallet-compat-audit/SKILL.md) | N-1 contract replay / migration up-down rollback repro |
+| `finops-grind` | Hybrid | [`skills/mallet-finops-grind/SKILL.md`](skills/mallet-finops-grind/SKILL.md) | Locked unit-cost delta + preserved latency/quality SLO |
+| `privacy-audit` | Exhaustible | [`skills/mallet-privacy-audit/SKILL.md`](skills/mallet-privacy-audit/SKILL.md) | Sentinel PII / deletion / consent regression test failing → passing |
+| `ci-perf` | Hybrid | [`skills/mallet-ci-perf/SKILL.md`](skills/mallet-ci-perf/SKILL.md) | Locked test/check-count invariant + paired cold/warm CI duration delta |
 
 ## CLI Reference (`tools/mallet.py`)
 
@@ -83,6 +91,7 @@ python3 <mallet>/tools/mallet.py init [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py doctor [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py next [--lens LENS] [--lenses L1,L2,...] [--min-lens-version N] [--mode hybrid|pr|issue-only] [--path PREFIX...] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py status [--forge-json PATH] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py report [--forge-json PATH] [--prs-json PATH] [--format markdown|html|json] [--output PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py scan --lens <lens> [--path PREFIX...] [--history-depth N] [--repo PATH] [--state-dir PATH] [--min-lens-version N] [--format json|text] [--limit N]
 python3 <mallet>/tools/mallet.py record-audit --lens <lens> --files <paths...> [--mode pr|issue] [--lens-version N] [--scope-type file|subsystem] [--run-id ID] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py audit-compact --lens <lens> [--prune-deleted] [--dry-run] [--repo PATH] [--state-dir PATH]
@@ -94,6 +103,7 @@ python3 <mallet>/tools/mallet.py research update-dead-end <id> --index N --statu
 python3 <mallet>/tools/mallet.py verify-lock create --run-id <id> <files...> [--allow-mutable GLOB...] [--lock-env VAR...] [--allow-extra-args] [--allow-arg-prefix PREFIX...] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py verify-lock check <lockfile> [--allow-missing-baseline] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py verify-lock run <lockfile> [--command CMD] [--verifier-arg ARG...] [--timeout 300] [--allow-missing-baseline] [--repo PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py verify-lock bench --baseline-cmd CMD --candidate-cmd CMD [--runs 7] [--order abba|random] [--baseline-out PATH] [--candidate-out PATH] [--min-effect-pct 2.0] [--direction minimize|maximize] [--repo PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py verify-lock compare --baseline <json> --candidate <json> [--min-runs 5] [--min-effect-pct 2.0]
 python3 <mallet>/tools/mallet.py experiment init --run-id <id> --metric <name> --direction maximize|minimize [--plateau-threshold 5] [--island main] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py experiment record --run-id <id> --score <float> --status keep|revert|crash [--commit SHA] [--island NAME] [--parent-iteration N] [--hypothesis TEXT] [--notes TEXT] [--repo PATH] [--state-dir PATH]
@@ -113,7 +123,7 @@ python3 <mallet>/tools/mallet.py issue release <issue-file> --worker <id> [--pr-
 ## Documentation & Research Foundations
 
 - [`docs/walkthrough.md`](docs/walkthrough.md) — Copy-pasteable end-to-end walkthroughs (Exhaustible Lens + Continuous Metric Grinder in Zero-Pollution mode).
-- [`docs/architecture.md`](docs/architecture.md) — Archetypes, 11-lens taxonomy, and Multiplayer Dual-Mode state machine.
+- [`docs/architecture.md`](docs/architecture.md) — Archetypes, 19-lens taxonomy, and Multiplayer Dual-Mode state machine.
 - [`docs/audit-provenance.md`](docs/audit-provenance.md) — `Mallet-*` git trailers, `refs/notes/mallet`, and blob-SHA incremental scanning.
 - [`docs/remispec-research-format.md`](docs/remispec-research-format.md) — Canonical `.mallet/research/` schema, dead-end logging, and dedup workflow.
 - Research & harness learnings under `docs/learnings/`:
@@ -127,5 +137,7 @@ python3 <mallet>/tools/mallet.py issue release <issue-file> --worker <id> [--pr-
   - [`token-roi-and-stopping.md`](docs/learnings/token-roi-and-stopping.md)
   - [`security-and-sandboxing.md`](docs/learnings/security-and-sandboxing.md)
   - [`multi-agent-coordination.md`](docs/learnings/multi-agent-coordination.md)
+  - [`expanded-domains.md`](docs/learnings/expanded-domains.md)
+  - [`ci-optimization.md`](docs/learnings/ci-optimization.md)
   - [`self-dogfooding-report.md`](docs/learnings/self-dogfooding-report.md)
 - JSON Schemas under [`schemas/`](schemas/audit-manifest.schema.json) and formal/math starters under `templates/`.

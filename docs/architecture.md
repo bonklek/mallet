@@ -10,19 +10,19 @@ Not all improvement work terminates the same way. Treating an exhaustible audit 
 - **Goal**: Sweep a bounded surface (tracked files, endpoints, invariants, UI flows) to discover and fix concrete defects or gaps.
 - **Termination Signal**: `mallet scan --lens <lens>` returns zero `never_audited` and zero `modified_since_audit` files, and the open issue queue for that lens is drained.
 - **Work Unit**: A small batch of unaudited/modified files or a single validated issue.
-- **Default Lenses**: `bug-audit`, `security`, `mutation-test`, `architecture`, `reliability`, `a11y-ux`, `prior-art` (and discovery phases of `efficiency` and `formal-verify`).
+- **Default Lenses**: `bug-audit`, `security`, `mutation-test`, `architecture`, `reliability`, `a11y-ux`, `prior-art`, `compat-audit`, `privacy-audit` (and discovery phases of `efficiency`, `formal-verify`, `fuzz-pbt`, `query-perf`, `finops-grind`, and `ci-perf`).
 - **Multiplayer Behavior**: When the PR/issue execution queue drains, workers automatically flip to **Work-Generation Mode** (scanning unaudited files for new validated issues) — or switch to the next lens once the surface is fully audited.
 
 ### Archetype B: Continuous Metric Grinder
 - **Goal**: Monotonically improve a quantitative objective function (`score`, `p99_ms`, `fast_p`, `ops/sec`, `(remaining_sorry_count, subgoal_count)`) against an immutable verifier.
 - **Termination Signal**: Token/time budget exhausted, target threshold reached, or **Tier 3 Plateau** reached after exhausting prior-art research and island branches.
 - **Work Unit**: A single hypothesis → patch → immutable verifier check → commit-on-win / reset-on-loss cycle ([`docs/learnings/yukon-regents-hills.md`](learnings/yukon-regents-hills.md), [`docs/learnings/metric-grinders.md`](learnings/metric-grinders.md)).
-- **Default Lenses**: `metric-grind`, `math-proof` (and profiling-loop phases of `efficiency` and obligation-discharge phases of `formal-verify`).
+- **Default Lenses**: `metric-grind`, `math-proof`, `eval-grind`, `size-mem-grind` (and profiling/grinding phases of `efficiency`, `formal-verify`, `query-perf`, `finops-grind`, `fuzz-pbt`, and `ci-perf`).
 - **Multiplayer Behavior**: **Does NOT auto-flip to issue generation** when an issue queue drains. Instead, workers keep running independent hypotheses or island branches against the locked verifier until the budget or plateau stop condition fires.
 
-## 2. The 11-Lens Taxonomy
+## 2. The 19-Lens Taxonomy
 
-Each lens isolates a single quality dimension with its own audit provenance namespace (`Mallet-Lens: <lens>`) and verification gate:
+Each lens isolates a single quality dimension with its own audit provenance namespace (`Mallet-Lens: <lens>`) and verification gate (plus 2 orchestration meta-skills: `mallet-bootstrap` and `mallet-multiplayer` = 21 total skills):
 
 | # | Lens | Archetype | Focus | Primary Gate | Skill |
 |---|---|---|---|---|---|
@@ -37,6 +37,15 @@ Each lens isolates a single quality dimension with its own audit provenance name
 | 9 | `a11y-ux` | Exhaustible | WCAG compliance, keyboard focus, ARIA, contrast, broken flows | Automated a11y audit + flow check | [`mallet-a11y-ux`](../skills/mallet-a11y-ux/SKILL.md) |
 | 10 | `formal-verify` | Hybrid | State machines, concurrency, parsers, `unsafe` invariants | Discharged obligations + anti-vacuity mutation gate | [`mallet-formal-verify`](../skills/mallet-formal-verify/SKILL.md) |
 | 11 | `math-proof` | Continuous | Conjectures, Lean 4 theorem proving, lemma DAG discharge | Falsify-first + zero `sorry` + `#print axioms` | [`mallet-math-proof`](../skills/mallet-math-proof/SKILL.md) |
+| 12 | `fuzz-pbt` | Hybrid | Property-based invariants, coverage-guided fuzzing, parser crashes | Minimized counterexample → permanent regression test | [`mallet-fuzz-pbt`](../skills/mallet-fuzz-pbt/SKILL.md) |
+| 13 | `eval-grind` | Continuous | Prompts, eval harnesses, agent trajectories, retrieval/routing quality | Locked held-out eval suite + statistical `verify-lock compare` | [`mallet-eval-grind`](../skills/mallet-eval-grind/SKILL.md) |
+| 14 | `size-mem-grind` | Continuous | Binary/JS-bundle/Docker image size, peak RSS memory, cold start | Locked byte-size/RSS bench + green functional tests | [`mallet-size-mem-grind`](../skills/mallet-size-mem-grind/SKILL.md) |
+| 15 | `query-perf` | Hybrid | SQL/ORM `EXPLAIN ANALYZE` cost, indexes, N+1 waterfalls, pagination | Locked seed `EXPLAIN ANALYZE` + exact result equivalence | [`mallet-query-perf`](../skills/mallet-query-perf/SKILL.md) |
+| 16 | `compat-audit` | Exhaustible | Public API wire compatibility, CLI flags, expand-and-contract DB migrations | N-1 contract replay / migration up-down rollback test | [`mallet-compat-audit`](../skills/mallet-compat-audit/SKILL.md) |
+| 17 | `finops-grind` | Hybrid | Cloud compute/storage/egress, CI minutes, LLM token unit cost | Locked unit-cost delta + preserved latency/quality SLO | [`mallet-finops-grind`](../skills/mallet-finops-grind/SKILL.md) |
+| 18 | `privacy-audit` | Exhaustible | PII in logs/telemetry, retention/erasure, consent/cookies, secret leaks | Sentinel PII / deletion / consent regression test failing → passing | [`mallet-privacy-audit`](../skills/mallet-privacy-audit/SKILL.md) |
+| 19 | `ci-perf` | Hybrid | CI critical-path latency, DAG parallelization, build/Docker caching, sharding | Locked test/check-count invariants + paired critical-path speedup | [`mallet-ci-perf`](../skills/mallet-ci-perf/SKILL.md) |
+| 19 | `ci-perf` | Hybrid | CI critical-path wall-clock latency, caching, sharding, affected-path filtering | Locked test/check-count invariant + paired cold/warm CI duration delta | [`mallet-ci-perf`](../skills/mallet-ci-perf/SKILL.md) |
 
 ## 3. Multiplayer Dual-Mode State Machine
 
