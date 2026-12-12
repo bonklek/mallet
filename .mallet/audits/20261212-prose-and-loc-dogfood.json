@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "run_id": "20261212-prose-and-loc-dogfood",
+  "lens": "prose-audit",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-12T23:40:16Z",
+  "head_commit": "223863c8365940f0fdd3c58a75250297eb6a0414",
+  "files": {
+    "AGENTS.md": "9613fa3956a0ff4f5db80ed4d40247f59d644ecc",
+    "README.md": "294c3f945aed567e1abb385c46c7ebe002250bf7",
+    "tools/mallet_cli/research_dedup.py": "3be64b2ab61137bd04522b2b78fb9c7037a06658",
+    "tools/mallet_cli/research_parser.py": "98f152b28f283ddf02621bfaa5f6537fd47d92b2",
+    "tools/mallet_cli/stats_compare.py": "60ea1fe2908b47c5c960447b302814232481f790",
+    "tools/mallet_cli/verifier_guard.py": "4a0328d47e4c80cd227a8a047d16cee4c390d720"
+  },
+  "findings_summary": "Dogfooded prose-audit (11 -> 0 over-limit sentences, 100% meaning retention) and loc-reduction (extracted stats_compare.py -280 LOC and research_parser.py -312 LOC)."
+}
