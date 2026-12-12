@@ -136,6 +136,50 @@ class TestExperimentLedger(unittest.TestCase):
         self.assertEqual(st["total_iterations"], 6)
         self.assertEqual(st["best_score"], 125.0)
 
+    def test_island_local_progress_not_conflated_with_global_and_nan_inf_and_run_id_rejected(self) -> None:
+        # Path traversal and slash run_id rejected
+        for bad_id in ("../escape", "feat/perf"):
+            bad = run_mallet(
+                "experiment", "init", "--run-id", bad_id, "--metric", "m", "--direction", "maximize",
+                "--repo", str(self.repo), check=False,
+            )
+            self.assertNotEqual(bad.returncode, 0)
+
+        run_mallet(
+            "experiment", "init", "--run-id", "island-iso", "--metric", "score",
+            "--direction", "maximize", "--plateau-threshold", "2", "--repo", str(self.repo),
+        )
+        # Global best on main = 10.0
+        run_mallet(
+            "experiment", "record", "--run-id", "island-iso",
+            "--score", "10.0", "--status", "keep", "--repo", str(self.repo),
+        )
+        # Non-finite NaN / Inf scores rejected
+        for bad_score in ("nan", "inf", "-inf"):
+            p = run_mallet(
+                "experiment", "record", "--run-id", "island-iso",
+                "--score", bad_score, "--status", "keep", "--repo", str(self.repo), check=False,
+            )
+            self.assertNotEqual(p.returncode, 0)
+
+        # Fork new island improving 1.0 -> 2.0 -> 3.0 (below global 10.0) MUST stay 'continue'!
+        for sc in ("1.0", "2.0", "3.0"):
+            res = json.loads(
+                run_mallet(
+                    "experiment", "record", "--run-id", "island-iso",
+                    "--score", sc, "--status", "keep", "--island", "alt-arch",
+                    "--repo", str(self.repo), "--format", "json",
+                ).stdout
+            )
+            self.assertFalse(res["plateau_triggered"])
+            self.assertEqual(res["recommended_escalation"], "continue")
+            self.assertEqual(res["best_score"], 10.0)
+            self.assertEqual(res["islands"]["alt-arch"]["best_score"], float(sc))
+
+        # No internal *.lock files left inside .mallet/
+        lock_files = [p for p in (self.repo / ".mallet").rglob("*.lock")]
+        self.assertEqual(lock_files, [])
+
 
 if __name__ == "__main__":
     unittest.main()

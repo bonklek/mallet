@@ -13,10 +13,12 @@ from . import MALLET_VERSION
 from .git_audit import (
     _match_pattern,
     atomic_write_json,
+    ensure_contained_path,
     resolve_repo_root,
     resolve_state_dir,
     run_git,
     utc_now_iso,
+    validate_run_id,
 )
 
 _MAD_SCALE = 1.4826
@@ -48,6 +50,7 @@ def create_lock(
     min_effect_pct: float | None = None,
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
+    run_id = validate_run_id(run_id)
     if not files:
         raise ValueError("At least one file must be specified to create a verifier lock.")
     if metric_direction is not None and metric_direction not in ("maximize", "minimize"):
@@ -75,7 +78,9 @@ def create_lock(
     if output is not None:
         lockfile_abs = output.resolve() if output.is_absolute() else (root / output).resolve()
     else:
-        lockfile_abs = resolved_state / "locks" / f"{run_id}.lock.json"
+        locks_dir = resolved_state / "locks"
+        locks_dir.mkdir(parents=True, exist_ok=True)
+        lockfile_abs = ensure_contained_path(locks_dir, locks_dir / f"{run_id}.lock.json")
 
     lockfile_abs.parent.mkdir(parents=True, exist_ok=True)
 

@@ -268,6 +268,21 @@ class TestResearchDedup(unittest.TestCase):
         run_mallet("research", "reindex", "--repo", str(self.repo))
         self.assertEqual(index_path.read_text(encoding="utf-8"), content1)
 
+        # update-dead-end transitions stale dead_end to revisited and clears check-stale
+        upd = json.loads(
+            run_mallet(
+                "research", "update-dead-end", "caching/swr-layer",
+                "--index", "0", "--status", "revisited", "--note", "Re-evaluated with larger cache",
+                "--repo", str(self.repo), "--format", "json",
+            ).stdout
+        )
+        self.assertTrue(upd["ok"])
+        self.assertEqual(upd["dead_end"]["status"], "revisited")
+
+        stale2 = run_mallet("research", "check-stale", "--repo", str(self.repo), "--format", "json")
+        self.assertTrue(json.loads(stale2.stdout)["ok"])
+        self.assertEqual(list((self.repo / ".mallet").rglob("*.lock")), [])
+
 
 if __name__ == "__main__":
     unittest.main()

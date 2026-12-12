@@ -434,6 +434,15 @@ class TestGitAuditProvenance(unittest.TestCase):
         )
         self.assertEqual(scan_mod["clusters"], [{"directory": "src", "count": 1, "files": ["src/auth.py"]}])
 
+        # Invalid run_id traversal / slash rejected and no *.lock files left inside .mallet/
+        for bad_id in ("../escape", "feat/perf"):
+            bad = run_mallet(
+                "record-audit", "--lens", "bug-audit", "--files", "src/auth.py",
+                "--run-id", bad_id, "--repo", str(self.repo), check=False,
+            )
+            self.assertNotEqual(bad.returncode, 0)
+        self.assertEqual(list((self.repo / ".mallet").rglob("*.lock")), [])
+
 
 if __name__ == "__main__":
     unittest.main()

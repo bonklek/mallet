@@ -677,3 +677,56 @@ def check_stale_dead_ends(
         "stale_count": len(stale_items),
         "stale_dead_ends": stale_items,
     }
+
+
+def update_dead_end(
+    entry_id: str,
+    index: int,
+    status: str,
+    note: str | None = None,
+    repo: Path | None = None,
+    state_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Atomically transition a dead_end's status (active|stale|revisited) under state_lock."""
+    canonical_id, _, _ = normalize_id(entry_id)
+    if status not in VALID_DEAD_END_STATUSES:
+        raise ValueError(f"Invalid dead-end status {status!r}; expected one of {VALID_DEAD_END_STATUSES}")
+
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+
+    with state_lock(resolved_state, "research"):
+        target_path: Path | None = None
+        target_data: dict[str, Any] | None = None
+        for path, entry in load_all_entries(root, state_dir=resolved_state):
+            if str(entry.get("id", "")).lower() == canonical_id:
+                target_path = path
+                target_data = entry
+                break
+
+        if target_path is None or target_data is None:
+            raise FileNotFoundError(f"Research entry not found: {canonical_id}")
+
+        de_list = target_data.get("dead_ends")
+        if not isinstance(de_list, list) or index < 0 or index >= len(de_list):
+            raise ValueError(
+                f"dead_end index {index} out of range for '{canonical_id}' (count={len(de_list) if isinstance(de_list, list) else 0})"
+            )
+
+        now = utc_now_iso()
+        de_item = dict(de_list[index])
+        de_item["status"] = status
+        de_item["updated_at"] = now
+        if note is not None:
+            de_item["note"] = note
+        de_list[index] = de_item
+        target_data["updated_at"] = now
+        atomic_write_json(target_path, target_data)
+
+    return {
+        "ok": True,
+        "id": canonical_id,
+        "path": _display_path(target_path, root),
+        "index": index,
+        "dead_end": de_item,
+    }

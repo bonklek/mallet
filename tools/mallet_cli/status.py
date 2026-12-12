@@ -60,6 +60,7 @@ def collect_status(
     repo: Path | None = None,
     state_dir: Path | None = None,
     max_age_days: int = 90,
+    forge_json: Path | None = None,
 ) -> dict[str, Any]:
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
@@ -134,8 +135,8 @@ def collect_status(
             except (json.JSONDecodeError, OSError):
                 lock_runs.append(lf.stem)
 
-    # 4. Issue budget
-    budget = check_issue_budget(repo=root, state_dir=resolved_state)
+    # 4. Issue budget (supports live --forge-json snapshot)
+    budget = check_issue_budget(repo=root, state_dir=resolved_state, forge_json=forge_json)
 
     # 5. Active experiment ledgers
     experiments = list_experiments(repo=root, state_dir=resolved_state)

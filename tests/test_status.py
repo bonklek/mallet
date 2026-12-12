@@ -77,6 +77,15 @@ class TestStatusAndPackaging(unittest.TestCase):
             self.assertEqual(st2["audits"]["by_lens"]["bug-audit"]["stale_or_deleted_files"], 1)
             self.assertEqual(st2["audits"]["by_lens"]["bug-audit"]["coverage_pct"], 50.0)
 
+            # status --forge-json reflects live forge open issue count
+            forge_file = repo / "forge.json"
+            forge_file.write_text(json.dumps([{"number": i} for i in range(16)]), encoding="utf-8")
+            st3 = json.loads(
+                run_mallet("status", "--forge-json", str(forge_file), "--repo", str(repo), "--format", "json").stdout
+            )
+            self.assertEqual(st3["issues"]["open_count"], 16)
+            self.assertEqual(st3["issues"]["budget_status"], "ISSUE_CAP_REACHED")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -10,11 +11,13 @@ from . import MALLET_VERSION
 from .git_audit import (
     _display_path,
     atomic_write_json,
+    ensure_contained_path,
     resolve_repo_root,
     resolve_state_dir,
     run_git,
     state_lock,
     utc_now_iso,
+    validate_run_id,
 )
 
 VALID_DIRECTIONS = ("maximize", "minimize")
@@ -26,7 +29,9 @@ def _experiments_dir(repo: Path, state_dir: Path | None = None) -> Path:
 
 
 def _ledger_path(repo: Path, run_id: str, state_dir: Path | None = None) -> Path:
-    return _experiments_dir(repo, state_dir=state_dir) / f"{run_id}.json"
+    clean_id = validate_run_id(run_id)
+    exp_dir = _experiments_dir(repo, state_dir=state_dir)
+    return ensure_contained_path(exp_dir, exp_dir / f"{clean_id}.json")
 
 
 def _is_strictly_better(score: float, best: float | None, direction: str) -> bool:
@@ -121,6 +126,9 @@ def record_experiment(
 ) -> dict[str, Any]:
     if status not in VALID_ITERATION_STATUSES:
         raise ValueError(f"status must be one of {VALID_ITERATION_STATUSES}, got {status!r}")
+    if not isinstance(score, (int, float)) or not math.isfinite(float(score)):
+        raise ValueError(f"score must be a finite number, got {score!r}")
+    score = float(score)
 
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
@@ -154,11 +162,7 @@ def record_experiment(
         else:
             ledger["consecutive_non_improving"] = int(ledger.get("consecutive_non_improving", 0)) + 1
 
-        plateau_triggered, escalation = _compute_escalation(ledger["consecutive_non_improving"], threshold)
-        ledger["plateau_triggered"] = plateau_triggered
-        ledger["recommended_escalation"] = escalation
-
-        # Per-island tracking
+        # Per-island tracking (drives active-island plateau & escalation so new islands aren't conflated with global best)
         islands = ledger.setdefault("islands", {})
         isl = islands.setdefault(
             resolved_island,
@@ -179,6 +183,10 @@ def record_experiment(
             isl["consecutive_non_improving"] = 0
         else:
             isl["consecutive_non_improving"] = int(isl.get("consecutive_non_improving", 0)) + 1
+
+        plateau_triggered, escalation = _compute_escalation(isl["consecutive_non_improving"], threshold)
+        ledger["plateau_triggered"] = plateau_triggered
+        ledger["recommended_escalation"] = escalation
 
         record: dict[str, Any] = {
             "iteration": iteration_num,

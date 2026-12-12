@@ -18,6 +18,7 @@ from .experiment_ledger import (
 )
 from .git_audit import GitError, init_repo, record_audit, scan_repo
 from .issue_validator import check_issue_budget, claim_issue, release_issue, validate_issue
+from .next_action import VALID_NEXT_MODES, compute_next_action
 from .research_dedup import (
     VALID_DEAD_END_STATUSES,
     VALID_STATUSES,
@@ -26,6 +27,7 @@ from .research_dedup import (
     check_stale_dead_ends,
     lookup_research,
     reindex_research,
+    update_dead_end,
 )
 from .status import collect_status
 from .verifier_guard import check_lock, compare_benchmarks, create_lock
@@ -129,6 +131,22 @@ def _render_research_stale_text(data: dict[str, Any]) -> str:
     lines = [f"STALE DEAD ENDS FOUND ({data['stale_count']}):"]
     for item in data["stale_dead_ends"]:
         lines.append(f"  {item['id']}[{item['dead_end_index']}]: {item['approach']} ({'; '.join(item['reasons'])})")
+    return "\n".join(lines)
+
+
+def _render_research_update_dead_end_text(data: dict[str, Any]) -> str:
+    de = data["dead_end"]
+    return f"Updated {data['id']}[{data['index']}] -> status={de['status']} ({data['path']})"
+
+
+def _render_next_text(data: dict[str, Any]) -> str:
+    lines = [
+        f"Next action: {data['action']} (lens={data['lens']}, mode={data['mode']})",
+        f"  Reason:  {data['reason']}",
+    ]
+    if data["targets"]:
+        lines.append("  Targets: " + ", ".join(data["targets"]))
+    lines.append(f"  Command: {data['recommended_command']}")
     return "\n".join(lines)
 
 
@@ -272,7 +290,18 @@ def build_parser() -> argparse.ArgumentParser:
     # mallet status
     p_status = subparsers.add_parser("status", help="Show cross-lens audit coverage, research, locks, experiments, and issue budget.")
     p_status.add_argument("--max-age-days", type=int, default=90, help="Stale dead-end age threshold (default: 90).")
+    p_status.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues (`gh issue list --json`).")
     _add_common_state_args(p_status)
+
+    # mallet next
+    p_next = subparsers.add_parser("next", help="Deterministically route the next bounded Ralph-mode action.")
+    p_next.add_argument("--lens", default=None, help="Target audit lens (default: bug-audit).")
+    p_next.add_argument("--mode", choices=VALID_NEXT_MODES, default="hybrid")
+    p_next.add_argument("--path", dest="paths", action="append", default=None, help="Subtree prefix or glob (repeatable).")
+    p_next.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues.")
+    p_next.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs.")
+    p_next.add_argument("--max-age-days", type=int, default=90)
+    _add_common_state_args(p_next)
 
     # mallet scan
     p_scan = subparsers.add_parser("scan", help="Find unaudited, modified, renamed, or stale files for a lens.")
@@ -366,6 +395,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_res_stale = res_sub.add_parser("check-stale", help="Check dead_ends[] for invalidated watched files or age.")
     p_res_stale.add_argument("--max-age-days", type=int, default=90)
     _add_common_state_args(p_res_stale)
+
+    p_res_upd = res_sub.add_parser("update-dead-end", help="Transition a dead_end entry's status atomically.")
+    p_res_upd.add_argument("entry_id", help="Canonical domain/slug research ID.")
+    p_res_upd.add_argument("--index", type=int, required=True, help="Zero-based index in dead_ends[].")
+    p_res_upd.add_argument("--status", choices=VALID_DEAD_END_STATUSES, required=True)
+    p_res_upd.add_argument("--note", default=None, help="Optional rationale note.")
+    _add_common_state_args(p_res_upd)
 
     # mallet verify-lock
     p_vl = subparsers.add_parser("verify-lock", help="Create, check, or statistically compare immutable verifiers.")
@@ -481,8 +517,27 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "status":
-            res = collect_status(repo=args.repo, state_dir=state_dir, max_age_days=args.max_age_days)
+            res = collect_status(
+                repo=args.repo,
+                state_dir=state_dir,
+                max_age_days=args.max_age_days,
+                forge_json=args.forge_json,
+            )
             _emit(res, args.format, _render_status_text)
+            return 0
+
+        if args.command == "next":
+            res = compute_next_action(
+                lens=args.lens,
+                mode=args.mode,
+                paths=args.paths,
+                forge_json=args.forge_json,
+                prs_json=args.prs_json,
+                repo=args.repo,
+                state_dir=state_dir,
+                max_age_days=args.max_age_days,
+            )
+            _emit(res, args.format, _render_next_text)
             return 0
 
         if args.command == "scan":
@@ -572,6 +627,18 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 _emit(res, args.format, _render_research_stale_text)
                 return 0 if res["ok"] else 2
+
+            if args.research_cmd == "update-dead-end":
+                res = update_dead_end(
+                    entry_id=args.entry_id,
+                    index=args.index,
+                    status=args.status,
+                    note=args.note,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_research_update_dead_end_text)
+                return 0
 
         if args.command == "verify-lock":
             if args.lock_cmd == "create":

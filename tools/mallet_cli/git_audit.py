@@ -5,11 +5,13 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import fnmatch
+import hashlib
 import json
 import os
 import re
 import subprocess
 import tempfile
+import time
 import uuid
 from pathlib import Path
 from typing import Any, Iterator
@@ -19,9 +21,15 @@ try:
 except ImportError:  # pragma: no cover - non-POSIX fallback
     fcntl = None  # type: ignore[assignment]
 
+try:
+    import msvcrt  # type: ignore[import-not-found]
+except ImportError:  # pragma: no cover - non-Windows
+    msvcrt = None  # type: ignore[assignment]
+
 from . import DEFAULT_NOTES_REF, MALLET_VERSION
 
 EMPTY_BLOB_SHA = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+_RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
 DEFAULT_IGNORE_PATTERNS: list[str] = [
     ".mallet/**",
@@ -98,19 +106,90 @@ def atomic_write_json(path: Path, data: Any) -> None:
     atomic_write_text(path, json.dumps(data, indent=2) + "\n")
 
 
+def validate_run_id(run_id: str) -> str:
+    """Validate run_id to prevent path traversal or subdirectory creation."""
+    if not isinstance(run_id, str) or not run_id:
+        raise ValueError("run_id must be a non-empty string.")
+    if ".." in run_id or "/" in run_id or "\\" in run_id or "\x00" in run_id:
+        raise ValueError(f"Invalid run_id {run_id!r}: path separators and '..' are forbidden.")
+    if not _RUN_ID_RE.match(run_id):
+        raise ValueError(
+            f"Invalid run_id {run_id!r}: must match ^[A-Za-z0-9][A-Za-z0-9._-]{{0,127}}$."
+        )
+    return run_id
+
+
+def ensure_contained_path(base_dir: Path, target_path: Path) -> Path:
+    """Ensure target_path resolves strictly inside base_dir."""
+    resolved_base = base_dir.resolve()
+    resolved_target = target_path.resolve()
+    if not resolved_target.is_relative_to(resolved_base):
+        raise ValueError(f"Refusing to access path outside {resolved_base}: {target_path}")
+    return resolved_target
+
+
 @contextlib.contextmanager
-def state_lock(state_dir: Path, name: str = "state") -> Iterator[None]:
-    """Advisory POSIX file lock guarding concurrent read-modify-write state mutations."""
-    state_dir.mkdir(parents=True, exist_ok=True)
-    lock_file = state_dir / f".{name}.lock"
-    with lock_file.open("a+", encoding="utf-8") as fh:
-        if fcntl is not None:
+def state_lock(state_dir: Path, name: str = "state", timeout_sec: float = 15.0) -> Iterator[None]:
+    """Cross-platform advisory file lock stored in temp dir so .mallet/ stays clean in git status."""
+    state_key = hashlib.sha256(str(state_dir.resolve()).encode("utf-8")).hexdigest()[:16]
+    lock_dir = Path(tempfile.gettempdir()) / "mallet-locks" / state_key
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    lock_file = lock_dir / f"{name}.lock"
+
+    if fcntl is not None:
+        with lock_file.open("a+", encoding="utf-8") as fh:
             fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            if fcntl is not None:
+            try:
+                yield
+            finally:
                 fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        return
+
+    if msvcrt is not None:  # pragma: no cover - Windows path
+        with lock_file.open("a+b") as fh:
+            deadline = time.monotonic() + timeout_sec
+            while True:
+                try:
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(f"Timed out acquiring mallet lock: {lock_file}")
+                    time.sleep(0.05)
+            try:
+                yield
+            finally:
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+        return
+
+    # Portable O_CREAT | O_EXCL fallback with stale-lock recovery
+    excl_path = lock_dir / f"{name}.excl.lock"
+    deadline = time.monotonic() + timeout_sec
+    fd: int | None = None
+    while True:
+        try:
+            fd = os.open(str(excl_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            os.write(fd, f"{os.getpid()}\n".encode("ascii"))
+            os.close(fd)
+            break
+        except FileExistsError:
+            try:
+                if time.time() - excl_path.stat().st_mtime > timeout_sec * 2:
+                    excl_path.unlink(missing_ok=True)
+                    continue
+            except OSError:
+                pass
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"Timed out acquiring mallet lock: {excl_path}")
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        try:
+            excl_path.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def run_git(repo: Path, args: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -928,7 +1007,9 @@ def record_audit(
     audits_dir = resolved_state / "audits"
     audits_dir.mkdir(parents=True, exist_ok=True)
 
-    resolved_run_id = run_id or f"{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d')}-{_slugify(lens)}-{uuid.uuid4().hex[:6]}"
+    resolved_run_id = validate_run_id(
+        run_id or f"{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d')}-{_slugify(lens)}-{uuid.uuid4().hex[:6]}"
+    )
 
     head_proc = run_git(root, ["rev-parse", "HEAD"], check=False)
     head_commit = head_proc.stdout.strip() if head_proc.returncode == 0 else ""
@@ -946,7 +1027,7 @@ def record_audit(
         blob_proc = run_git(root, ["hash-object", str(abs_path)], check=True)
         file_blobs[rel_path] = blob_proc.stdout.strip()
 
-    manifest_abs = audits_dir / f"{resolved_run_id}.json"
+    manifest_abs = ensure_contained_path(audits_dir, audits_dir / f"{resolved_run_id}.json")
     manifest_display = _display_path(manifest_abs, root)
 
     manifest: dict[str, Any] = {

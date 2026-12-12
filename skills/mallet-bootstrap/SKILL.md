@@ -21,8 +21,9 @@ description: Onboard any target repository into Mallet, initialize .mallet/ stat
    ```bash
    python3 <mallet>/tools/mallet.py init --repo <target>
    ```
-3. **Check cross-lens health & existing shared research** before picking work so you see current coverage, stale dead ends, active locks, and issue budgets without duplicating prior investigations:
+3. **Check next action, cross-lens health & existing shared research** before picking work so you get deterministic routing and see current coverage, stale dead ends, active locks, and issue budgets without duplicating prior investigations:
    ```bash
+   python3 <mallet>/tools/mallet.py next --repo <target>
    python3 <mallet>/tools/mallet.py status --repo <target>
    python3 <mallet>/tools/mallet.py research lookup "" --repo <target>
    ```

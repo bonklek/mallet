@@ -14,9 +14,10 @@ description: Survey external algorithms, RFCs, papers, and production patterns t
 
 ## 2. Pre-flight
 
-1. **Search existing `.mallet/research/` first** to avoid duplicating an existing topic or repeating a rejected path:
+1. **Search existing `.mallet/research/` and check for stale dead ends first** to avoid duplicating an existing topic or overlooking a dead end whose invalidation condition was triggered:
    ```bash
    python3 <mallet>/tools/mallet.py research lookup "<topic-keywords>" --repo <target>
+   python3 <mallet>/tools/mallet.py research check-stale --max-age-days 90 --repo <target>
    ```
 2. **Optional incremental scan** if conducting a codebase-wide prior-art audit against current specs/standards:
    ```bash
@@ -31,9 +32,11 @@ description: Survey external algorithms, RFCs, papers, and production patterns t
    - Inspect RFCs, papers, official docs, benchmark suites, and mature open-source implementations.
    - Compare constraints against the target repo's actual workload, language, and dependency budget.
 3. **Synthesize concrete options & trade-offs**: Extract actionable patterns, expected gains, risks, and explicit disqualifiers.
-4. **Persist via CLI** (enforces canonical ID and keyword/tag deduplication):
+4. **Persist via CLI** (enforces canonical ID and keyword/tag deduplication; close the loop on any revisited stale dead ends via `research update-dead-end`):
    ```bash
    python3 <mallet>/tools/mallet.py research add --repo <target> ...
+   # When revisiting a dead end flagged by `research check-stale`:
+   python3 <mallet>/tools/mallet.py research update-dead-end <domain/slug> --index 0 --status revisited --note "<outcome>" --repo <target>
    ```
 5. **3-Tier Plateau Escalation** (when literature search yields no clear winner):
    - **Tier 1 (Broaden Prior-Art Search)**: Reformulate terminology across adjacent domains (e.g., databases → compilers → distributed systems).

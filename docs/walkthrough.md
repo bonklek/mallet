@@ -10,13 +10,14 @@ Two copy-pasteable, zero-pollution (`--state-dir`) walkthroughs showing how an a
 
 Use this loop for discovery lenses (`bug-audit`, `security`, `reliability`, `mutation-test`, `architecture`, `a11y-ux`).
 
-### 1. Initialize & Check Status
+### 1. Initialize, Check Status & Ask `mallet next`
 ```bash
 export TARGET=/path/to/target-repo
 export STATE=/tmp/mallet-state
 
 python3 <mallet>/tools/mallet.py init --repo "$TARGET" --state-dir "$STATE"
 python3 <mallet>/tools/mallet.py status --repo "$TARGET" --state-dir "$STATE"
+python3 <mallet>/tools/mallet.py next --lens bug-audit --path src/ --repo "$TARGET" --state-dir "$STATE"
 ```
 
 ### 2. Scan Unaudited / Modified Files (Scoped to a Subtree)

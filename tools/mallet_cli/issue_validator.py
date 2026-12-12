@@ -10,6 +10,7 @@ from typing import Any
 
 from .git_audit import (
     atomic_write_json,
+    atomic_write_text,
     load_config,
     resolve_repo_root,
     resolve_state_dir,
@@ -446,6 +447,47 @@ def _parse_iso_utc(raw: str | None) -> dt.datetime | None:
         return None
 
 
+_MD_CLAIM_RE = re.compile(r"<!--\s*mallet-claim:\s*(\{.*?\})\s*-->", re.DOTALL)
+
+
+def _read_claim_and_scope(target: Path) -> tuple[str, Any, dict[str, Any] | None, set[str]]:
+    """Return (fmt, raw_obj_or_text, existing_claim, scope_files) for JSON or Markdown issue."""
+    raw = target.read_text(encoding="utf-8")
+    stripped = raw.lstrip()
+    if target.suffix.lower() == ".json" or stripped.startswith("{"):
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError("Issue JSON must be a top-level object.")
+        claim = data.get("claim") if isinstance(data.get("claim"), dict) else None
+        return "json", data, claim, _extract_scope_files(data.get("scope"))
+
+    fields = _extract_from_markdown(raw)
+    claim: dict[str, Any] | None = None
+    m = _MD_CLAIM_RE.search(raw)
+    if m:
+        try:
+            parsed = json.loads(m.group(1))
+            if isinstance(parsed, dict):
+                claim = parsed
+        except json.JSONDecodeError:
+            claim = None
+    return "markdown", raw, claim, _extract_scope_files(fields.get("scope"))
+
+
+def _write_claim(target: Path, fmt: str, container: Any, new_claim: dict[str, Any]) -> None:
+    if fmt == "json":
+        container["claim"] = new_claim
+        atomic_write_json(target, container)
+        return
+    block = f"<!-- mallet-claim: {json.dumps(new_claim, sort_keys=True)} -->"
+    if _MD_CLAIM_RE.search(container):
+        updated = _MD_CLAIM_RE.sub(block, container, count=1)
+    else:
+        sep = "\n" if container.endswith("\n") else "\n\n"
+        updated = f"{container}{sep}{block}\n"
+    atomic_write_text(target, updated)
+
+
 def claim_issue(
     issue_file: Path,
     worker: str,
@@ -468,14 +510,8 @@ def claim_issue(
     resolved_state = resolve_state_dir(root, state_dir)
 
     with state_lock(resolved_state, "issues"):
-        try:
-            data = json.loads(target.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            raise ValueError(f"issue claim requires a JSON issue file: {exc}") from exc
-        if not isinstance(data, dict):
-            raise ValueError("Issue JSON must be a top-level object.")
+        fmt, container, existing_claim, scope_files = _read_claim_and_scope(target)
 
-        scope_files = _extract_scope_files(data.get("scope"))
         pr_collisions = _find_pr_collisions(scope_files, prs_json)
         if pr_collisions:
             return {
@@ -487,33 +523,50 @@ def claim_issue(
             }
 
         now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
-        existing_claim = data.get("claim")
-        if isinstance(existing_claim, dict) and existing_claim.get("claimed_by"):
-            holder = str(existing_claim["claimed_by"])
-            expires_dt = _parse_iso_utc(existing_claim.get("lease_expires_at"))
-            is_expired = expires_dt is None or expires_dt <= now
-            if holder != worker and not is_expired and not force_expired:
-                return {
-                    "ok": False,
-                    "status": "LEASE_HELD",
-                    "path": str(target),
-                    "worker": worker,
-                    "claim": existing_claim,
-                }
+        history: list[dict[str, Any]] = []
+        if isinstance(existing_claim, dict):
+            if isinstance(existing_claim.get("claim_history"), list):
+                history = list(existing_claim["claim_history"])
+            if existing_claim.get("claimed_by"):
+                holder = str(existing_claim["claimed_by"])
+                expires_dt = _parse_iso_utc(existing_claim.get("lease_expires_at"))
+                is_expired = expires_dt is None or expires_dt <= now
+                # Active unexpired leases held by another worker ALWAYS fail with LEASE_HELD
+                if holder != worker and not is_expired:
+                    return {
+                        "ok": False,
+                        "status": "LEASE_HELD",
+                        "path": str(target),
+                        "worker": worker,
+                        "claim": existing_claim,
+                    }
+                if holder != worker and is_expired:
+                    history.append(
+                        {
+                            "claimed_by": holder,
+                            "claimed_at": existing_claim.get("claimed_at"),
+                            "lease_expires_at": existing_claim.get("lease_expires_at"),
+                            "expired_reclaimed_by": worker.strip(),
+                            "reclaimed_at": now.isoformat().replace("+00:00", "Z"),
+                            "force_expired": bool(force_expired),
+                        }
+                    )
 
         expires_at = (now + dt.timedelta(minutes=lease_minutes)).isoformat().replace("+00:00", "Z")
-        new_claim = {
+        new_claim: dict[str, Any] = {
             "claimed_by": worker.strip(),
             "claimed_at": now.isoformat().replace("+00:00", "Z"),
             "lease_expires_at": expires_at,
             "pr_url": None,
         }
-        data["claim"] = new_claim
-        atomic_write_json(target, data)
+        if history:
+            new_claim["claim_history"] = history
+        _write_claim(target, fmt, container, new_claim)
 
     return {
         "ok": True,
         "status": "CLAIMED",
+        "format": fmt,
         "path": str(target),
         "worker": worker.strip(),
         "claim": new_claim,
@@ -538,38 +591,57 @@ def release_issue(
     resolved_state = resolve_state_dir(root, state_dir)
 
     with state_lock(resolved_state, "issues"):
-        try:
-            data = json.loads(target.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            raise ValueError(f"issue release requires a JSON issue file: {exc}") from exc
-        if not isinstance(data, dict):
-            raise ValueError("Issue JSON must be a top-level object.")
+        fmt, container, existing_claim, _ = _read_claim_and_scope(target)
 
-        existing_claim = data.get("claim")
-        if isinstance(existing_claim, dict) and existing_claim.get("claimed_by"):
-            holder = str(existing_claim["claimed_by"])
-            if holder != worker.strip():
-                return {
-                    "ok": False,
-                    "status": "LEASE_HELD_BY_OTHER",
-                    "path": str(target),
-                    "worker": worker.strip(),
-                    "claim": existing_claim,
+        history: list[dict[str, Any]] = []
+        prior_entry: dict[str, Any] | None = None
+        if isinstance(existing_claim, dict):
+            if isinstance(existing_claim.get("claim_history"), list):
+                history = list(existing_claim["claim_history"])
+            if existing_claim.get("claimed_by"):
+                holder = str(existing_claim["claimed_by"])
+                if holder != worker.strip():
+                    return {
+                        "ok": False,
+                        "status": "LEASE_HELD_BY_OTHER",
+                        "path": str(target),
+                        "worker": worker.strip(),
+                        "claim": existing_claim,
+                    }
+                prior_entry = {
+                    "claimed_by": holder,
+                    "claimed_at": existing_claim.get("claimed_at"),
+                    "lease_expires_at": existing_claim.get("lease_expires_at"),
                 }
 
-        if pr_url:
-            data["claim"] = {"pr_url": pr_url.strip()}
-        else:
-            data.pop("claim", None)
-        atomic_write_json(target, data)
+        released_at = utc_now_iso()
+        if prior_entry is not None:
+            prior_entry["released_at"] = released_at
+            prior_entry["released_by"] = worker.strip()
+            if pr_url:
+                prior_entry["pr_url"] = pr_url.strip()
+            history.append(prior_entry)
+
+        released_claim: dict[str, Any] = {
+            "claimed_by": None,
+            "claimed_at": None,
+            "lease_expires_at": None,
+            "released_by": worker.strip(),
+            "released_at": released_at,
+            "pr_url": pr_url.strip() if pr_url else None,
+            "claim_history": history,
+        }
+        _write_claim(target, fmt, container, released_claim)
 
     return {
         "ok": True,
         "status": "RELEASED",
+        "format": fmt,
         "path": str(target),
         "worker": worker.strip(),
         "pr_url": pr_url.strip() if pr_url else None,
-        "released_at": utc_now_iso(),
+        "released_at": released_at,
+        "claim": released_claim,
     }
 
 

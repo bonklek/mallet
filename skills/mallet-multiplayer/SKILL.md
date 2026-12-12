@@ -20,10 +20,11 @@ description: Coordinate a swarm of agents using Mallet's Dual-Mode state machine
    python3 <mallet>/tools/mallet.py research lookup "<lens-or-module>" --repo <target>
    ```
 3. **Check work queue, live forge issues & open PRs, and incremental scan**:
-   - For Exhaustible lenses: export live open issues AND open PRs from the target repo's forge (e.g., GitHub via `gh`) and run the mandatory issue-cap backpressure check before entering Generation Mode:
+   - For Exhaustible lenses: export live open issues AND open PRs from the target repo's forge (e.g., GitHub via `gh`), inspect unified cross-lens health with `mallet status --forge-json`, and run the mandatory issue-cap backpressure check before entering Generation Mode:
      ```bash
      gh issue list --state open --json number,title,body,labels,assignees,url > /tmp/open_issues.json
      gh pr list --state open --json number,title,headRefName,files,url > /tmp/open_prs.json
+     python3 <mallet>/tools/mallet.py status --forge-json /tmp/open_issues.json --repo <target>
      python3 <mallet>/tools/mallet.py issue budget-check --forge-json /tmp/open_issues.json --repo <target>
      ```
      (If working offline without a remote forge, omit `--forge-json` / `--prs-json` to check local `.mallet/issues/`.) If the open-issue cap is hit, **halt Generation Mode** (or flip strictly to Execution Mode / PRs). Otherwise, run:

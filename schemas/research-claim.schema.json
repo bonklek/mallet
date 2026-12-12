@@ -154,6 +154,13 @@
             "type": "string",
             "enum": ["active", "stale", "revisited"]
           },
+          "note": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
           "lens": {
             "type": "string"
           }

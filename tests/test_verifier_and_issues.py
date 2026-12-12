@@ -296,6 +296,14 @@ class TestVerifierLock(unittest.TestCase):
         self.assertEqual(allow_proc.returncode, 0)
         self.assertTrue(json.loads(allow_proc.stdout)["ok"])
 
+        # Path traversal / slash run_id rejected by verify-lock create
+        for bad_id in ("../escape", "feat/perf"):
+            bad_lk = run_mallet(
+                "verify-lock", "create", "--run-id", bad_id, "bench/verifier.sh",
+                "--repo", str(self.repo), check=False,
+            )
+            self.assertNotEqual(bad_lk.returncode, 0)
+
 
 class TestIssueValidator(unittest.TestCase):
     def setUp(self) -> None:
@@ -576,10 +584,10 @@ Passing discount=150 produces a negative invoice total (-50).
         self.assertTrue(c1["ok"])
         self.assertEqual(c1["claim"]["claimed_by"], "worker-a")
 
-        # Second worker blocked with LEASE_HELD
+        # Second worker blocked with LEASE_HELD (even if --force-expired is passed while lease is active!)
         c2 = run_mallet(
             "issue", "claim", str(issue_path), "--worker", "worker-b",
-            "--repo", str(self.repo), "--format", "json", check=False,
+            "--force-expired", "--repo", str(self.repo), "--format", "json", check=False,
         )
         self.assertEqual(c2.returncode, 2)
         self.assertEqual(json.loads(c2.stdout)["status"], "LEASE_HELD")
@@ -598,7 +606,7 @@ Passing discount=150 produces a negative invoice total (-50).
         self.assertTrue(c3["ok"])
         self.assertEqual(c3["claim"]["claimed_by"], "worker-b")
 
-        # Release clears lease and records pr_url
+        # Release preserves released_by, released_at, pr_url, and claim_history
         rel = json.loads(
             run_mallet(
                 "issue", "release", str(issue_path), "--worker", "worker-b",
@@ -609,7 +617,36 @@ Passing discount=150 produces a negative invoice total (-50).
         self.assertTrue(rel["ok"])
         after = json.loads(issue_path.read_text(encoding="utf-8"))
         self.assertEqual(after["claim"]["pr_url"], "https://github.com/org/repo/pull/88")
-        self.assertNotIn("claimed_by", after["claim"])
+        self.assertEqual(after["claim"]["released_by"], "worker-b")
+        self.assertIsNotNone(after["claim"]["released_at"])
+        self.assertIsNone(after["claim"]["claimed_by"])
+        self.assertGreaterEqual(len(after["claim"]["claim_history"]), 1)
+
+        # Markdown (.md) issue claim and release support
+        md_issue = self.repo / ".mallet" / "issues" / "task-md.md"
+        md_issue.write_text(
+            "# Fix parser\n\n## Lens\nbug-audit\n\n## Scope\n`src/parser.py`\n\n## Fingerprint\n`bug-audit:parser:md001`\n",
+            encoding="utf-8",
+        )
+        md_claim = json.loads(
+            run_mallet("issue", "claim", str(md_issue), "--worker", "worker-md", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        self.assertTrue(md_claim["ok"])
+        self.assertEqual(md_claim["format"], "markdown")
+        self.assertIn("<!-- mallet-claim:", md_issue.read_text(encoding="utf-8"))
+
+        md_rel = json.loads(
+            run_mallet(
+                "issue", "release", str(md_issue), "--worker", "worker-md",
+                "--pr-url", "https://github.com/org/repo/pull/99",
+                "--repo", str(self.repo), "--format", "json",
+            ).stdout
+        )
+        self.assertTrue(md_rel["ok"])
+        self.assertEqual(md_rel["claim"]["pr_url"], "https://github.com/org/repo/pull/99")
+
+        # Zero *.lock files inside .mallet/
+        self.assertEqual(list((self.repo / ".mallet").rglob("*.lock")), [])
 
 
 if __name__ == "__main__":

@@ -138,7 +138,13 @@ To detect dead ends whose underlying files or age assumptions have changed, run:
 python3 <mallet>/tools/mallet.py research check-stale --max-age-days 90 --repo .
 ```
 
-`research check-stale` runs `git diff <tested_at_commit>..HEAD` against each `dead_ends[].invalidated_when.files_changed` list and checks age thresholds, flagging entries as `stale` so swarms can safely reconsider previously blocked approaches. When an explicit summary index is needed, generate a deterministic `.mallet/research/INDEX.json` on demand with `python3 <mallet>/tools/mallet.py research reindex --repo .` (`research add` intentionally avoids touching `INDEX.json` to eliminate PR merge conflicts across concurrent workers).
+`research check-stale` runs `git diff <tested_at_commit>..HEAD` against each `dead_ends[].invalidated_when.files_changed` list and checks age thresholds, flagging entries as `stale` so swarms can safely reconsider previously blocked approaches. To close the loop atomically without hand-editing JSON (preserving file locking and schema integrity), transition a dead end via:
+
+```bash
+python3 <mallet>/tools/mallet.py research update-dead-end <domain/slug> --index 0 --status revisited --note "Re-tested after MSRV bump" --repo .
+```
+
+When an explicit summary index is needed, generate a deterministic `.mallet/research/INDEX.json` on demand with `python3 <mallet>/tools/mallet.py research reindex --repo .` (`research add` intentionally avoids touching `INDEX.json` to eliminate PR merge conflicts across concurrent workers).
 
 ### Step 2: Decision Tree
 
