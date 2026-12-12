@@ -35,11 +35,11 @@
    Append the emitted `Mallet-*` trailers to your commit message so future runs skip unchanged files automatically.
 
 ### Zero-Pollution Mode (`--state-dir`)
-If your target repository forbids committing `.mallet/` files into `main`, pass `--state-dir PATH` (or set `export MALLET_STATE_DIR=/path/to/state`) to any `mallet.py` command—pointing either to a local directory or a separate git worktree on an orphan branch (`mallet-state`). Your target repo's `git status --porcelain` stays completely clean.
+If your target repository forbids committing `.mallet/` files into `main`, pass `--state-dir PATH` (or set `export MALLET_STATE_DIR=/path/to/state`) to any `mallet.py` command—pointing either to a local directory or a separate git worktree on an orphan branch (`mallet-state`). Your target repo's `git status --porcelain` stays completely clean, and `record-audit` emits portable `Mallet-Audited-Manifest: state://audits/<run-id>.json` trailers (never leaking local home paths into git history).
 
 ### Out-of-Band CI Enforcement, Ralph Outer Loop & Integrations
 Do not rely solely on self-policed checks inside an agent's writable workspace. Drop in Mallet's external verification, outer-loop, and runnable demo assets:
-- **GitHub Actions PR Gate (Target Repos)**: [`templates/ci/mallet-verify.yml`](templates/ci/mallet-verify.yml) — fail-closed CLI install (`MALLET_INSTALL_SPEC`), Zero-Pollution `--state-dir` (`MALLET_STATE_DIR`), `mallet status`, `mallet verify-lock check`, `mallet research check-stale`, and `Mallet-*` trailer checks on pull requests.
+- **GitHub Actions PR Gate (Target Repos)**: [`templates/ci/mallet-verify.yml`](templates/ci/mallet-verify.yml) — fail-closed CLI install (`MALLET_INSTALL_SPEC`), Zero-Pollution `--state-dir` (`MALLET_STATE_DIR`), `mallet status`, `mallet verify-lock check-all` (with trusted `MALLET_REQUIRED_LOCKS` / `MALLET_STRICT_LOCKS`), `mallet research check-stale`, and `Mallet-*` trailer checks on pull requests.
 - **Self-Hosted Mallet CI**: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — validates `mallet` itself on Python 3.11/3.12 (`unittest`, `pip install -e .`, `mallet --version`, `mallet doctor`, all 5 runnable demos, and all shell/integration adapter dry-runs).
 - **Git Pre-Push Hook**: [`templates/ci/pre-push-mallet.sh`](templates/ci/pre-push-mallet.sh) — copy to `.git/hooks/pre-push` for local pre-push enforcement.
 - **Ralph Outer-Loop Runner**: [`templates/loops/ralph-loop.sh`](templates/loops/ralph-loop.sh) — bounded, fresh-context automation loop with startup `mallet doctor`, `MAX_CONSECUTIVE_FAILURES` isolation, `MALLET_LENSES`/`MALLET_PATH_PREFIX`/`MALLET_FORGE_JSON`/`MALLET_PRS_JSON` plumbing, `issue_cap_reached` mode switching, and `mallet verify-lock check`.
@@ -89,11 +89,11 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 ```bash
 python3 <mallet>/tools/mallet.py init [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py doctor [--repo PATH] [--state-dir PATH] [--format text|json]
-python3 <mallet>/tools/mallet.py next [--lens LENS] [--lenses L1,L2,...] [--min-lens-version N] [--mode hybrid|pr|issue-only] [--path PREFIX...] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH] [--format text|json]
-python3 <mallet>/tools/mallet.py status [--forge-json PATH] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py next [--lens LENS] [--lenses L1,L2,...] [--min-lens-version N] [--snapshot head|worktree] [--mode hybrid|pr|issue-only] [--path PREFIX...] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py status [--min-lens-version N] [--snapshot head|worktree] [--forge-json PATH] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py report [--forge-json PATH] [--prs-json PATH] [--format markdown|html|json] [--output PATH] [--repo PATH] [--state-dir PATH]
-python3 <mallet>/tools/mallet.py scan --lens <lens> [--path PREFIX...] [--history-depth N] [--repo PATH] [--state-dir PATH] [--min-lens-version N] [--format json|text] [--limit N]
-python3 <mallet>/tools/mallet.py record-audit --lens <lens> --files <paths...> [--mode pr|issue] [--lens-version N] [--scope-type file|subsystem] [--run-id ID] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py scan --lens <lens> [--snapshot head|worktree] [--path PREFIX...] [--history-depth N] [--repo PATH] [--state-dir PATH] [--min-lens-version N] [--format json|text] [--limit N]
+python3 <mallet>/tools/mallet.py record-audit --lens <lens> --files <paths...> [--snapshot head|worktree] [--mode pr|issue] [--lens-version N] [--scope-type file|subsystem] [--run-id ID] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py audit-compact --lens <lens> [--prune-deleted] [--dry-run] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py research lookup <query> [--all] [--domain DOMAIN] [--status STATUS] [--dead-ends-only] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py research add ...
@@ -102,6 +102,7 @@ python3 <mallet>/tools/mallet.py research check-stale [--max-age-days 90] [--rep
 python3 <mallet>/tools/mallet.py research update-dead-end <id> --index N --status active|stale|revisited [--note TEXT] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py verify-lock create --run-id <id> <files...> [--allow-mutable GLOB...] [--lock-env VAR...] [--allow-extra-args] [--allow-arg-prefix PREFIX...] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py verify-lock check <lockfile> [--allow-missing-baseline] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py verify-lock check-all [--require-lock ID_OR_FILE...] [--strict] [--allow-missing-baseline] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py verify-lock run <lockfile> [--command CMD] [--verifier-arg ARG...] [--timeout 300] [--allow-missing-baseline] [--repo PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py verify-lock bench --baseline-cmd CMD --candidate-cmd CMD [--runs 7] [--order abba|random] [--baseline-out PATH] [--candidate-out PATH] [--min-effect-pct 2.0] [--direction minimize|maximize] [--repo PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py verify-lock compare --baseline <json> --candidate <json> [--min-runs 5] [--min-effect-pct 2.0]

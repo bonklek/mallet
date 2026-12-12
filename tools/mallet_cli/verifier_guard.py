@@ -496,6 +496,118 @@ def check_lock(
     }
 
 
+def _resolve_required_lock_path(root: Path, locks_dir: Path, spec: str) -> Path:
+    raw = spec.strip()
+    p = Path(raw)
+    if p.is_absolute():
+        return p.resolve()
+    if "/" in raw or "\\" in raw:
+        return (root / p).resolve()
+    filename = raw if raw.endswith(".lock.json") else f"{raw}.lock.json"
+    return ensure_contained_path(locks_dir, locks_dir / filename)
+
+
+def check_all_locks(
+    repo: Path | None = None,
+    state_dir: Path | None = None,
+    required_locks: list[str] | None = None,
+    strict: bool = False,
+    allow_missing_baseline: bool = False,
+) -> dict[str, Any]:
+    """Verify all lockfiles in state_dir/locks, with opt-in strict mode and required lock enforcement."""
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    locks_dir = resolved_state / "locks"
+    required_list = [str(r).strip() for r in (required_locks or []) if str(r).strip()]
+
+    if not resolved_state.is_dir() or not locks_dir.is_dir():
+        if strict or required_list:
+            return {
+                "ok": False,
+                "reason": "state_dir_missing",
+                "strict": strict,
+                "state_dir": str(resolved_state),
+                "locks_dir": str(locks_dir),
+                "checked_count": 0,
+                "required_locks": required_list,
+                "missing_locks": list(required_list),
+                "failed_locks": [],
+                "results": [],
+            }
+        return {
+            "ok": True,
+            "reason": "no_locks_found",
+            "strict": False,
+            "state_dir": str(resolved_state),
+            "locks_dir": str(locks_dir),
+            "checked_count": 0,
+            "required_locks": [],
+            "missing_locks": [],
+            "failed_locks": [],
+            "results": [],
+        }
+
+    target_paths: list[Path] = []
+    seen_resolved: set[Path] = set()
+    for lp in sorted(locks_dir.glob("*.lock.json")):
+        rp = lp.resolve()
+        if rp not in seen_resolved:
+            seen_resolved.add(rp)
+            target_paths.append(rp)
+
+    missing_locks: list[str] = []
+    for req in required_list:
+        cand = _resolve_required_lock_path(root, locks_dir, req)
+        if cand.is_file():
+            if cand not in seen_resolved:
+                seen_resolved.add(cand)
+                target_paths.append(cand)
+        else:
+            missing_locks.append(req)
+
+    results: list[dict[str, Any]] = []
+    failed_locks: list[str] = []
+    for lp in target_paths:
+        try:
+            res = check_lock(lp, repo=root, allow_missing_baseline=allow_missing_baseline)
+        except (ValueError, json.JSONDecodeError, OSError) as exc:
+            res = {
+                "ok": False,
+                "lockfile": str(lp),
+                "run_id": None,
+                "violations": [{"path": str(lp), "reason": "invalid_lockfile", "error": str(exc)}],
+            }
+        results.append(res)
+        if not res["ok"]:
+            failed_locks.append(str(lp))
+
+    if missing_locks:
+        ok = False
+        reason = "missing_required_locks"
+    elif strict and len(results) == 0:
+        ok = False
+        reason = "no_locks_found_in_strict_mode"
+    elif failed_locks:
+        ok = False
+        reason = "lock_violations_found"
+    else:
+        ok = True
+        reason = "all_locks_valid" if results else "no_locks_found"
+
+    return {
+        "ok": ok,
+        "reason": reason,
+        "strict": strict,
+        "state_dir": str(resolved_state),
+        "locks_dir": str(locks_dir),
+        "checked_count": len(results),
+        "required_locks": required_list,
+        "missing_locks": missing_locks,
+        "failed_locks": failed_locks,
+        "results": results,
+    }
+
+
 def _coerce_text(val: str | bytes | None) -> str:
     if val is None:
         return ""

@@ -17,7 +17,7 @@ from .experiment_ledger import (
     init_experiment,
     record_experiment,
 )
-from .git_audit import GitError, compact_audits, init_repo, record_audit, scan_repo
+from .git_audit import GitError, VALID_SNAPSHOTS, compact_audits, init_repo, record_audit, scan_repo
 from .issue_validator import check_issue_budget, claim_issue, release_issue, validate_issue
 from .next_action import VALID_NEXT_MODES, compute_next_action
 from .report import write_or_render_report
@@ -241,6 +241,17 @@ def _render_lock_bench_text(data: dict[str, Any]) -> str:
     )
 
 
+def _render_lock_check_all_text(data: dict[str, Any]) -> str:
+    if data.get("ok"):
+        return f"OK: checked {data.get('checked_count', 0)} verifier lock(s) (strict={data.get('strict', False)})."
+    lines = [f"FAILED ({data.get('reason', 'lock_check_failed')}):"]
+    for m in data.get("missing_locks", []):
+        lines.append(f"  [missing_required_lock] {m}")
+    for f in data.get("failed_locks", []):
+        lines.append(f"  [failed_lock] {f.get('lockfile')}: {len(f.get('violations', []))} violation(s)")
+    return "\n".join(lines)
+
+
 def _render_experiment_diff_text(data: dict[str, Any]) -> str:
     return (
         f"Experiment {data.get('run_id')} ({data.get('metric')} {data.get('direction')}): "
@@ -375,6 +386,8 @@ def build_parser() -> argparse.ArgumentParser:
     # mallet status
     p_status = subparsers.add_parser("status", help="Show cross-lens audit coverage, research, locks, experiments, and issue budget.")
     p_status.add_argument("--max-age-days", type=int, default=90, help="Stale dead-end age threshold (default: 90).")
+    p_status.add_argument("--min-lens-version", type=int, default=None, help="Minimum lens_version required for up_to_date coverage.")
+    p_status.add_argument("--snapshot", choices=VALID_SNAPSHOTS, default=None, help="Compare against HEAD or on-disk worktree.")
     p_status.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues (`gh issue list --json`).")
     _add_common_state_args(p_status)
 
@@ -394,6 +407,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_next.add_argument("--lenses", default=None, help="Comma-separated lens rotation queue (e.g. bug-audit,security).")
     p_next.add_argument("--mode", choices=VALID_NEXT_MODES, default="hybrid")
     p_next.add_argument("--min-lens-version", type=int, default=None, help="Minimum lens_version required before files are considered up_to_date.")
+    p_next.add_argument("--snapshot", choices=VALID_SNAPSHOTS, default=None, help="Evaluate against HEAD or on-disk worktree.")
     p_next.add_argument("--path", dest="paths", action="append", default=None, help="Subtree prefix or glob (repeatable).")
     p_next.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues.")
     p_next.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs.")
@@ -424,6 +438,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Re-queue files whose latest audit manifest has lens_version < N.",
     )
     p_scan.add_argument(
+        "--snapshot",
+        choices=VALID_SNAPSHOTS,
+        default=None,
+        help="Evaluate against HEAD (default) or on-disk worktree.",
+    )
+    p_scan.add_argument(
         "--include-up-to-date",
         action="store_true",
         help="Include up_to_date_files list in JSON output.",
@@ -448,6 +468,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_rec.add_argument("--scope", nargs="*", default=None, help="Optional scope globs/paths.")
     p_rec.add_argument("--summary", default=None, help="Optional findings summary.")
+    p_rec.add_argument("--snapshot", choices=VALID_SNAPSHOTS, default=None, help="Hash files from HEAD (default) or on-disk worktree.")
     _add_common_state_args(p_rec)
 
     # mallet research
@@ -559,6 +580,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_vl_bench.add_argument("--timeout", type=int, default=120, help="Per-trial command timeout in seconds (default: 120).")
     p_vl_bench.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
     p_vl_bench.add_argument("--format", choices=("text", "json"), default="text")
+
+    p_vl_all = vl_sub.add_parser("check-all", help="Verify all (or required) lockfiles with optional strict enforcement.")
+    p_vl_all.add_argument("--require-lock", dest="required_locks", action="append", default=None, help="Required lock run_id or filename (repeatable).")
+    p_vl_all.add_argument("--strict", action="store_true", help="Fail if state_dir/locks is missing or 0 lockfiles exist.")
+    p_vl_all.add_argument("--allow-missing-baseline", action="store_true")
+    _add_common_state_args(p_vl_all)
 
     # mallet experiment
     p_exp = subparsers.add_parser("experiment", help="Manage persistent Ralph-mode experiment and island ledgers.")
@@ -706,6 +733,8 @@ def main(argv: list[str] | None = None) -> int:
                 state_dir=state_dir,
                 max_age_days=args.max_age_days,
                 forge_json=args.forge_json,
+                min_lens_version=args.min_lens_version,
+                snapshot=args.snapshot,
             )
             _emit(res, args.format, _render_status_text)
             return 0
@@ -738,6 +767,7 @@ def main(argv: list[str] | None = None) -> int:
                 state_dir=state_dir,
                 max_age_days=args.max_age_days,
                 min_lens_version=args.min_lens_version,
+                snapshot=args.snapshot,
             )
             _emit(res, args.format, _render_next_text)
             return 0
@@ -752,6 +782,7 @@ def main(argv: list[str] | None = None) -> int:
                 state_dir=state_dir,
                 paths=args.paths,
                 history_depth=args.history_depth,
+                snapshot=args.snapshot,
             )
             _emit(res, args.format, _render_scan_text)
             return 0
@@ -768,6 +799,7 @@ def main(argv: list[str] | None = None) -> int:
                 lens_version=args.lens_version,
                 scope_type=args.scope_type,
                 state_dir=state_dir,
+                snapshot=args.snapshot,
             )
             _emit(res, args.format, _render_record_audit_text)
             return 0
@@ -924,6 +956,19 @@ def main(argv: list[str] | None = None) -> int:
                     timeout=args.timeout,
                 )
                 _emit(res, args.format, _render_lock_bench_text)
+                return 0 if res.get("ok") else 2
+
+            if args.lock_cmd == "check-all":
+                from .verifier_guard import check_all_locks
+
+                res = check_all_locks(
+                    repo=args.repo,
+                    state_dir=state_dir,
+                    required_locks=args.required_locks,
+                    strict=args.strict,
+                    allow_missing_baseline=args.allow_missing_baseline,
+                )
+                _emit(res, args.format, _render_lock_check_all_text)
                 return 0 if res.get("ok") else 2
 
         if args.command == "experiment":

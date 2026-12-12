@@ -1,4 +1,4 @@
-"""Cross-lens health, live HEAD-intersected provenance coverage, and yield status dashboard (`mallet status`)."""
+"""Cross-lens health, snapshot/version/dependency-consistent coverage, and yield status dashboard (`mallet status`)."""
 
 from __future__ import annotations
 
@@ -12,11 +12,14 @@ from .git_audit import (
     _parse_lens_version,
     batch_read_git_blobs,
     is_ignored,
-    list_tracked_blobs,
+    list_snapshot_blobs,
+    load_config,
     load_ignore_patterns,
     resolve_repo_root,
+    resolve_snapshot,
     resolve_state_dir,
     run_git,
+    scan_repo,
 )
 from .issue_validator import check_issue_budget
 from .research_dedup import check_stale_dead_ends, load_all_entries
@@ -77,31 +80,37 @@ def collect_status(
     max_age_days: int = 90,
     forge_json: Path | None = None,
     precomputed_stale: dict[str, Any] | None = None,
+    min_lens_version: int | None = None,
+    snapshot: str | None = None,
 ) -> dict[str, Any]:
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
+    cfg = load_config(root, state_dir=resolved_state)
+    resolved_snapshot = resolve_snapshot(snapshot, cfg)
+    resolved_min_lv = (
+        _parse_lens_version(min_lens_version)
+        if min_lens_version is not None
+        else _parse_lens_version(cfg.get("min_lens_version", 1))
+    )
 
-    # Current live HEAD blobs (non-ignored)
-    raw_blobs = list_tracked_blobs(root, ref="HEAD")
+    # Current snapshot blobs (non-ignored)
+    raw_blobs = list_snapshot_blobs(root, snapshot=resolved_snapshot)
     ignore_patterns = load_ignore_patterns(root, state_dir=resolved_state)
     live_blobs = {p: sha for p, sha in raw_blobs.items() if not is_ignored(p, ignore_patterns)}
     total_tracked_files = len(live_blobs)
 
-    # 1. Per-lens live HEAD-intersected audit coverage
+    # 1. Per-lens freshness coverage aligned 1:1 with `scan_repo`
     manifests = _load_all_manifests(root, resolved_state)
-    lenses: dict[str, dict[str, Any]] = {}
-    all_up_to_date: set[str] = set()
+    lenses_meta: dict[str, dict[str, Any]] = {}
     for m in manifests:
         lens = str(m.get("lens") or "unknown")
-        mfiles = _extract_manifest_files(m)
-        bucket = lenses.setdefault(
+        bucket = lenses_meta.setdefault(
             lens,
-            {"runs": 0, "latest_blobs": {}, "max_lens_version": 1, "last_run_at": ""},
+            {"runs": 0, "recorded_paths": set(), "max_lens_version": 1, "last_run_at": ""},
         )
         bucket["runs"] += 1
-        # manifests are sorted oldest -> newest so newer entries overwrite older ones
-        bucket["latest_blobs"].update(mfiles)
-        lv = int(m.get("lens_version", 1)) if str(m.get("lens_version", "1")).isdigit() else 1
+        bucket["recorded_paths"].update(_extract_manifest_files(m).keys())
+        lv = _parse_lens_version(m.get("lens_version", 1))
         if lv > bucket["max_lens_version"]:
             bucket["max_lens_version"] = lv
         created = str(m.get("created_at", ""))
@@ -109,23 +118,41 @@ def collect_status(
             bucket["last_run_at"] = created
 
     lens_summary: dict[str, dict[str, Any]] = {}
-    for lens, info in sorted(lenses.items()):
-        latest_blobs: dict[str, str] = info["latest_blobs"]
-        up_to_date = [
-            p for p, sha in latest_blobs.items() if p in live_blobs and live_blobs[p] == sha
-        ]
-        stale_or_deleted = len(latest_blobs) - len(up_to_date)
-        all_up_to_date.update(up_to_date)
-        cov_pct = round((len(up_to_date) / total_tracked_files) * 100.0, 2) if total_tracked_files > 0 else 0.0
+    all_up_to_date: set[str] = set()
+    for lens, meta in sorted(lenses_meta.items()):
+        scan = scan_repo(
+            repo=root,
+            lens=lens,
+            include_up_to_date=True,
+            min_lens_version=resolved_min_lv,
+            state_dir=resolved_state,
+            history_depth=0,
+            precomputed_blobs=raw_blobs,
+            precomputed_churn={},
+            snapshot=resolved_snapshot,
+        )
+        s = scan["summary"]
+        up_files = [item["path"] for item in scan.get("up_to_date_files", [])]
+        all_up_to_date.update(up_files)
+        up_count = len(up_files)
+        stale_lv_count = s["stale_lens_version"]
+        stale_dep_count = s["stale_dependency"]
+        modified_count = s["modified_since_audit"]
+        needs_repeat = modified_count + stale_lv_count + stale_dep_count
+        stale_or_deleted = max(0, len(meta["recorded_paths"]) - up_count)
+        cov_pct = round((up_count / total_tracked_files) * 100.0, 2) if total_tracked_files > 0 else 0.0
         lens_summary[lens] = {
-            "runs": info["runs"],
+            "runs": meta["runs"],
             "total_tracked_files": total_tracked_files,
-            "up_to_date_files": len(up_to_date),
-            "covered_files": len(up_to_date),
+            "up_to_date_files": up_count,
+            "covered_files": up_count,
+            "stale_lens_version_files": stale_lv_count,
+            "stale_dependency_files": stale_dep_count,
             "stale_or_deleted_files": stale_or_deleted,
+            "needs_repeat_files": needs_repeat,
             "coverage_pct": cov_pct,
-            "max_lens_version": info["max_lens_version"],
-            "last_run_at": info["last_run_at"],
+            "max_lens_version": meta["max_lens_version"],
+            "last_run_at": meta["last_run_at"],
         }
 
     # 2. Research entries & dead ends
@@ -165,6 +192,8 @@ def collect_status(
         "repo": str(root),
         "state_dir": str(resolved_state),
         "initialized": resolved_state.is_dir(),
+        "snapshot": resolved_snapshot,
+        "min_lens_version": resolved_min_lv,
         "audits": {
             "total_runs": len(manifests),
             "total_tracked_files": total_tracked_files,

@@ -50,6 +50,18 @@
       "type": "string",
       "pattern": "^(|[0-9a-f]{40}|[0-9a-f]{64})$"
     },
+    "snapshot": {
+      "type": "string",
+      "enum": ["head", "worktree"]
+    },
+    "contract_blobs": {
+      "type": "object",
+      "description": "Map of watched contract file path to git blob SHA at audit time for dependency-aware invalidation.",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{40,64}$"
+      }
+    },
     "scope": {
       "type": "array",
       "items": {
