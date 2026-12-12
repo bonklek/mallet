@@ -315,6 +315,41 @@ class TestIssueCollab(unittest.TestCase):
         self.assertEqual(by_title["Linked to PR"]["queue_state"], "pr_linked")
         self.assertEqual(by_title["Closed task"]["queue_state"], "closed")
 
+    def test_list_issues_filters_by_paths_prefix(self) -> None:
+        _make_json_issue(
+            self.issues_dir / "auth-1.json",
+            title="Auth bug",
+            scope=["services/auth/login.py"],
+            fingerprint="fp-path-auth-001",
+            priority="P0",
+        )
+        _make_json_issue(
+            self.issues_dir / "billing-1.json",
+            title="Billing bug",
+            scope=["services/billing/invoice.py"],
+            fingerprint="fp-path-bill-001",
+            priority="P0",
+        )
+        _make_json_issue(
+            self.issues_dir / "shared-1.json",
+            title="Shared multi-scope",
+            scope=["services/billing/tax.py", "services/auth/session.py"],
+            fingerprint="fp-path-both-001",
+            priority="P1",
+        )
+
+        res_auth = list_issues(repo=self.repo, paths=["services/auth/"])
+        self.assertEqual(res_auth["total_count"], 2)
+        self.assertEqual(res_auth["claimable_count"], 2)
+        self.assertEqual(
+            [item["title"] for item in res_auth["claimable"]],
+            ["Auth bug", "Shared multi-scope"],
+        )
+
+        res_billing = list_issues(repo=self.repo, paths=["services/billing/invoice.py"])
+        self.assertEqual(res_billing["total_count"], 1)
+        self.assertEqual(res_billing["claimable"][0]["title"], "Billing bug")
+
 
 if __name__ == "__main__":
     unittest.main()

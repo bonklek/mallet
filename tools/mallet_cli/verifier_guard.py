@@ -40,6 +40,14 @@ _EXCLUDED_OVERRIDE_DIRS = frozenset({
 })
 
 
+def _is_within_root(resolved: Path, root: Path) -> bool:
+    try:
+        resolved.relative_to(root.resolve())
+        return True
+    except ValueError:
+        return False
+
+
 def sha256_file(path: Path) -> tuple[str, int]:
     digest = hashlib.sha256()
     size = 0
@@ -78,7 +86,10 @@ def create_lock(
 
     for raw in files:
         p = Path(raw)
-        abs_path = p.resolve() if p.is_absolute() else (root / p).resolve()
+        unres_path = p if p.is_absolute() else (root / p)
+        if unres_path.is_symlink() and not _is_within_root(unres_path.resolve(), root):
+            raise ValueError(f"Verifier file symlink escapes repository root: {raw}")
+        abs_path = unres_path.resolve()
         if not abs_path.is_file():
             raise FileNotFoundError(f"Verifier file not found: {raw}")
         try:
@@ -113,6 +124,15 @@ def create_lock(
         for p in _git_dirty_files(root)
         if p != lockfile_display and not p.startswith(".mallet/")
     )
+    baseline_dirty_hashes: dict[str, str | None] = {}
+    for rel_dirty in baseline_dirty_files:
+        dirty_path = root / rel_dirty
+        if dirty_path.is_symlink() and not _is_within_root(dirty_path.resolve(), root):
+            raise ValueError(f"Dirty file symlink escapes repository root: {rel_dirty}")
+        if dirty_path.is_file():
+            baseline_dirty_hashes[rel_dirty] = sha256_file(dirty_path)[0]
+        else:
+            baseline_dirty_hashes[rel_dirty] = None
 
     payload: dict[str, Any] = {
         "version": MALLET_VERSION,
@@ -122,6 +142,7 @@ def create_lock(
         "repo_root": str(root),
         "baseline_commit": baseline_commit,
         "baseline_dirty_files": baseline_dirty_files,
+        "baseline_dirty_hashes": baseline_dirty_hashes,
         "files": dict(sorted(locked.items())),
     }
     if command:
@@ -147,6 +168,7 @@ def create_lock(
         "run_id": run_id,
         "baseline_commit": baseline_commit,
         "baseline_dirty_files": baseline_dirty_files,
+        "baseline_dirty_hashes": baseline_dirty_hashes,
         "file_count": len(locked),
         "files": payload["files"],
         "allowed_mutable_globs": payload.get("allowed_mutable_globs"),
@@ -285,10 +307,19 @@ def check_lock(
     files_spec = payload.get("files", {})
     violations: list[dict[str, Any]] = []
 
-    # 1. Verify SHA-256 of every locked file
+    # 1. Verify SHA-256 and symlink containment of every locked file
     for rel_key, meta in files_spec.items():
         target = Path(rel_key)
         abs_target = target if target.is_absolute() else (base_root / target)
+        if abs_target.is_symlink() and not _is_within_root(abs_target.resolve(), base_root):
+            violations.append(
+                {
+                    "path": rel_key,
+                    "reason": "symlink_escape",
+                    "target": str(abs_target.resolve()),
+                }
+            )
+            continue
         if not abs_target.is_file():
             violations.append(
                 {
@@ -313,22 +344,50 @@ def check_lock(
                 }
             )
 
-    # 2. Check mutable allowlist against uncommitted, committed (since baseline_commit), and override files
+    # 2. Check dirty-file symlink containment and mutable allowlist (uncommitted, committed, overrides)
     allowed_globs = payload.get("allowed_mutable_globs")
     baseline_dirty_files = [
         str(p) for p in payload.get("baseline_dirty_files", []) if isinstance(p, str)
     ]
     baseline_dirty_set = set(baseline_dirty_files)
-    if isinstance(allowed_globs, list):
-        try:
-            lock_rel = lock_path.relative_to(base_root).as_posix()
-        except ValueError:
-            lock_rel = None
+    raw_dirty_hashes = payload.get("baseline_dirty_hashes")
+    baseline_dirty_hashes: dict[str, str | None] | None = (
+        raw_dirty_hashes if isinstance(raw_dirty_hashes, dict) else None
+    )
 
-        seen_violation_paths: set[str] = set()
+    try:
+        lock_rel = lock_path.relative_to(base_root).as_posix()
+    except ValueError:
+        lock_rel = None
+
+    dirty_files = _git_dirty_files(base_root)
+    symlink_escaped_paths: set[str] = set()
+    for p in dirty_files:
+        if p == lock_rel or p.startswith(".mallet/"):
+            continue
+        abs_p = base_root / p
+        if abs_p.is_symlink() and not _is_within_root(abs_p.resolve(), base_root):
+            symlink_escaped_paths.add(p)
+            violations.append(
+                {
+                    "path": p,
+                    "reason": "symlink_escape",
+                    "target": str(abs_p.resolve()),
+                }
+            )
+
+    if isinstance(allowed_globs, list):
+        seen_violation_paths: set[str] = set(symlink_escaped_paths)
         candidates: list[tuple[str, str]] = []
-        for p in _git_dirty_files(base_root):
+        for p in dirty_files:
+            if p in seen_violation_paths:
+                continue
             if p in baseline_dirty_set:
+                if baseline_dirty_hashes is not None and p in baseline_dirty_hashes:
+                    abs_p = base_root / p
+                    actual_hash = sha256_file(abs_p)[0] if abs_p.is_file() else None
+                    if actual_hash != baseline_dirty_hashes[p]:
+                        candidates.append((p, "baseline_dirty_file_modified"))
                 continue
             candidates.append((p, "outside_mutable_allowlist"))
         baseline_commit = str(payload.get("baseline_commit") or "").strip()

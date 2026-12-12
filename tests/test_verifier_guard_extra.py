@@ -154,6 +154,85 @@ class TestVerifierGuardExtra(unittest.TestCase):
         viol_paths = [v.get("path") for v in bad_res["violations"]]
         self.assertEqual(viol_paths, ["src/other.py"])
 
+    def test_baseline_dirty_file_post_lock_tampering_and_symlink_escape(self) -> None:
+        # Dirty an unrelated file BEFORE creating the lock
+        notes = self.repo / "notes.txt"
+        notes.write_text("pre-existing dirty edit\n", encoding="utf-8")
+
+        lock_res = create_lock(
+            run_id="dirty-hash-1",
+            files=["bench/verifier.sh"],
+            repo=self.repo,
+            allow_mutable=["src/kernel.py"],
+        )
+        self.assertIn("notes.txt", lock_res["baseline_dirty_hashes"])
+        self.assertEqual(len(lock_res["baseline_dirty_hashes"]["notes.txt"]), 64)
+
+        lockfile = Path(lock_res["lockfile_abs"])
+        lock_doc = json.loads(lockfile.read_text(encoding="utf-8"))
+        schema = json.loads((SCHEMAS_DIR / "verifier-contract.schema.json").read_text(encoding="utf-8"))
+        self.assertEqual(validate_against_schema(lock_doc, schema), [])
+
+        # Untouched pre-existing dirty file passes
+        self.assertTrue(check_lock(lockfile, repo=self.repo)["ok"])
+
+        # Modifying pre-existing dirty file AFTER lock creation MUST fail
+        notes.write_text("tampered AFTER lock creation!\n", encoding="utf-8")
+        tampered = check_lock(lockfile, repo=self.repo)
+        self.assertFalse(tampered["ok"])
+        self.assertTrue(
+            any(
+                v.get("path") == "notes.txt" and v.get("reason") == "baseline_dirty_file_modified"
+                for v in tampered["violations"]
+            ),
+            f"Expected baseline_dirty_file_modified, got: {tampered['violations']}",
+        )
+        # Restore pre-existing dirty content -> passes again
+        notes.write_text("pre-existing dirty edit\n", encoding="utf-8")
+        self.assertTrue(check_lock(lockfile, repo=self.repo)["ok"])
+
+        # Symlink escape: replacing an allowed mutable file with a symlink outside repo_root MUST fail
+        with tempfile.TemporaryDirectory() as outside_tmp:
+            outside_file = Path(outside_tmp) / "secret.py"
+            outside_file.write_text("def run(): return 999\n", encoding="utf-8")
+
+            kernel = self.repo / "src" / "kernel.py"
+            kernel.unlink()
+            kernel.symlink_to(outside_file)
+            esc_mut = check_lock(lockfile, repo=self.repo)
+            self.assertFalse(esc_mut["ok"])
+            self.assertTrue(
+                any(
+                    v.get("path") == "src/kernel.py" and v.get("reason") == "symlink_escape"
+                    for v in esc_mut["violations"]
+                ),
+                f"Expected symlink_escape on mutable file, got: {esc_mut['violations']}",
+            )
+            kernel.unlink()
+            kernel.write_text("def run(): return 1\n", encoding="utf-8")
+
+            # Replacing a locked file with a symlink outside repo_root MUST fail with symlink_escape
+            verifier = self.repo / "bench" / "verifier.sh"
+            verifier.unlink()
+            verifier.symlink_to(outside_file)
+            esc_lock = check_lock(lockfile, repo=self.repo)
+            self.assertFalse(esc_lock["ok"])
+            self.assertTrue(
+                any(
+                    v.get("path") == "bench/verifier.sh" and v.get("reason") == "symlink_escape"
+                    for v in esc_lock["violations"]
+                ),
+                f"Expected symlink_escape on locked file, got: {esc_lock['violations']}",
+            )
+
+            # create_lock also rejects a symlink escaping repo_root
+            with self.assertRaises(ValueError):
+                create_lock(
+                    run_id="symlink-create-fail",
+                    files=["bench/verifier.sh"],
+                    repo=self.repo,
+                )
+
     def test_paired_interleaved_compare_defeats_thermal_drift(self) -> None:
         # +50% linear thermal drift across 6 trials, with a consistent 5% per-trial speedup
         base_samples = [100.0, 110.0, 120.0, 130.0, 140.0, 150.0]

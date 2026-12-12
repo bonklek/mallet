@@ -1,4 +1,4 @@
-"""Pre-flight environment readiness check (`mallet doctor`)."""
+"""Pre-flight environment readiness check (`mallet doctor`) with ancestor writability and active lock verification."""
 
 from __future__ import annotations
 
@@ -10,8 +10,16 @@ from pathlib import Path
 from typing import Any
 
 from .git_audit import resolve_repo_root, resolve_state_dir, run_git
+from .verifier_guard import check_lock
 
 OPTIONAL_TOOLCHAINS = ("gh", "lean", "lake", "kani", "tlc", "verus", "dafny")
+
+
+def _nearest_existing_ancestor(path: Path) -> Path:
+    probe = path
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    return probe
 
 
 def run_doctor(
@@ -69,9 +77,9 @@ def run_doctor(
         }
     )
 
-    # 4. State dir writability
+    # 4. State dir writability (walks up ancestors so nested uninitialized --state-dir paths work)
     resolved_state = resolve_state_dir(root, state_dir)
-    probe = resolved_state if resolved_state.exists() else resolved_state.parent
+    probe = _nearest_existing_ancestor(resolved_state)
     writable = probe.exists() and os.access(probe, os.W_OK)
     if not writable:
         overall_ok = False
@@ -79,7 +87,7 @@ def run_doctor(
         {
             "name": "state_dir_writable",
             "ok": writable,
-            "detail": str(resolved_state),
+            "detail": f"{resolved_state} (checked ancestor {probe})" if probe != resolved_state else str(resolved_state),
         }
     )
 
@@ -100,14 +108,31 @@ def run_doctor(
         warnings.append(f"Config not found at {cfg_path}; run `mallet init` to scaffold defaults.")
         checks.append({"name": "config_json", "ok": True, "detail": "not initialized (using defaults)"})
 
-    # 6. Active verifier locks
+    # 6. Active verifier locks integrity check
     locks_dir = resolved_state / "locks"
-    active_locks = len(list(locks_dir.glob("*.json"))) if locks_dir.is_dir() else 0
+    lock_files = sorted(locks_dir.glob("*.lock.json")) if locks_dir.is_dir() else []
+    active_locks = len(lock_files)
+    broken_locks: list[str] = []
+    for lf in lock_files:
+        try:
+            res = check_lock(lf, repo=root)
+            if not res["ok"]:
+                overall_ok = False
+                reasons = ", ".join(str(v.get("reason", "violation")) for v in res.get("violations", []))
+                broken_locks.append(f"{lf.name}: {reasons}")
+        except Exception as exc:
+            overall_ok = False
+            broken_locks.append(f"{lf.name}: {exc}")
+
     checks.append(
         {
             "name": "active_locks",
-            "ok": True,
-            "detail": f"{active_locks} active lockfile(s)",
+            "ok": len(broken_locks) == 0,
+            "detail": (
+                f"{active_locks} active lockfile(s), all intact"
+                if not broken_locks
+                else f"{len(broken_locks)}/{active_locks} lockfile(s) failed: {'; '.join(broken_locks)}"
+            ),
         }
     )
 
@@ -120,6 +145,7 @@ def run_doctor(
         "state_dir": str(resolved_state),
         "shallow_clone": is_shallow,
         "active_locks": active_locks,
+        "broken_locks": broken_locks,
         "checks": checks,
         "warnings": warnings,
         "toolchains": toolchains,

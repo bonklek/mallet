@@ -27,8 +27,10 @@ description: Continuously optimize a quantitative benchmark, kernel, solver, or 
    python3 <mallet>/tools/mallet.py verify-lock check .mallet/locks/<run-id>.lock.json --repo <target>
    ```
    **Hard Rule**: Never modify any locked file, touch files outside `--allow-mutable`, or alter locked build/env flags. Any lock mismatch invalidates the run immediately.
-2. **Initialize or load the disk-backed Ralph experiment ledger** (eliminates fresh-context amnesia across iterations):
+2. **Initialize, list, or load the disk-backed Ralph experiment ledger** (eliminates fresh-context amnesia across iterations):
    ```bash
+   # Inspect active experiments:
+   python3 <mallet>/tools/mallet.py experiment list --status active --repo <target>
    # First time:
    python3 <mallet>/tools/mallet.py experiment init \
      --run-id <run-id> \
@@ -98,4 +100,8 @@ A `metric-grind` commit is **ONLY** accepted when ALL of the following hold:
    python3 <mallet>/tools/mallet.py record-audit --lens metric-grind --files <paths...> --mode pr --repo <target>
    ```
 2. **Include `Mallet-*` trailers** plus `Best-Metric`, `Baseline-Metric`, and lockfile path in the commit/PR summary.
-3. **Log all dead ends** in `.mallet/research/` via `mallet research add` so peer workers on other island branches never repeat failed experiments.
+3. **Close the experiment ledger** once the budget is exhausted, target threshold is reached, or Tier 3 stop fires (prevents finished runs from lingering in `mallet status` / `mallet next`):
+   ```bash
+   python3 <mallet>/tools/mallet.py experiment close --run-id <run-id> --status completed --reason "<final metric / stop reason>" --repo <target>
+   ```
+4. **Log all dead ends** in `.mallet/research/` via `mallet research add` so peer workers on other island branches never repeat failed experiments.

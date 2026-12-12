@@ -42,8 +42,8 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 - **GitHub Actions PR Gate**: [`templates/ci/mallet-verify.yml`](templates/ci/mallet-verify.yml) — fail-closed CLI install (`MALLET_INSTALL_SPEC`), Zero-Pollution `--state-dir` (`MALLET_STATE_DIR`), `mallet status`, `mallet verify-lock check`, `mallet research check-stale`, and `Mallet-*` trailer checks on pull requests.
 - **Git Pre-Push Hook**: [`templates/ci/pre-push-mallet.sh`](templates/ci/pre-push-mallet.sh) — copy to `.git/hooks/pre-push` for local pre-push enforcement.
 - **Ralph Outer-Loop Runner**: [`templates/loops/ralph-loop.sh`](templates/loops/ralph-loop.sh) — bounded, fresh-context automation loop with startup `mallet doctor`, `MAX_CONSECUTIVE_FAILURES` isolation, `MALLET_LENSES`/`MALLET_PATH_PREFIX`/`MALLET_FORGE_JSON`/`MALLET_PRS_JSON` plumbing, `issue_cap_reached` mode switching, and `mallet verify-lock check`.
-- **Harness Integrations**: [`integrations/README.md`](integrations/README.md) — ready-to-run adapters for Claude Code (Ralph loop), Codex / Astra (persistent mode), and parallel multi-worker swarms.
-- **Runnable Examples**: [`examples/README.md`](examples/README.md) — zero-dependency `audit-demo` and `metric-grind-demo` sandboxes you can execute immediately.
+- **Harness Integrations**: [`integrations/README.md`](integrations/README.md) — ready-to-run adapters for Claude Code (Ralph loop), Gemini CLI (Ralph loop), Codex / Astra (persistent mode), GitHub Actions nightly swarm, and parallel multi-worker swarms.
+- **Runnable Examples**: [`examples/README.md`](examples/README.md) — zero-dependency `audit-demo`, `metric-grind-demo`, and [`formal-verify-demo`](examples/formal-verify-demo/README.md) sandboxes you can execute immediately.
 
 ## Core Principles
 
@@ -96,7 +96,8 @@ python3 <mallet>/tools/mallet.py verify-lock compare --baseline <json> --candida
 python3 <mallet>/tools/mallet.py experiment init --run-id <id> --metric <name> --direction maximize|minimize [--plateau-threshold 5] [--island main] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py experiment record --run-id <id> --score <float> --status keep|revert|crash [--commit SHA] [--island NAME] [--parent-iteration N] [--hypothesis TEXT] [--notes TEXT] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py experiment status --run-id <id> [--format text|json] [--repo PATH] [--state-dir PATH]
-python3 <mallet>/tools/mallet.py experiment close <run-id> [--status completed|archived] [--reason TEXT] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py experiment list [--status active|completed|archived] [--format text|json] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py experiment close --run-id <id> [--status completed|archived] [--reason TEXT] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue list [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue validate <issue-file> [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue budget-check [--forge-json PATH] [--repo PATH] [--state-dir PATH]
@@ -117,4 +118,7 @@ python3 <mallet>/tools/mallet.py issue release <issue-file> --worker <id> [--pr-
   - [`metric-grinders.md`](docs/learnings/metric-grinders.md)
   - [`formal-verification.md`](docs/learnings/formal-verification.md)
   - [`math-proof-harnesses.md`](docs/learnings/math-proof-harnesses.md)
+  - [`benchmarks-and-evals.md`](docs/learnings/benchmarks-and-evals.md)
+  - [`multi-agent-coordination.md`](docs/learnings/multi-agent-coordination.md)
+  - [`self-dogfooding-report.md`](docs/learnings/self-dogfooding-report.md)
 - JSON Schemas under [`schemas/`](schemas/audit-manifest.schema.json) and formal/math starters under `templates/`.

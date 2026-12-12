@@ -1,0 +1,161 @@
+name: Mallet Nightly Swarm Triage & Router
+
+on:
+  schedule:
+    # Run daily at 03:00 UTC
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+    inputs:
+      lenses:
+        description: "Comma-separated Mallet lens rotation queue"
+        required: false
+        default: "bug-audit,security,reliability"
+      mode:
+        description: "Mallet routing mode (issue-only, hybrid, pr)"
+        required: false
+        default: "issue-only"
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  nightly-mallet-triage:
+    runs-on: ubuntu-latest
+    env:
+      # Set MALLET_INSTALL_SPEC (e.g. "git+https://github.com/<org>/mallet.git@main")
+      # or MALLET_PATH (local checkout) in repo/org Actions variables.
+      MALLET_INSTALL_SPEC: ${{ vars.MALLET_INSTALL_SPEC }}
+      MALLET_PATH: ${{ vars.MALLET_PATH }}
+      # Optional: set MALLET_STATE_DIR for Zero-Pollution Mode (e.g. external worktree)
+      MALLET_STATE_DIR: ${{ vars.MALLET_STATE_DIR }}
+      MALLET_LENSES: ${{ inputs.lenses || vars.MALLET_LENSES || 'bug-audit,security,reliability' }}
+      MALLET_MODE: ${{ inputs.mode || 'issue-only' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout target repository (full history for provenance & lock checks)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install and verify Mallet CLI (fail-closed)
+        run: |
+          set -euo pipefail
+          if [ -n "${MALLET_INSTALL_SPEC:-}" ]; then
+            pip install "$MALLET_INSTALL_SPEC"
+          elif [ -n "${MALLET_PATH:-}" ] && [ -d "$MALLET_PATH" ]; then
+            pip install -e "$MALLET_PATH"
+          elif [ -d "../mallet" ]; then
+            pip install -e "../mallet"
+          fi
+          if ! command -v mallet >/dev/null 2>&1; then
+            echo "::error::mallet CLI could not be resolved. Set repository variable MALLET_INSTALL_SPEC or MALLET_PATH."
+            exit 1
+          fi
+          mallet --help >/dev/null
+
+      - name: Export live forge issue and open PR snapshots
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/mallet-nightly
+          gh issue list --state open --limit 200 --json number,title,body,labels,assignees,url > /tmp/mallet-nightly/open_issues.json
+          gh pr list --state open --limit 200 --json number,title,headRefName,files,url > /tmp/mallet-nightly/open_prs.json
+
+      - name: Run mallet doctor (readiness check)
+        run: |
+          set -euo pipefail
+          STATE_ARGS=()
+          if [ -n "${MALLET_STATE_DIR:-}" ]; then
+            STATE_ARGS=(--state-dir "$MALLET_STATE_DIR")
+          fi
+          mallet doctor --repo . ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} --format json | tee /tmp/mallet-nightly/doctor.json
+
+      - name: Run mallet status against live forge issues
+        run: |
+          set -euo pipefail
+          STATE_ARGS=()
+          if [ -n "${MALLET_STATE_DIR:-}" ]; then
+            STATE_ARGS=(--state-dir "$MALLET_STATE_DIR")
+          fi
+          mallet status \
+            --repo . \
+            --forge-json /tmp/mallet-nightly/open_issues.json \
+            ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} \
+            --format json | tee /tmp/mallet-nightly/status.json
+
+      - name: Route next nightly swarm action (mallet next --mode issue-only)
+        run: |
+          set -euo pipefail
+          STATE_ARGS=()
+          if [ -n "${MALLET_STATE_DIR:-}" ]; then
+            STATE_ARGS=(--state-dir "$MALLET_STATE_DIR")
+          fi
+          mallet next \
+            --lenses "$MALLET_LENSES" \
+            --mode "$MALLET_MODE" \
+            --forge-json /tmp/mallet-nightly/open_issues.json \
+            --prs-json /tmp/mallet-nightly/open_prs.json \
+            --repo . \
+            ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} \
+            --format json | tee /tmp/mallet-nightly/next.json
+
+      - name: Verify active SHA-256 verifier locks (fail-closed)
+        run: |
+          set -euo pipefail
+          STATE_ROOT="${MALLET_STATE_DIR:-.mallet}"
+          STATE_ARGS=()
+          if [ -n "${MALLET_STATE_DIR:-}" ]; then
+            STATE_ARGS=(--state-dir "$MALLET_STATE_DIR")
+          fi
+          shopt -s nullglob
+          locks=("$STATE_ROOT"/locks/*.lock.json)
+          for lock in "${locks[@]}"; do
+            echo "Checking lock: $lock"
+            mallet verify-lock check "$lock" --repo . ${STATE_ARGS[@]+"${STATE_ARGS[@]}"}
+          done
+
+      - name: Publish nightly summary
+        run: |
+          python3 - <<'PYEOF'
+          import json
+          import os
+          from pathlib import Path
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if not summary_path:
+              raise SystemExit(0)
+
+          doctor = json.loads(Path("/tmp/mallet-nightly/doctor.json").read_text(encoding="utf-8"))
+          status = json.loads(Path("/tmp/mallet-nightly/status.json").read_text(encoding="utf-8"))
+          nxt = json.loads(Path("/tmp/mallet-nightly/next.json").read_text(encoding="utf-8"))
+
+          lines = [
+              "## Mallet Nightly Swarm Report",
+              "",
+              f"- **Doctor OK**: `{doctor.get('ok')}`",
+              f"- **Next Action**: `{nxt.get('action')}` (lens=`{nxt.get('lens')}`, mode=`{nxt.get('mode')}`)",
+              f"- **Reason**: {nxt.get('reason', '')}",
+              f"- **Recommended Command**: `{nxt.get('recommended_command', '')}`",
+              f"- **Issue Budget**: `{status.get('issues', {}).get('open_count')}/{status.get('issues', {}).get('max_open')}` (`{status.get('issues', {}).get('budget_status')}`)",
+              f"- **Active Locks**: `{status.get('locks', {}).get('active_count', 0)}`",
+          ]
+          targets = nxt.get("targets") or []
+          if targets:
+              lines.append("- **Top Targets**: " + ", ".join(f"`{t}`" for t in targets))
+
+          with open(summary_path, "a", encoding="utf-8") as fh:
+              fh.write("\n".join(lines) + "\n")
+          PYEOF
+
+      - name: Upload nightly routing artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mallet-nightly-report
+          path: /tmp/mallet-nightly/*.json
+          retention-days: 14

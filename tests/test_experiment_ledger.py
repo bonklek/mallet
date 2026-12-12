@@ -217,9 +217,12 @@ class TestExperimentLedger(unittest.TestCase):
         self.assertTrue(r_a_stall["plateau_triggered"])
         self.assertEqual(r_a_stall["stalled_islands"], ["island-a"])
 
-        # Improve on island-b -> island-a MUST stay plateaued, top-level stays 'continue'
+        # Improve on island-b (5.0 -> 8.0, still below global 10.0) ->
+        # island-a MUST stay plateaued, top-level stays 'continue', and improved_island=True while improved=False
         record_experiment("multi-isl", score=5.0, status="keep", island="island-b", repo=self.repo)
         r_b_imp = record_experiment("multi-isl", score=8.0, status="keep", island="island-b", repo=self.repo)
+        self.assertFalse(r_b_imp["iteration"]["improved"])
+        self.assertTrue(r_b_imp["iteration"]["improved_island"])
         self.assertTrue(r_b_imp["islands"]["island-a"]["plateau_triggered"])
         self.assertEqual(r_b_imp["islands"]["island-a"]["recommended_escalation"], "tier1_prior_art")
         self.assertFalse(r_b_imp["islands"]["island-b"]["plateau_triggered"])
@@ -256,6 +259,15 @@ class TestExperimentLedger(unittest.TestCase):
         self.assertEqual(st["stalled_islands"], ["island-a", "island-b"])
         listed = {e["run_id"]: e for e in list_experiments(repo=self.repo)}
         self.assertEqual(listed["multi-isl"]["status"], "completed")
+
+        # status_filter on list_experiments separates active vs completed runs
+        init_experiment(run_id="still-active", metric="m", direction="maximize", repo=self.repo)
+        active_ids = [e["run_id"] for e in list_experiments(repo=self.repo, status_filter="active")]
+        completed_ids = [e["run_id"] for e in list_experiments(repo=self.repo, status_filter="completed")]
+        self.assertEqual(active_ids, ["still-active"])
+        self.assertEqual(completed_ids, ["multi-isl"])
+        with self.assertRaises(ValueError):
+            list_experiments(repo=self.repo, status_filter="bogus")
 
         with self.assertRaises(ValueError):
             record_experiment("multi-isl", score=99.0, status="keep", island="island-b", repo=self.repo)

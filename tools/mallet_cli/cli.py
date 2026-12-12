@@ -186,6 +186,20 @@ def _render_experiment_close_text(data: dict[str, Any]) -> str:
     return f"Closed experiment {data.get('run_id')} -> status={data.get('status')}"
 
 
+def _render_experiment_list_text(data: dict[str, Any]) -> str:
+    runs = data.get("experiments", [])
+    if not runs:
+        return "No experiment ledgers found."
+    lines = [f"Experiments ({len(runs)}):"]
+    for exp in runs:
+        lines.append(
+            f"  {exp['run_id']} [{exp.get('status', 'active')}] "
+            f"({exp.get('metric')} {exp.get('direction')}, best={exp.get('best_score')}, "
+            f"iters={exp.get('total_iterations')}, esc={exp.get('recommended_escalation')})"
+        )
+    return "\n".join(lines)
+
+
 def _render_lock_create_text(data: dict[str, Any]) -> str:
     return f"Created verifier lock {data['lockfile']} ({data['file_count']} file(s), run_id={data['run_id']})"
 
@@ -513,10 +527,15 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common_state_args(p_exp_st)
 
     p_exp_close = exp_sub.add_parser("close", help="Mark an experiment ledger as completed or archived.")
-    p_exp_close.add_argument("run_id", help="Experiment run ID to close.")
+    p_exp_close.add_argument("run_id_pos", nargs="?", default=None, help="Experiment run ID (positional, optional if --run-id is used).")
+    p_exp_close.add_argument("--run-id", dest="run_id_opt", default=None, help="Experiment run ID to close.")
     p_exp_close.add_argument("--status", choices=("completed", "archived"), default="completed")
     p_exp_close.add_argument("--reason", default=None, help="Optional close rationale.")
     _add_common_state_args(p_exp_close)
+
+    p_exp_list = exp_sub.add_parser("list", help="List experiment ledgers with optional lifecycle status filter.")
+    p_exp_list.add_argument("--status", choices=("active", "completed", "archived"), default=None, help="Filter by lifecycle status.")
+    _add_common_state_args(p_exp_list)
 
     # mallet issue
     p_iss = subparsers.add_parser("issue", help="Validate issues, check budgets, and manage multiplayer claim leases.")
@@ -796,14 +815,32 @@ def main(argv: list[str] | None = None) -> int:
             if args.exp_cmd == "close":
                 from .experiment_ledger import close_experiment
 
+                resolved_run_id = args.run_id_opt or args.run_id_pos
+                if not resolved_run_id:
+                    raise ValueError("experiment close requires --run-id <id> (or positional <run_id>).")
                 res = close_experiment(
-                    run_id=args.run_id,
+                    run_id=resolved_run_id,
                     status=args.status,
                     reason=args.reason,
                     repo=args.repo,
                     state_dir=state_dir,
                 )
                 _emit(res, args.format, _render_experiment_close_text)
+                return 0
+
+            if args.exp_cmd == "list":
+                import inspect
+                from .experiment_ledger import list_experiments
+
+                sig = inspect.signature(list_experiments)
+                if "status_filter" in sig.parameters:
+                    runs = list_experiments(repo=args.repo, state_dir=state_dir, status_filter=args.status)
+                else:
+                    runs = list_experiments(repo=args.repo, state_dir=state_dir)
+                    if args.status is not None:
+                        runs = [e for e in runs if str(e.get("status", "active")) == args.status]
+                res = {"count": len(runs), "status_filter": args.status, "experiments": runs}
+                _emit(res, args.format, _render_experiment_list_text)
                 return 0
 
         if args.command == "issue":

@@ -44,6 +44,14 @@
         "minLength": 1
       }
     },
+    "baseline_dirty_hashes": {
+      "type": "object",
+      "description": "SHA-256 snapshot of pre-existing dirty/untracked files at lock creation (null if deleted).",
+      "additionalProperties": {
+        "type": ["string", "null"],
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
     "command": {
       "type": "string"
     },

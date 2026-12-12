@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .git_audit import (
+    _match_pattern,
     atomic_write_json,
     atomic_write_text,
     load_config,
@@ -831,11 +832,22 @@ def _inspect_forge_issue(
     }
 
 
+def _scope_matches_paths(scope_files: list[str], norm_paths: list[str]) -> bool:
+    if not scope_files:
+        return False
+    for sf in scope_files:
+        for pref in norm_paths:
+            if sf == pref or sf.startswith(pref + "/") or _match_pattern(sf, pref):
+                return True
+    return False
+
+
 def list_issues(
     repo: Path | None = None,
     state_dir: Path | None = None,
     forge_json: Path | None = None,
     prs_json: Path | None = None,
+    paths: list[str] | None = None,
     issues_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Classify local and forge issues into a deterministic claimable queue."""
@@ -855,6 +867,11 @@ def list_issues(
     if forge_json is not None:
         for forge_item in _load_forge_issues(forge_json):
             items.append(_inspect_forge_issue(forge_item, prs=prs, now=now))
+
+    if paths:
+        norm_paths = [p for raw in paths if (p := _normalize_scope_path(raw))]
+        if norm_paths:
+            items = [it for it in items if _scope_matches_paths(it.get("scope_files", []), norm_paths)]
 
     items.sort(
         key=lambda x: (

@@ -25,6 +25,7 @@ description: Coordinate a swarm of agents using Mallet's Dual-Mode state machine
      gh issue list --state open --json number,title,body,labels,assignees,url > /tmp/open_issues.json
      gh pr list --state open --json number,title,headRefName,files,url > /tmp/open_prs.json
      python3 <mallet>/tools/mallet.py status --forge-json /tmp/open_issues.json --repo <target>
+     python3 <mallet>/tools/mallet.py issue list --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>
      python3 <mallet>/tools/mallet.py issue budget-check --forge-json /tmp/open_issues.json --repo <target>
      ```
      (If working offline without a remote forge, omit `--forge-json` / `--prs-json` to check local `.mallet/issues/`.) If the open-issue cap is hit, **halt Generation Mode** (or flip strictly to Execution Mode / PRs). Otherwise, run:

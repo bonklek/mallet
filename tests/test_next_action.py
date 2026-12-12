@@ -117,6 +117,95 @@ class TestNextActionRouter(unittest.TestCase):
         self.assertEqual(n_rot["lens"], "security")
         self.assertEqual(n_rot["details"]["checked_lenses"], ["bug-audit", "security"])
 
+    def test_next_path_scoped_issues_priority_order_and_soft_warning_non_hijack(self) -> None:
+        # Create two open issues: P2 in services/billing/ and P0 in services/auth/
+        (self.repo / ".mallet" / "issues" / "a-billing.json").write_text(
+            json.dumps(
+                {
+                    "lens": "bug-audit",
+                    "priority": "P2",
+                    "scope": ["services/billing/pay.py"],
+                    "evidence": "Billing edge case",
+                    "acceptance_criteria": ["Fix billing"],
+                    "verification_command": "pytest",
+                    "fingerprint": "bug-audit:billing:p2-0001",
+                }
+            ),
+            encoding="utf-8",
+        )
+        (self.repo / ".mallet" / "issues" / "z-auth.json").write_text(
+            json.dumps(
+                {
+                    "lens": "bug-audit",
+                    "priority": "P0",
+                    "scope": ["services/auth/login.py"],
+                    "evidence": "Auth bypass",
+                    "acceptance_criteria": ["Fix auth"],
+                    "verification_command": "pytest",
+                    "fingerprint": "bug-audit:auth:p0-0001",
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        # Add a soft-warning dead_end (unreachable commit on shallow clone)
+        run_mallet(
+            "research", "add", "--id", "perf/shallow-warn", "--title", "Shallow warn",
+            "--dead-end", "Old approach", "--reason", "Slow",
+            "--watch-files", "src/a.py", "--commit", "deadbeef" * 5,
+            "--repo", str(self.repo),
+        )
+        # Strip watched_file_hashes if present so it exercises commit_unreachable soft warning
+        res_file = self.repo / ".mallet" / "research" / "perf" / "shallow-warn.json"
+        rdoc = json.loads(res_file.read_text(encoding="utf-8"))
+        rdoc["dead_ends"][0].pop("watched_file_hashes", None)
+        res_file.write_text(json.dumps(rdoc, indent=2), encoding="utf-8")
+
+        # 1. Soft warning MUST NOT hijack next ahead of claim_issue, and P0 MUST rank ahead of P2!
+        n_pri = json.loads(
+            run_mallet("next", "--mode", "hybrid", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        self.assertEqual(n_pri["action"], "claim_issue")
+        self.assertEqual(n_pri["targets"][0], ".mallet/issues/z-auth.json")
+        self.assertTrue(len(n_pri["warnings"]) >= 1)
+
+        # 2. --path services/billing/ filters out services/auth/ issue
+        n_bill = json.loads(
+            run_mallet(
+                "next", "--mode", "hybrid", "--path", "services/billing/",
+                "--repo", str(self.repo), "--format", "json",
+            ).stdout
+        )
+        self.assertEqual(n_bill["action"], "claim_issue")
+        self.assertEqual(n_bill["targets"], [".mallet/issues/a-billing.json"])
+
+        # 3. --path src/ has no matching claimable issues -> falls through cleanly to audit_files
+        n_src = json.loads(
+            run_mallet(
+                "next", "--mode", "hybrid", "--path", "src/",
+                "--repo", str(self.repo), "--format", "json",
+            ).stdout
+        )
+        self.assertEqual(n_src["action"], "audit_files")
+
+        # 4. experiment close --run-id and experiment list CLI parity
+        run_mallet(
+            "experiment", "init", "--run-id", "cli-par-1", "--metric", "ms", "--direction", "minimize",
+            "--repo", str(self.repo),
+        )
+        run_mallet(
+            "experiment", "close", "--run-id", "cli-par-1", "--status", "completed",
+            "--reason", "target met", "--repo", str(self.repo),
+        )
+        listed_all = json.loads(
+            run_mallet("experiment", "list", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        self.assertEqual(listed_all["count"], 1)
+        listed_act = json.loads(
+            run_mallet("experiment", "list", "--status", "active", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        self.assertEqual(listed_act["count"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,14 +1,16 @@
 # Mallet Agent Harness Integrations
 
-Drop-in outer-loop adapters, prompt templates, and parallel swarm dispatchers connecting **Mallet** (`tools/mallet.py`) to coding agent CLIs (Claude Code, Codex, or any custom CLI) with Zero-Pollution `--state-dir` support and fail-closed `verify-lock check` enforcement.
+Drop-in outer-loop adapters, prompt templates, GitHub Actions workflows, and parallel swarm dispatchers connecting **Mallet** (`tools/mallet.py`) to coding agent CLIs (Claude Code, Gemini CLI, Codex, or any custom CLI) with Zero-Pollution `--state-dir` support and fail-closed `verify-lock check` enforcement.
 
 ## Components
 
 | Component | Path | Purpose |
 |---|---|---|
 | **Claude Code Ralph Loop** | [`claude-code/run-mallet-ralph.sh`](claude-code/run-mallet-ralph.sh) | Fresh-context outer loop: `mallet next --format json` -> render prompt -> `claude -p` -> `mallet verify-lock check` -> `mallet status`. |
+| **Gemini CLI Ralph Loop** | [`gemini-cli/run-mallet-ralph.sh`](gemini-cli/run-mallet-ralph.sh) | Fresh-context outer loop with `mallet doctor` preflight: `mallet next --format json` -> render prompt -> `gemini -p` -> `mallet verify-lock check` -> `mallet status`. |
 | **Codex / Astra Persistent Adapter** | [`codex/run-mallet-astra.sh`](codex/run-mallet-astra.sh) | Bounded-deadline persistent reasoning run seeded from `mallet status --format json` + `mallet next --format json`, with hard wall-clock timeout and post-run `verify-lock check`. |
 | **Parallel Swarm Dispatcher** | [`swarm/dispatch-workers.sh`](swarm/dispatch-workers.sh) | Runs `mallet scan --format json`, bin-packs disjoint `--path` subtrees across `N` workers (`worker-1..N`), claims local issue leases via `mallet issue claim --worker worker-$i`, and launches parallel workers. |
+| **Nightly GitHub Actions Swarm** | [`github-actions/mallet-nightly-swarm.yml`](github-actions/mallet-nightly-swarm.yml) | Scheduled nightly workflow exporting live `gh issue list` + `gh pr list` snapshots, running `mallet doctor`, `mallet status --forge-json`, and `mallet next --mode issue-only --forge-json --prs-json`. |
 | **Fresh-Context Prompt Template** | [`prompts/iteration-prompt.md`](prompts/iteration-prompt.md) | Reusable prompt template populated from `mallet next --format json` for any coding agent CLI. |
 
 ## Prerequisites
@@ -45,7 +47,26 @@ All `.sh` adapters support **`--dry-run`** so you can smoke-test routing, prompt
   --state-dir /tmp/mallet-state
 ```
 
-### 2. Codex / Astra Bounded-Deadline Run (`run-mallet-astra.sh`)
+### 2. Gemini CLI Ralph Loop (`gemini-cli/run-mallet-ralph.sh`)
+
+```bash
+# Smoke-test with `mallet doctor` preflight + `--lenses` rotation (no live Gemini CLI needed):
+./integrations/gemini-cli/run-mallet-ralph.sh \
+  --repo /path/to/target-repo \
+  --lenses bug-audit,security \
+  --state-dir /tmp/mallet-state \
+  --dry-run
+
+# Live run (5 fresh-context iterations):
+./integrations/gemini-cli/run-mallet-ralph.sh \
+  --repo /path/to/target-repo \
+  --lens bug-audit \
+  --mode hybrid \
+  --max-iterations 5 \
+  --state-dir /tmp/mallet-state
+```
+
+### 3. Codex / Astra Bounded-Deadline Run (`run-mallet-astra.sh`)
 
 ```bash
 # Smoke-test seeding from `mallet status` + `mallet next`:
@@ -66,7 +87,7 @@ All `.sh` adapters support **`--dry-run`** so you can smoke-test routing, prompt
   --state-dir /tmp/mallet-state
 ```
 
-### 3. Parallel Swarm Dispatcher (`dispatch-workers.sh`)
+### 4. Parallel Swarm Dispatcher (`dispatch-workers.sh`)
 
 ```bash
 # Smoke-test disjoint --path partitioning, issue lease commands, and scoped `mallet next`:
@@ -89,9 +110,13 @@ All `.sh` adapters support **`--dry-run`** so you can smoke-test routing, prompt
 
 To use a custom worker harness instead of Claude Code, pass `--worker-cmd /path/to/your-worker.sh` (it receives `--repo`, `--lens`, `--mode`, `--max-iterations`, `--worker-id`, `--state-dir`, and disjoint `--path` flags).
 
-### 4. Customizing the Prompt Template (`prompts/iteration-prompt.md`)
+### 5. Nightly GitHub Actions Triage (`github-actions/mallet-nightly-swarm.yml`)
 
-Pass `--prompt-template /path/to/custom-prompt.md` to `run-mallet-ralph.sh` or `run-mallet-astra.sh`. Supported placeholders:
+Copy [`github-actions/mallet-nightly-swarm.yml`](github-actions/mallet-nightly-swarm.yml) into `.github/workflows/mallet-nightly-swarm.yml` in your target repository and configure the `MALLET_INSTALL_SPEC` (or `MALLET_PATH`) and optional `MALLET_STATE_DIR` Actions repository variables. On schedule (`03:00 UTC` daily) or manual `workflow_dispatch`, it exports `gh issue list` + `gh pr list` snapshots, runs `mallet doctor`, `mallet status --forge-json`, and `mallet next --mode issue-only --forge-json --prs-json`, verifies active locks, and publishes a JSON + Markdown step summary.
+
+### 6. Customizing the Prompt Template (`prompts/iteration-prompt.md`)
+
+Pass `--prompt-template /path/to/custom-prompt.md` to `claude-code/run-mallet-ralph.sh`, `gemini-cli/run-mallet-ralph.sh`, or `codex/run-mallet-astra.sh`. Supported placeholders:
 
 - `{{MALLET_ROOT}}`, `{{TARGET_REPO}}`, `{{STATE_DIR}}`, `{{STATE_ARGS}}`
 - `{{LENS}}`, `{{MODE}}`, `{{ACTION}}`, `{{REASON}}`, `{{TARGETS}}`, `{{RECOMMENDED_COMMAND}}`

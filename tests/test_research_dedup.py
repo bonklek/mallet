@@ -308,8 +308,8 @@ class TestResearchDedup(unittest.TestCase):
             watch_files=["src/a.py"],
         )
 
-        # 2. Dead end with unreachable commit (simulates shallow clone / squashed commit) -> warning
-        add_research_entry(
+        # 2. Legacy dead end (no watched_file_hashes) with unreachable commit -> warning
+        res_shallow = add_research_entry(
             entry_id="perf/shallow-commit",
             repo=self.repo,
             title="Shallow clone dead end",
@@ -318,6 +318,11 @@ class TestResearchDedup(unittest.TestCase):
             commit_sha="deadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
             watch_files=["src/b.py"],
         )
+        # Strip watched_file_hashes to simulate a legacy entry recorded before Wave 7
+        legacy_path = self.repo / res_shallow["path"]
+        legacy_doc = json.loads(legacy_path.read_text(encoding="utf-8"))
+        legacy_doc["dead_ends"][0].pop("watched_file_hashes", None)
+        legacy_path.write_text(json.dumps(legacy_doc, indent=2), encoding="utf-8")
 
         # Modify src/a.py so watch-hit triggers watched_files_changed
         (self.repo / "src" / "a.py").write_text("X = 2\n", encoding="utf-8")
@@ -386,6 +391,56 @@ class TestResearchDedup(unittest.TestCase):
         # Invalid status raises ValueError
         with self.assertRaises(ValueError):
             lookup_research("", repo=self.repo, status="invalid-status")
+
+    def test_watched_file_hashes_detects_change_on_shallow_clone(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+        from mallet_cli.research_dedup import add_research_entry, check_stale_dead_ends
+
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.email", "t@example.com"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.name", "T"], check=True)
+        (self.repo / "src").mkdir()
+        (self.repo / "src" / "a.py").write_text("X = 1\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.repo), "add", "src/a.py"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "init"], check=True)
+
+        # Record dead end with watched file -> snapshots watched_file_hashes
+        res = add_research_entry(
+            entry_id="perf/shallow-hash",
+            repo=self.repo,
+            title="Hash-tracked watched file",
+            dead_end="Memoize globally",
+            dead_end_reason="OOMs on large graphs",
+            watch_files=["src/a.py"],
+        )
+        de = res["entry"]["dead_ends"][0]
+        self.assertIn("watched_file_hashes", de)
+        self.assertIn("src/a.py", de["watched_file_hashes"])
+        self.assertEqual(len(de["watched_file_hashes"]["src/a.py"]), 64)
+
+        # Replace tested_at_commit with an unreachable fake SHA (simulating --depth=1 shallow clone)
+        entry_path = self.repo / res["path"]
+        doc = json.loads(entry_path.read_text(encoding="utf-8"))
+        doc["dead_ends"][0]["tested_at_commit"] = "000000000000000000000000000000000000dead"
+        entry_path.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+
+        # While src/a.py is unchanged, check_stale_dead_ends is clean (no false commit_unreachable!)
+        clean = check_stale_dead_ends(repo=self.repo, max_age_days=90)
+        self.assertTrue(clean["ok"])
+        self.assertEqual(clean["stale_count"], 0)
+
+        # Modify src/a.py -> detects watched_files_changed (severity: high) even with unreachable commit!
+        (self.repo / "src" / "a.py").write_text("X = 42\n", encoding="utf-8")
+        stale = check_stale_dead_ends(repo=self.repo, max_age_days=90)
+        self.assertFalse(stale["ok"])
+        self.assertEqual(stale["stale_count"], 1)
+        self.assertEqual(stale["high_severity_count"], 1)
+        item = stale["stale_dead_ends"][0]
+        self.assertEqual(item["reason"], "watched_files_changed")
+        self.assertEqual(item["severity"], "high")
+        self.assertEqual(item["changed_files"], ["src/a.py"])
 
 
 if __name__ == "__main__":

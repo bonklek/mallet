@@ -54,6 +54,41 @@ class TestDoctor(unittest.TestCase):
             bad_checks = {c["name"]: c["ok"] for c in bad_data["checks"]}
             self.assertFalse(bad_checks["config_json"])
 
+    def test_doctor_nested_uninitialized_state_dir_and_tampered_lock_detection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
+            (repo / "verifier.sh").write_text("#!/bin/sh\necho 1\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "verifier.sh"], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "init"], check=True)
+
+            # 1. Nested non-existent state_dir passes ancestor writability check
+            deep_state = Path(tmp) / "nonexistent" / "deep" / "state"
+            res = run_mallet("doctor", "--repo", str(repo), "--state-dir", str(deep_state), "--format", "json")
+            data = json.loads(res.stdout)
+            self.assertTrue(data["ok"])
+            self.assertTrue({c["name"]: c["ok"] for c in data["checks"]}["state_dir_writable"])
+
+            # 2. Active tampered lockfile causes doctor to fail (ok=False, exit 1)
+            run_mallet("init", "--repo", str(repo), "--state-dir", str(deep_state))
+            run_mallet(
+                "verify-lock", "create", "--run-id", "doc-lk-1", "verifier.sh",
+                "--repo", str(repo), "--state-dir", str(deep_state),
+            )
+            (repo / "verifier.sh").write_text("#!/bin/sh\necho 999\n", encoding="utf-8")
+
+            tampered = run_mallet(
+                "doctor", "--repo", str(repo), "--state-dir", str(deep_state), "--format", "json", check=False
+            )
+            self.assertEqual(tampered.returncode, 1)
+            tdata = json.loads(tampered.stdout)
+            self.assertFalse(tdata["ok"])
+            self.assertFalse({c["name"]: c["ok"] for c in tdata["checks"]}["active_locks"])
+            self.assertEqual(len(tdata["broken_locks"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

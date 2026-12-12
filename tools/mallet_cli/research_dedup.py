@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import difflib
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -367,6 +368,35 @@ def _build_invalidated_when(
     return obj
 
 
+def _snapshot_watched_file_hashes(repo: Path, watch_files: list[str] | None) -> dict[str, str]:
+    """Snapshot current SHA-256 (or 'missing') of each watched file for shallow-clone-resilient invalidation."""
+    if not watch_files:
+        return {}
+    snapshots: dict[str, str] = {}
+    for raw in watch_files:
+        norm = raw.strip()
+        while norm.startswith("./"):
+            norm = norm[2:]
+        if not norm:
+            continue
+        if any(ch in norm for ch in "*?["):
+            for p in sorted(repo.glob(norm)):
+                if not p.is_file():
+                    continue
+                try:
+                    rel = p.relative_to(repo).as_posix()
+                except ValueError:
+                    continue
+                snapshots[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
+        else:
+            target = repo / norm
+            if target.is_file():
+                snapshots[norm] = hashlib.sha256(target.read_bytes()).hexdigest()
+            else:
+                snapshots[norm] = "missing"
+    return snapshots
+
+
 def add_research_entry(
     entry_id: str,
     repo: Path | None = None,
@@ -466,6 +496,9 @@ def add_research_entry(
                         "invalidated_when": _build_invalidated_when(watch_files, invalidated_when),
                         "status": dead_end_status,
                     }
+                    watched_hashes = _snapshot_watched_file_hashes(root, watch_files)
+                    if watched_hashes:
+                        de_item["watched_file_hashes"] = watched_hashes
                     if commit_sha:
                         de_item["commit_sha"] = commit_sha
                     if lens:
@@ -526,6 +559,9 @@ def add_research_entry(
                 "invalidated_when": _build_invalidated_when(watch_files, invalidated_when),
                 "status": dead_end_status,
             }
+            watched_hashes = _snapshot_watched_file_hashes(root, watch_files)
+            if watched_hashes:
+                de_item["watched_file_hashes"] = watched_hashes
             if commit_sha:
                 de_item["commit_sha"] = commit_sha
             if lens:
@@ -656,8 +692,24 @@ def check_stale_dead_ends(
             watched: list[str] = []
             if isinstance(inv, dict) and isinstance(inv.get("files_changed"), list):
                 watched = [str(f) for f in inv["files_changed"] if f]
+            watched_hashes = de.get("watched_file_hashes")
 
-            if tested_commit and watched:
+            if isinstance(watched_hashes, dict) and watched_hashes:
+                for rel_path, expected_sha in watched_hashes.items():
+                    norm_rel = str(rel_path).strip()
+                    while norm_rel.startswith("./"):
+                        norm_rel = norm_rel[2:]
+                    target = root / norm_rel
+                    current_sha = (
+                        hashlib.sha256(target.read_bytes()).hexdigest()
+                        if target.is_file()
+                        else "missing"
+                    )
+                    if current_sha != str(expected_sha):
+                        changed_matches.append(norm_rel)
+                if changed_matches:
+                    reasons.append(f"watched_files_changed({','.join(sorted(set(changed_matches)))})")
+            elif tested_commit and watched:
                 if tested_commit not in commit_reachable_cache:
                     cat_proc = run_git(root, ["cat-file", "-e", f"{tested_commit}^{{commit}}"], check=False)
                     commit_reachable_cache[tested_commit] = cat_proc.returncode == 0

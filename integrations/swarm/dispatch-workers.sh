@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Drop-in parallel multi-worker dispatcher for Mallet.
-# Runs `mallet scan --format json`, partitions disjoint `--path` subtrees across N parallel workers,
-# claims matching local JSON issues with `mallet issue claim --worker worker-$i` leases,
-# runs `mallet next --format json` per partition, and dispatches workers with Zero-Pollution `--state-dir`.
+# Runs `mallet scan --format json` and `mallet issue list --format json`, partitions disjoint
+# `--path` subtrees across N parallel workers, claims matching claimable issues (JSON & Markdown,
+# P0 > P1 > P2) with `mallet issue claim --worker worker-$i` leases, runs `mallet next --format json`
+# per partition, and dispatches workers with Zero-Pollution `--state-dir`.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -131,6 +132,7 @@ else
 fi
 
 SCAN_JSON_FILE="$TMP_DIR/scan.json"
+ISSUES_JSON_FILE="$TMP_DIR/issues.json"
 PLAN_JSON_FILE="$TMP_DIR/plan.json"
 
 echo "=== [mallet-swarm] Scanning repo=$TARGET_REPO (lens=$LENS, workers=$WORKERS, mode=$MODE) ==="
@@ -141,7 +143,21 @@ echo "=== [mallet-swarm] Scanning repo=$TARGET_REPO (lens=$LENS, workers=$WORKER
   ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} \
   --format json > "$SCAN_JSON_FILE"
 
-# Partition disjoint --path subtrees and match local unclaimed issues to workers
+ISSUE_LIST_ARGS=(issue list --repo "$TARGET_REPO")
+if [ "${#STATE_ARGS[@]}" -gt 0 ]; then
+  ISSUE_LIST_ARGS+=("${STATE_ARGS[@]}")
+fi
+if [ -n "$FORGE_JSON" ]; then
+  ISSUE_LIST_ARGS+=(--forge-json "$FORGE_JSON")
+fi
+if [ -n "$PRS_JSON" ]; then
+  ISSUE_LIST_ARGS+=(--prs-json "$PRS_JSON")
+fi
+ISSUE_LIST_ARGS+=(--format json)
+
+"${MALLET_CMD[@]}" "${ISSUE_LIST_ARGS[@]}" > "$ISSUES_JSON_FILE"
+
+# Partition disjoint --path subtrees and match prioritized claimable issues to workers
 EXPLICIT_PATHS_FILE="$TMP_DIR/explicit_paths.txt"
 : > "$EXPLICIT_PATHS_FILE"
 if [ "${#EXPLICIT_PATHS[@]}" -gt 0 ]; then
@@ -150,16 +166,17 @@ if [ "${#EXPLICIT_PATHS[@]}" -gt 0 ]; then
   done
 fi
 
-python3 - "$SCAN_JSON_FILE" "$EXPLICIT_PATHS_FILE" "$STATE_ROOT/issues" "$WORKERS" "$PLAN_JSON_FILE" <<'PYEOF'
+python3 - "$SCAN_JSON_FILE" "$EXPLICIT_PATHS_FILE" "$ISSUES_JSON_FILE" "$WORKERS" "$PLAN_JSON_FILE" <<'PYEOF'
 import json
 import sys
 from collections import defaultdict
 from pathlib import Path
 
-scan_path, explicit_file, issues_dir_str, workers_str, plan_out = sys.argv[1:6]
+scan_path, explicit_file, issues_json_path, workers_str, plan_out = sys.argv[1:6]
 num_workers = int(workers_str)
 
 scan = json.loads(Path(scan_path).read_text(encoding="utf-8"))
+issue_queue = json.loads(Path(issues_json_path).read_text(encoding="utf-8"))
 files = scan.get("files") or []
 explicit_paths = [
     line.strip()
@@ -193,35 +210,35 @@ for prefix, count in sorted_subtrees:
     target_bucket["paths"].append(prefix)
     target_bucket["file_count"] += count
 
-# Discover local open JSON issues matching each worker's disjoint subtrees
-issues_dir = Path(issues_dir_str)
-if issues_dir.is_dir() and buckets:
-    for issue_file in sorted(issues_dir.glob("*.json")):
-        try:
-            data = json.loads(issue_file.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        if str(data.get("status", "open")).lower() not in ("open", ""):
-            continue
-        scope_files = data.get("scope") or data.get("files") or []
-        if isinstance(scope_files, str):
-            scope_files = [scope_files]
+# Assign prioritized claimable issues (JSON, Markdown, or forge) from `mallet issue list`
+# Preserves P0 > P1 > P2 ordering and excludes active leases, PR-linked, closed, and open-PR collisions.
+claimable_issues = issue_queue.get("claimable") or []
+if buckets:
+    for item in claimable_issues:
+        scope_files = item.get("scope_files") or []
+        entry = {
+            "source": item.get("source", "local"),
+            "path": item.get("path", ""),
+            "abs_path": item.get("abs_path") or "",
+            "queue_state": item.get("queue_state", "unclaimed"),
+            "priority": item.get("priority", ""),
+        }
         matched = False
         for bucket in buckets:
             for sf in scope_files:
                 if any(sf == p.rstrip("/") or sf.startswith(p.rstrip("/") + "/") for p in bucket["paths"]):
-                    bucket["issues"].append(str(issue_file))
+                    bucket["issues"].append(entry)
                     matched = True
                     break
             if matched:
                 break
         if not matched:
-            # Assign un-scoped open issue round-robin to least-loaded worker
             least = min(buckets, key=lambda b: (len(b["issues"]), b["file_count"], b["worker"]))
-            least["issues"].append(str(issue_file))
+            least["issues"].append(entry)
 
 plan = {
     "total_actionable": len(files),
+    "claimable_issues": len(claimable_issues),
     "requested_workers": num_workers,
     "active_workers": active_workers,
     "buckets": buckets,
@@ -231,8 +248,9 @@ PYEOF
 
 ACTIVE_WORKERS="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["active_workers"])' "$PLAN_JSON_FILE")"
 TOTAL_ACTIONABLE="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["total_actionable"])' "$PLAN_JSON_FILE")"
+CLAIMABLE_ISSUES="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["claimable_issues"])' "$PLAN_JSON_FILE")"
 
-echo "[mallet-swarm] Actionable files: $TOTAL_ACTIONABLE | Active disjoint partitions: $ACTIVE_WORKERS / $WORKERS"
+echo "[mallet-swarm] Actionable files: $TOTAL_ACTIONABLE | Claimable issues: $CLAIMABLE_ISSUES | Active disjoint partitions: $ACTIVE_WORKERS / $WORKERS"
 
 if [ "$ACTIVE_WORKERS" -eq 0 ]; then
   echo "[mallet-swarm] No actionable files found for lens '$LENS'. Exiting cleanly."
@@ -261,29 +279,42 @@ for p in json.load(open(sys.argv[1]))["buckets"][int(sys.argv[2])]["paths"]:
 
   echo "--- [mallet-swarm] $WORKER_NAME (files=$FILE_COUNT, paths=[$PATH_LIST_STR]) ---"
 
-  # Handle local issue leases for this worker
-  while IFS= read -r issue_file; do
-    [ -n "$issue_file" ] || continue
-    CLAIM_ARGS=(issue claim "$issue_file" --worker "$WORKER_NAME" --lease-minutes "$LEASE_MINUTES" --repo "$TARGET_REPO")
+  # Handle prioritized claimable issue leases for this worker (from `mallet issue list`)
+  while IFS=$'\t' read -r issue_source issue_abs issue_ref issue_state issue_prio; do
+    [ -n "$issue_ref" ] || continue
+    if [ -z "$issue_abs" ]; then
+      echo "[mallet-swarm] ($WORKER_NAME) Matched claimable forge issue (${issue_prio:-UNRATED}, $issue_state): $issue_ref"
+      continue
+    fi
+    CLAIM_ARGS=(issue claim "$issue_abs" --worker "$WORKER_NAME" --lease-minutes "$LEASE_MINUTES" --repo "$TARGET_REPO")
     if [ "${#STATE_ARGS[@]}" -gt 0 ]; then
       CLAIM_ARGS+=("${STATE_ARGS[@]}")
+    fi
+    if [ "$issue_state" = "lease_expired" ]; then
+      CLAIM_ARGS+=(--force-expired)
     fi
     if [ -n "$PRS_JSON" ]; then
       CLAIM_ARGS+=(--prs-json "$PRS_JSON")
     fi
 
     if [ "$DRY_RUN" -eq 1 ]; then
-      echo "[mallet-swarm] ($WORKER_NAME dry-run) Would claim issue:"
+      echo "[mallet-swarm] ($WORKER_NAME dry-run) Would claim issue (${issue_prio:-UNRATED}, $issue_state):"
       echo "  ${MALLET_CMD[*]} ${CLAIM_ARGS[*]}"
     else
-      echo "[mallet-swarm] ($WORKER_NAME) Claiming issue lease: $issue_file"
+      echo "[mallet-swarm] ($WORKER_NAME) Claiming issue lease (${issue_prio:-UNRATED}, $issue_state): $issue_abs"
       if ! "${MALLET_CMD[@]}" "${CLAIM_ARGS[@]}"; then
-        echo "[mallet-swarm] ($WORKER_NAME) Skipping issue (lease held or open-PR collision): $issue_file" >&2
+        echo "[mallet-swarm] ($WORKER_NAME) Skipping issue (lease held or open-PR collision): $issue_abs" >&2
       fi
     fi
   done < <(python3 -c 'import json,sys
-for f in json.load(open(sys.argv[1]))["buckets"][int(sys.argv[2])]["issues"]:
-    print(f)
+for it in json.load(open(sys.argv[1]))["buckets"][int(sys.argv[2])]["issues"]:
+    print("\t".join([
+        it.get("source", "local"),
+        it.get("abs_path", ""),
+        it.get("path", ""),
+        it.get("queue_state", "unclaimed"),
+        it.get("priority", ""),
+    ]))
 ' "$PLAN_JSON_FILE" "$idx")
 
   # Query scoped `mallet next --format json` for this worker's disjoint partition

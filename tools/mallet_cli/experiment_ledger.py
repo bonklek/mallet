@@ -259,6 +259,7 @@ def record_experiment(
             "hypothesis": hypothesis,
             "notes": notes,
             "improved": improved_global,
+            "improved_island": improved_island,
         }
         ledger.setdefault("iterations", []).append(record)
         ledger["updated_at"] = now
@@ -356,7 +357,12 @@ def get_experiment_status(
 def list_experiments(
     repo: Path | None = None,
     state_dir: Path | None = None,
+    status_filter: str | None = None,
 ) -> list[dict[str, Any]]:
+    if status_filter is not None and status_filter not in VALID_EXPERIMENT_STATUSES:
+        raise ValueError(
+            f"status_filter must be one of {VALID_EXPERIMENT_STATUSES}, got {status_filter!r}"
+        )
     root = resolve_repo_root(repo, require_git=False)
     exp_dir = _experiments_dir(root, state_dir=state_dir)
     if not exp_dir.is_dir():
@@ -369,10 +375,13 @@ def list_experiments(
             continue
         if not isinstance(ledger, dict) or not ledger.get("run_id"):
             continue
+        exp_status = ledger.get("status", "active")
+        if status_filter is not None and exp_status != status_filter:
+            continue
         summaries.append(
             {
                 "run_id": ledger["run_id"],
-                "status": ledger.get("status", "active"),
+                "status": exp_status,
                 "closed_at": ledger.get("closed_at"),
                 "close_reason": ledger.get("close_reason"),
                 "metric": ledger.get("metric"),

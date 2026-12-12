@@ -126,14 +126,19 @@ A Lean 4 proof is **NOT done** until it passes every check below with zero excep
    # or standalone:
    lean -DwarningAsError=true <file.lean>
    ```
-3. **Standard axioms only (`#print axioms`):**
-   Include `#print axioms <main_theorem>` at the bottom of the file (or run it in a check script) and verify the output lists **ONLY** standard Lean 4 axioms:
+3. **Standard axioms only (`#print axioms` + automated gate):**
+   Include `#print axioms <main_theorem>` at the bottom of the file and pipe the Lean output through [templates/math-proof/axiom_check.py](../../templates/math-proof/axiom_check.py) (fail-closed JSON gate):
+   ```bash
+   lake env lean -DwarningAsError=true <file.lean> \
+     | python3 <mallet>/templates/math-proof/axiom_check.py --theorem <main_theorem>
+   ```
+   Verify the output lists **ONLY** standard Lean 4 axioms:
    - `propext`
    - `Classical.choice`
    - `Quot.sound`
    - *(or no axioms at all)*
 
-   **Instant reject** if `sorryAx`, `Lean.ofReduceBool`, `Lean.trustCompiler`, or any custom `axiom` appears.
+   **Instant reject** (non-zero exit from `axiom_check.py`) if `sorryAx`, `Lean.ofReduceBool`, `Lean.trustCompiler`, any custom `axiom`, or empty `#print axioms` output appears.
 
 4. **Statement fidelity lock check:** Verify `TargetStatement.lean` was never altered (no weakened conclusions, renamed definitions, or vacuous extra hypotheses) and no edits escaped `--allow-mutable`:
    ```bash

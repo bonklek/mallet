@@ -185,6 +185,9 @@
           },
           "improved": {
             "type": "boolean"
+          },
+          "improved_island": {
+            "type": "boolean"
           }
         }
       }

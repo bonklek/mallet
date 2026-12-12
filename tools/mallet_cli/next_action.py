@@ -1,120 +1,78 @@
-"""Deterministic Dual-Mode next-action router (`mallet next`) with claim_issue priority and lens rotation."""
+"""Deterministic Dual-Mode next-action router (`mallet next`) delegating to `list_issues`, severity-aware dead ends, and lens rotation."""
 
 from __future__ import annotations
 
-import datetime as dt
+import inspect
 import json
 from pathlib import Path
 from typing import Any
 
 from .experiment_ledger import list_experiments
-from .git_audit import _display_path, load_config, resolve_repo_root, resolve_state_dir, scan_repo
+from .git_audit import (
+    _matches_path_scope,
+    load_config,
+    resolve_repo_root,
+    resolve_state_dir,
+    scan_repo,
+)
 from .issue_validator import (
-    _MD_CLAIM_RE,
-    _extract_forge_issue_fields,
     _extract_pr_files,
-    _extract_scalar_str,
-    _extract_scope_files,
-    _load_forge_issues,
     _load_prs_json,
-    _parse_iso_utc,
     check_issue_budget,
-    parse_issue_file,
+    list_issues,
 )
 from .research_dedup import check_stale_dead_ends
 
 VALID_NEXT_MODES = ("hybrid", "pr", "issue-only")
-_CLOSED_STATUSES = frozenset({"closed", "resolved", "done"})
 
 
 def _find_claimable_issues(
     root: Path,
     state_dir: Path,
-    open_pr_files: set[str],
     forge_json: Path | None = None,
+    prs_json: Path | None = None,
+    paths: list[str] | None = None,
 ) -> list[dict[str, Any]]:
-    now = dt.datetime.now(dt.timezone.utc)
+    """Delegate claimable queue discovery to `issue_validator.list_issues` with optional `--path` scoping."""
+    sig = inspect.signature(list_issues)
+    kwargs: dict[str, Any] = {
+        "repo": root,
+        "state_dir": state_dir,
+        "forge_json": forge_json,
+        "prs_json": prs_json,
+    }
+    scoped_paths = [p for p in (paths or []) if p.strip()]
+    if "paths" in sig.parameters and scoped_paths:
+        kwargs["paths"] = scoped_paths
+
+    queue = list_issues(**kwargs)
+    raw_claimable = list(queue.get("claimable", []))
+
     claimable: list[dict[str, Any]] = []
-
-    issues_dir = state_dir / "issues"
-    if issues_dir.is_dir():
-        for path in sorted(issues_dir.rglob("*")):
-            if not path.is_file() or path.suffix.lower() not in (".json", ".md", ".markdown"):
-                continue
-            try:
-                raw_text = path.read_text(encoding="utf-8")
-                fmt, fields = parse_issue_file(path)
-            except Exception:
+    for item in raw_claimable:
+        scope_files = list(item.get("scope_files") or [])
+        if scoped_paths:
+            if not scope_files or not any(_matches_path_scope(sf, scoped_paths) for sf in scope_files):
                 continue
 
-            claim: dict[str, Any] | None = None
-            status_val = ""
-            if fmt == "json":
-                try:
-                    raw_obj = json.loads(raw_text)
-                    if isinstance(raw_obj, dict):
-                        status_val = str(raw_obj.get("status", "")).strip().lower()
-                        if isinstance(raw_obj.get("claim"), dict):
-                            claim = raw_obj["claim"]
-                except json.JSONDecodeError:
-                    continue
-            else:
-                m = _MD_CLAIM_RE.search(raw_text)
-                if m:
-                    try:
-                        parsed = json.loads(m.group(1))
-                        if isinstance(parsed, dict):
-                            claim = parsed
-                    except json.JSONDecodeError:
-                        claim = None
-
-            if status_val in _CLOSED_STATUSES:
-                continue
-            if isinstance(claim, dict):
-                if claim.get("pr_url"):
-                    continue
-                if claim.get("claimed_by"):
-                    exp = _parse_iso_utc(claim.get("lease_expires_at"))
-                    if exp is not None and exp > now:
-                        continue
-
-            scope_files = _extract_scope_files(fields.get("scope"))
-            if scope_files and (scope_files & open_pr_files):
-                continue
-
-            claimable.append(
-                {
-                    "source": "local",
-                    "target": _display_path(path, root),
-                    "lens": _extract_scalar_str(fields.get("lens")) or None,
-                    "scope_files": sorted(scope_files),
-                    "command": f"mallet issue claim {_display_path(path, root)} --worker <worker-id>",
-                }
-            )
-
-    if forge_json is not None:
-        for item in _load_forge_issues(forge_json):
-            if str(item.get("state", "open")).strip().lower() in _CLOSED_STATUSES:
-                continue
-            assignees = item.get("assignees") or []
-            if isinstance(assignees, list) and len(assignees) > 0:
-                continue
-            fields = _extract_forge_issue_fields(item)
-            scope_files = _extract_scope_files(fields.get("scope"))
-            if scope_files and (scope_files & open_pr_files):
-                continue
-            ref = str(item.get("url") or f"forge#{item.get('number', '?')}")
+        target = str(item.get("path") or "")
+        if item.get("source") == "forge":
             num = item.get("number")
-            claimable.append(
-                {
-                    "source": "forge",
-                    "target": ref,
-                    "lens": _extract_scalar_str(fields.get("lens")) or None,
-                    "scope_files": sorted(scope_files),
-                    "command": f"gh issue edit {num} --add-assignee @me" if num else f"gh issue view {ref}",
-                }
-            )
+            cmd = f"gh issue edit {num} --add-assignee @me" if num else f"gh issue view {target}"
+        else:
+            cmd = f"mallet issue claim {target} --worker <worker-id>"
 
+        claimable.append(
+            {
+                "source": item.get("source", "local"),
+                "target": target,
+                "lens": item.get("lens") or None,
+                "priority": item.get("priority") or "",
+                "queue_state": item.get("queue_state"),
+                "scope_files": scope_files,
+                "command": cmd,
+            }
+        )
     return claimable
 
 
@@ -133,7 +91,7 @@ def _parse_lens_queue(lens: str | None, lenses: str | None, cfg: dict[str, Any])
     return ["bug-audit"]
 
 
-def _experiment_needs_escalation(exp: dict[str, Any], root: Path, state_dir: Path) -> bool:
+def _experiment_needs_escalation(exp: dict[str, Any], state_dir: Path) -> bool:
     """Return True only if experiment is active AND genuinely plateaued across active islands."""
     if str(exp.get("status", "active")).strip().lower() != "active":
         return False
@@ -141,7 +99,6 @@ def _experiment_needs_escalation(exp: dict[str, Any], root: Path, state_dir: Pat
         return False
     if str(exp.get("recommended_escalation", "continue")) == "continue":
         return False
-    # Check full ledger if available to ensure sibling islands aren't still 'continue'
     run_id = exp.get("run_id")
     if isinstance(run_id, str) and run_id:
         ledger_file = state_dir / "experiments" / f"{run_id}.json"
@@ -182,10 +139,11 @@ def compute_next_action(
     cfg = load_config(root, state_dir=resolved_state)
     lens_queue = _parse_lens_queue(lens, lenses, cfg)
     primary_lens = lens_queue[0]
+    warnings: list[str] = []
 
     # 1. Active experiment plateau escalations (ignoring closed/archived or sibling-progressing experiments)
     for exp in list_experiments(repo=root, state_dir=resolved_state):
-        if _experiment_needs_escalation(exp, root, resolved_state):
+        if _experiment_needs_escalation(exp, resolved_state):
             esc = str(exp.get("recommended_escalation", "tier1_prior_art"))
             run_id = str(exp["run_id"])
             action = "stop" if esc == "tier3_stop_and_log" else "escalate_experiment"
@@ -196,23 +154,40 @@ def compute_next_action(
                 "reason": f"Active experiment '{run_id}' hit plateau ({esc}).",
                 "targets": [run_id],
                 "recommended_command": f"mallet experiment status --run-id {run_id}",
+                "warnings": warnings,
                 "details": exp,
             }
 
-    # 2. High-severity stale dead_ends[] (or any stale dead ends needing reconsideration)
+    # 2. High-severity stale dead_ends[] only; attach soft warnings without hijacking real work
     stale = check_stale_dead_ends(repo=root, max_age_days=max_age_days, state_dir=resolved_state)
-    if stale["stale_count"] > 0:
-        first = stale["stale_dead_ends"][0]
+    high_stale = [
+        item
+        for item in stale.get("stale_dead_ends", [])
+        if str(item.get("severity", "high")).lower() == "high"
+    ]
+    soft_stale = [
+        item
+        for item in stale.get("stale_dead_ends", [])
+        if str(item.get("severity", "high")).lower() != "high"
+    ]
+    for item in soft_stale:
+        warnings.append(
+            f"soft stale dead_end {item['id']}[{item['dead_end_index']}]: {', '.join(item.get('reasons', []))}"
+        )
+
+    if high_stale:
+        first = high_stale[0]
         return {
             "action": "revisit_dead_ends",
             "lens": "prior-art",
             "mode": mode,
-            "reason": f"{stale['stale_count']} stale dead_end(s) invalidated by recent repo changes or age.",
-            "targets": [f"{item['id']}[{item['dead_end_index']}]" for item in stale["stale_dead_ends"][:5]],
+            "reason": f"{len(high_stale)} high-severity stale dead_end(s) invalidated by watched file changes.",
+            "targets": [f"{item['id']}[{item['dead_end_index']}]" for item in high_stale[:5]],
             "recommended_command": (
                 f"mallet research update-dead-end {first['id']} "
                 f"--index {first['dead_end_index']} --status revisited"
             ),
+            "warnings": warnings,
             "details": stale,
         }
 
@@ -223,7 +198,13 @@ def compute_next_action(
 
     # 3. Dual-Mode Execution Priority: in pr/hybrid mode, claim open claimable issues BEFORE scanning
     if mode in ("pr", "hybrid"):
-        claimable = _find_claimable_issues(root, resolved_state, open_pr_files, forge_json=forge_json)
+        claimable = _find_claimable_issues(
+            root,
+            resolved_state,
+            forge_json=forge_json,
+            prs_json=prs_json,
+            paths=paths,
+        )
         if claimable:
             top = claimable[0]
             return {
@@ -233,6 +214,7 @@ def compute_next_action(
                 "reason": f"{len(claimable)} open claimable issue(s) available; execute before generating new work.",
                 "targets": [item["target"] for item in claimable[:5]],
                 "recommended_command": top["command"],
+                "warnings": warnings,
                 "details": {"claimable_count": len(claimable), "top_issue": top},
             }
 
@@ -249,6 +231,7 @@ def compute_next_action(
             ),
             "targets": [],
             "recommended_command": f"mallet next --lens {primary_lens} --mode pr",
+            "warnings": warnings,
             "details": budget,
         }
 
@@ -279,6 +262,7 @@ def compute_next_action(
                 ),
                 "targets": top_targets,
                 "recommended_command": cmd,
+                "warnings": warnings,
                 "details": {
                     "summary": scan["summary"],
                     "checked_lenses": checked_lenses,
@@ -293,5 +277,6 @@ def compute_next_action(
         "reason": f"All tracked files across lens(es) {', '.join(checked_lenses)} are up_to_date or covered by open PRs.",
         "targets": [],
         "recommended_command": "mallet status",
+        "warnings": warnings,
         "details": {"checked_lenses": checked_lenses, "summary": last_summary},
     }
