@@ -19,13 +19,14 @@ description: Coordinate a swarm of agents using Mallet's Dual-Mode state machine
    ```bash
    python3 <mallet>/tools/mallet.py research lookup "<lens-or-module>" --repo <target>
    ```
-3. **Check work queue, live forge issue budget & incremental scan**:
-   - For Exhaustible lenses: export live open issues from the target repo's forge (e.g., GitHub via `gh`) and run the mandatory issue-cap backpressure check before entering Generation Mode:
+3. **Check work queue, live forge issues & open PRs, and incremental scan**:
+   - For Exhaustible lenses: export live open issues AND open PRs from the target repo's forge (e.g., GitHub via `gh`) and run the mandatory issue-cap backpressure check before entering Generation Mode:
      ```bash
      gh issue list --state open --json number,title,body,labels,assignees,url > /tmp/open_issues.json
+     gh pr list --state open --json number,title,headRefName,files,url > /tmp/open_prs.json
      python3 <mallet>/tools/mallet.py issue budget-check --forge-json /tmp/open_issues.json --repo <target>
      ```
-     (If working offline without a remote forge, omit `--forge-json` to check local `.mallet/issues/`.) If the open-issue cap is hit, **halt Generation Mode** (or flip strictly to Execution Mode / PRs). Otherwise, run:
+     (If working offline without a remote forge, omit `--forge-json` / `--prs-json` to check local `.mallet/issues/`.) If the open-issue cap is hit, **halt Generation Mode** (or flip strictly to Execution Mode / PRs). Otherwise, run:
      ```bash
      python3 <mallet>/tools/mallet.py scan --lens <lens> --repo <target> --limit 10
      ```
@@ -43,9 +44,15 @@ Follow the Dual-Mode state machine ([`docs/architecture.md`](../../docs/architec
    - **If Continuous Metric Grinder**: Stay in **Metric Grind Mode**. Do **NOT** flip to issue generation when an issue queue is empty. Coordinate workers by assigning disjoint hypotheses, parameter regions, or island branches (or disjoint helper lemmas in `math-proof`).
    - **If Exhaustible / Discovery**:
      - **Queue > 0 → Execution Mode (Issues → PRs)**: Follow the **Claim-before-Code Lease Protocol**:
-       1. Check open PRs and active swarm leases to ensure no peer is already touching the target issue or overlapping files.
-       2. Claim exactly **one** open validated issue by assigning yourself and recording a bounded lease TTL (e.g., 60 min; stale expired leases may be reclaimed by another worker).
-       3. Load the matching lens skill, fix the issue, pass its Verification Gate, and submit the PR.
+       1. Refresh `/tmp/open_prs.json` via `gh pr list --state open --json number,title,headRefName,files,url > /tmp/open_prs.json` and acquire a bounded claim lease (fails non-zero with `LEASE_HELD` or `OPEN_PR_COLLISION` if another worker or open PR overlaps):
+          ```bash
+          python3 <mallet>/tools/mallet.py issue claim <issue-file> --worker <worker-id> --lease-minutes 60 --prs-json /tmp/open_prs.json --repo <target>
+          ```
+          (Pass `--force-expired` only to reclaim a lease whose TTL has expired.)
+       2. Load the matching lens skill, fix the issue, pass its Verification Gate, submit the PR, and release the lease:
+          ```bash
+          python3 <mallet>/tools/mallet.py issue release <issue-file> --worker <worker-id> --pr-url <pr-url> --repo <target>
+          ```
      - **Queue == 0 → Automatic Flip to Generation Mode (Code → Issues)**:
        1. Refresh `/tmp/open_issues.json` via `gh issue list --state open --json number,title,body,labels,assignees,url > /tmp/open_issues.json` and run `python3 <mallet>/tools/mallet.py issue budget-check --forge-json /tmp/open_issues.json --repo <target>`. If the cap is reached, **do not file new issues** — halt Generation Mode or flip back to draining PRs/issues.
        2. Run `mallet scan --lens <lens> --limit N`, claim a disjoint batch of `never_audited`, `modified_since_audit`, or `stale_lens_version` files, audit them using the lens skill, and file validated issues (or record a clean audit). Once validated issues are filed, workers flip back to Execution Mode.
@@ -60,9 +67,9 @@ Follow the Dual-Mode state machine ([`docs/architecture.md`](../../docs/architec
 
 - **In Generation Mode (Filing Issues)**:
   - `python3 <mallet>/tools/mallet.py issue budget-check --forge-json /tmp/open_issues.json --repo <target>` MUST pass before filing any new issue (prevents maintainer DoS / issue spam).
-  - Every issue MUST pass schema and duplicate-fingerprint/overlapping-scope validation (including against live forge issues) before being published:
+  - Every issue MUST pass schema, duplicate-fingerprint, overlapping-scope, and open-PR collision validation before being published:
     ```bash
-    python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --repo <target>
+    python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>
     ```
     Required fields: `Lens`, `Scope`, `Evidence`, `Acceptance Criteria`, `Verification Command`, `Fingerprint`. Unvalidated or speculative issues are rejected.
 - **In Execution Mode (Landing PRs)**: Every PR MUST satisfy its lens skill's Verification Gate (e.g., failing→passing repro test, before/after profile, locked verifier win) with zero regressions.

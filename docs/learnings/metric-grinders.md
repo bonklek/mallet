@@ -29,8 +29,10 @@ Metric grinders are **continuous, unbounded hillclimbing loops** targeting a qua
    - Every `mallet-metric-grind` and `mallet-efficiency` run executes a locked `verifier.sh` ([verifier-contract.schema.json](../../schemas/verifier-contract.schema.json)) that runs full correctness + randomized/edge-case tests *first*, and only measures performance if correctness passes 100%.
 2. **Profile-First Mandate**:
    - In `mallet-efficiency`, agents are forbidden from optimizing before capturing a baseline profile of the actual user-facing bottleneck (startup/load time, p99 request latency, build time, render frame time) and logging the hotspot in `.mallet/research/`.
-3. **Island Branching on Plateau (Tier 2 Escalation)**:
-   - When greedy local hillclimbing stalls for `K` consecutive iterations, `mallet` spawns an isolated git branch/worktree ("island") informed by `mallet-prior-art` to test a structurally different algorithm without destabilizing the incumbent `HEAD`.
+3. **Island Branching & Persistent Experiment Ledger (`mallet experiment`)**:
+   - Every metric-grind run persists its iteration history in `.mallet/experiments/<run-id>.json` (schema: [experiment-ledger.schema.json](../../schemas/experiment-ledger.schema.json)) via `mallet experiment init|record|status`.
+   - Across fresh-context Ralph iterations, the ledger deterministically tracks `best_score`, `best_commit`, `best_iteration`, `consecutive_non_improving`, `plateau_triggered`, `recommended_escalation` (`continue | tier1_prior_art | tier2_island_branch | tier3_stop_and_log`), and per-island lineage (`islands{}` via `--island` and `--parent-iteration`).
+   - When greedy local hillclimbing stalls for `plateau_threshold` consecutive iterations, `mallet` spawns an isolated git branch/worktree ("island") informed by `mallet-prior-art` to test a structurally different algorithm without destabilizing the incumbent `HEAD`.
 4. **Interleaved A/B Execution & `median_mad` Zero-MAD Noise Rejection**:
    - Run baseline and candidate in **interleaved A/B order** (`A, B, A, B, ...`, tagged `interleaved: true` in sample JSON) for `N >= 5` repeated trials after cache warmup so thermal throttling and background host load cancel out instead of biasing one side.
    - Evaluate baseline vs. candidate via `mallet verify-lock compare --baseline <json> --candidate <json> --min-runs 5 --min-effect-pct 2.0` (`stats_policy` method `median_mad`). When quantized or low-variance metrics produce `MAD == 0`, `verify-lock compare` enforces a non-zero fallback noise floor (`max(mad_band, abs(base_med) * min_effect_pct / 100)`) plus IQR (`q25`/`q75`) separation so ties never collapse the noise band to zero.
@@ -50,7 +52,7 @@ Metric grinders are **continuous, unbounded hillclimbing loops** targeting a qua
 | **Microbenchmark-vs-reality divergence** | Synthetic microbenchmark speeds up 10x, but end-to-end user-facing latency does not move (Amdahl's Law). | `mallet-efficiency` mandates repo-specific, end-to-end user-facing measurements alongside hotspot profiles. |
 | **Benchmark contamination / Drift** | Agent edits benchmark harness or relies on OS page-cache warming from a previous run. | Cryptographic SHA-256 lock (`mallet verify-lock check`) + clean-state harness setup + median-of-`N` trials. |
 | **Readability / Maintainability collapse** | Agent introduces 400 lines of unreadable `unsafe` code for a 1.5% gain. | Require minimum speedup threshold proportional to complexity cost; document trade-offs in PR + `.mallet/research/`. |
-| **Context rot across iterations** | Long optimization session accumulates 20 conflicting profiler dumps and regresses earlier wins. | Ralph-style fresh context per iteration; store only distilled hotspot numbers and `dead_ends[]` in `.mallet/research/`. |
+| **Context rot / Ralph-mode amnesia across iterations** | Long optimization sessions accumulate conflicting profiler dumps, while fresh-context iterations forget `best_score`, streak counts, and island ancestry. | Ralph-style fresh context per iteration backed by `.mallet/experiments/<run-id>.json` (`mallet experiment init|record|status`) for iteration/island continuity and `.mallet/research/` for hotspots and `dead_ends[]`. |
 
 ---
 
@@ -60,6 +62,9 @@ Metric grinders are **continuous, unbounded hillclimbing loops** targeting a qua
 - **Repo-Specific User-Facing Perf**: [mallet-efficiency](../../skills/mallet-efficiency/SKILL.md) (profile-first hotspot discovery, before/after latency/throughput evidence, no blind edits).
 - **Algorithmic Escape Hatch**: [mallet-prior-art](../../skills/mallet-prior-art/SKILL.md) (invoked automatically on plateau to source better data structures/algorithms).
 - **CLI Commands**:
+  - `python3 <mallet>/tools/mallet.py experiment init --run-id <id> --metric <name> --direction minimize|maximize --plateau-threshold 5`
+  - `python3 <mallet>/tools/mallet.py experiment record --run-id <id> --score <float> --status keep|revert|crash --island <name>`
+  - `python3 <mallet>/tools/mallet.py experiment status --run-id <id> --format json`
   - `python3 <mallet>/tools/mallet.py verify-lock create --run-id <id> --allow-mutable <glob>... --lock-env CFLAGS,RUSTFLAGS verifier.sh ...`
   - `python3 <mallet>/tools/mallet.py verify-lock check .mallet/locks/<id>.lock.json --repo .`
   - `python3 <mallet>/tools/mallet.py verify-lock compare --baseline base.json --candidate cand.json --min-runs 5 --min-effect-pct 2.0`

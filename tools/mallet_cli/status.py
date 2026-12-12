@@ -1,4 +1,4 @@
-"""Cross-lens health, provenance coverage, and yield status dashboard (`mallet status`)."""
+"""Cross-lens health, live HEAD-intersected provenance coverage, and yield status dashboard (`mallet status`)."""
 
 from __future__ import annotations
 
@@ -6,8 +6,12 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .experiment_ledger import list_experiments
 from .git_audit import (
     _extract_manifest_files,
+    is_ignored,
+    list_tracked_blobs,
+    load_ignore_patterns,
     resolve_repo_root,
     resolve_state_dir,
     run_git,
@@ -47,7 +51,9 @@ def _load_all_manifests(repo: Path, state_dir: Path) -> list[dict[str, Any]]:
                 key = str(data.get("run_id") or Path(rel).stem)
                 found.setdefault(key, data)
 
-    return list(found.values())
+    manifests = list(found.values())
+    manifests.sort(key=lambda m: (str(m.get("created_at", "")), str(m.get("run_id", ""))))
+    return manifests
 
 
 def collect_status(
@@ -58,20 +64,26 @@ def collect_status(
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
 
-    # 1. Per-lens audit coverage
+    # Current live HEAD blobs (non-ignored)
+    raw_blobs = list_tracked_blobs(root, ref="HEAD")
+    ignore_patterns = load_ignore_patterns(root, state_dir=resolved_state)
+    live_blobs = {p: sha for p, sha in raw_blobs.items() if not is_ignored(p, ignore_patterns)}
+    total_tracked_files = len(live_blobs)
+
+    # 1. Per-lens live HEAD-intersected audit coverage
     manifests = _load_all_manifests(root, resolved_state)
     lenses: dict[str, dict[str, Any]] = {}
-    all_covered_files: set[str] = set()
+    all_up_to_date: set[str] = set()
     for m in manifests:
         lens = str(m.get("lens") or "unknown")
         mfiles = _extract_manifest_files(m)
         bucket = lenses.setdefault(
             lens,
-            {"runs": 0, "covered_files": set(), "max_lens_version": 1, "last_run_at": ""},
+            {"runs": 0, "latest_blobs": {}, "max_lens_version": 1, "last_run_at": ""},
         )
         bucket["runs"] += 1
-        bucket["covered_files"].update(mfiles.keys())
-        all_covered_files.update(mfiles.keys())
+        # manifests are sorted oldest -> newest so newer entries overwrite older ones
+        bucket["latest_blobs"].update(mfiles)
         lv = int(m.get("lens_version", 1)) if str(m.get("lens_version", "1")).isdigit() else 1
         if lv > bucket["max_lens_version"]:
             bucket["max_lens_version"] = lv
@@ -79,15 +91,25 @@ def collect_status(
         if created > bucket["last_run_at"]:
             bucket["last_run_at"] = created
 
-    lens_summary = {
-        lens: {
+    lens_summary: dict[str, dict[str, Any]] = {}
+    for lens, info in sorted(lenses.items()):
+        latest_blobs: dict[str, str] = info["latest_blobs"]
+        up_to_date = [
+            p for p, sha in latest_blobs.items() if p in live_blobs and live_blobs[p] == sha
+        ]
+        stale_or_deleted = len(latest_blobs) - len(up_to_date)
+        all_up_to_date.update(up_to_date)
+        cov_pct = round((len(up_to_date) / total_tracked_files) * 100.0, 2) if total_tracked_files > 0 else 0.0
+        lens_summary[lens] = {
             "runs": info["runs"],
-            "covered_files": len(info["covered_files"]),
+            "total_tracked_files": total_tracked_files,
+            "up_to_date_files": len(up_to_date),
+            "covered_files": len(up_to_date),
+            "stale_or_deleted_files": stale_or_deleted,
+            "coverage_pct": cov_pct,
             "max_lens_version": info["max_lens_version"],
             "last_run_at": info["last_run_at"],
         }
-        for lens, info in sorted(lenses.items())
-    }
 
     # 2. Research entries & dead ends
     entries = load_all_entries(root, state_dir=resolved_state)
@@ -115,13 +137,17 @@ def collect_status(
     # 4. Issue budget
     budget = check_issue_budget(repo=root, state_dir=resolved_state)
 
+    # 5. Active experiment ledgers
+    experiments = list_experiments(repo=root, state_dir=resolved_state)
+
     return {
         "repo": str(root),
         "state_dir": str(resolved_state),
         "initialized": resolved_state.is_dir(),
         "audits": {
             "total_runs": len(manifests),
-            "unique_covered_files": len(all_covered_files),
+            "total_tracked_files": total_tracked_files,
+            "unique_covered_files": len(all_up_to_date),
             "by_lens": lens_summary,
         },
         "research": {
@@ -134,6 +160,10 @@ def collect_status(
         "locks": {
             "active_count": len(lock_runs),
             "run_ids": lock_runs,
+        },
+        "experiments": {
+            "active_count": len(experiments),
+            "runs": experiments,
         },
         "issues": {
             "open_count": budget["open_count"],

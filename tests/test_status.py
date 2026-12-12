@@ -44,24 +44,38 @@ class TestStatusAndPackaging(unittest.TestCase):
             subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "init"], check=True)
 
             run_mallet("init", "--repo", str(repo))
-            run_mallet("record-audit", "--lens", "bug-audit", "--files", "app.py", "--run-id", "st-1", "--repo", str(repo))
+            run_mallet("record-audit", "--lens", "bug-audit", "--files", "app.py", "verify.sh", "--run-id", "st-1", "--repo", str(repo))
             run_mallet(
                 "research", "add", "--id", "perf/sample", "--title", "Sample perf note",
                 "--evidence", "Measured 2x win", "--dead-end", "Bad idea", "--reason", "Regressed",
                 "--repo", str(repo),
             )
             run_mallet("verify-lock", "create", "--run-id", "lk-1", "verify.sh", "--repo", str(repo))
+            run_mallet("experiment", "init", "--run-id", "exp-1", "--metric", "rps", "--direction", "maximize", "--repo", str(repo))
 
             st = json.loads(run_mallet("status", "--repo", str(repo), "--format", "json").stdout)
             self.assertTrue(st["initialized"])
             self.assertEqual(st["audits"]["total_runs"], 1)
-            self.assertEqual(st["audits"]["unique_covered_files"], 1)
-            self.assertIn("bug-audit", st["audits"]["by_lens"])
+            self.assertEqual(st["audits"]["total_tracked_files"], 2)
+            self.assertEqual(st["audits"]["unique_covered_files"], 2)
+            self.assertEqual(st["audits"]["by_lens"]["bug-audit"]["up_to_date_files"], 2)
+            self.assertEqual(st["audits"]["by_lens"]["bug-audit"]["coverage_pct"], 100.0)
             self.assertEqual(st["research"]["entries"], 1)
             self.assertEqual(st["research"]["evidence_items"], 1)
             self.assertEqual(st["research"]["dead_ends_active"], 1)
             self.assertEqual(st["locks"]["active_count"], 1)
+            self.assertEqual(st["experiments"]["active_count"], 1)
             self.assertEqual(st["issues"]["budget_status"], "OK")
+
+            # Editing an audited file immediately reduces live up_to_date_files and coverage_pct
+            (repo / "app.py").write_text("print('modified')\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "app.py"], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "edit app"], check=True)
+
+            st2 = json.loads(run_mallet("status", "--repo", str(repo), "--format", "json").stdout)
+            self.assertEqual(st2["audits"]["by_lens"]["bug-audit"]["up_to_date_files"], 1)
+            self.assertEqual(st2["audits"]["by_lens"]["bug-audit"]["stale_or_deleted_files"], 1)
+            self.assertEqual(st2["audits"]["by_lens"]["bug-audit"]["coverage_pct"], 50.0)
 
 
 if __name__ == "__main__":

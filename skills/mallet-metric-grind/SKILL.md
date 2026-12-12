@@ -19,18 +19,32 @@ description: Continuously optimize a quantitative benchmark, kernel, solver, or 
    # First time (records baseline_commit, allowed_mutable_globs, locked_env):
    python3 <mallet>/tools/mallet.py verify-lock create \
      --run-id <run-id> \
+     verifier.sh tests/oracle_test.py \
      --allow-mutable "src/**" \
      --lock-env CFLAGS RUSTFLAGS PYTHONOPTIMIZE \
-     verifier.sh tests/oracle_test.py
-   # Every iteration BEFORE and AFTER edits (checks locked files, uncommitted + committed diffs since baseline_commit, and locked env vars):
+     --repo <target>
+   # Every iteration BEFORE and AFTER edits (fail-closed: checks locked files, uncommitted + committed diffs since baseline_commit, and locked env vars):
    python3 <mallet>/tools/mallet.py verify-lock check .mallet/locks/<run-id>.lock.json --repo <target>
    ```
    **Hard Rule**: Never modify any locked file, touch files outside `--allow-mutable`, or alter locked build/env flags. Any lock mismatch invalidates the run immediately.
-2. **Check `.mallet/research/` for prior experiments and dead ends** so you never retry failed ideas:
+2. **Initialize or load the disk-backed Ralph experiment ledger** (eliminates fresh-context amnesia across iterations):
+   ```bash
+   # First time:
+   python3 <mallet>/tools/mallet.py experiment init \
+     --run-id <run-id> \
+     --metric <metric-name> \
+     --direction maximize \
+     --plateau-threshold 5 \
+     --island main \
+     --repo <target>
+   # Every fresh-context iteration:
+   python3 <mallet>/tools/mallet.py experiment status --run-id <run-id> --repo <target>
+   ```
+3. **Check `.mallet/research/` for prior experiments and dead ends** so you never retry failed ideas:
    ```bash
    python3 <mallet>/tools/mallet.py research lookup "metric-grind <target-metric>" --repo <target>
    ```
-3. **Record the exact baseline score** by running the locked `verifier.sh` on a clean `HEAD`.
+4. **Record the exact baseline score** by running the locked `verifier.sh` on a clean `HEAD`.
 
 ## 3. Execution Loop
 
@@ -51,13 +65,23 @@ Follow the strict **commit-on-win / reset-on-loss** loop with fresh context per 
        --min-effect-pct 2.0
      ```
      Accept only when `verify-lock compare` exits `0` with `IMPROVED` (reject `INCONCLUSIVE_NOISE` or `REGRESSED`).
-5. **Commit on Win / Reset on Loss**:
-   - **Win** (strictly better metric + oracle green + lock intact): Commit the change with the exact before/after metric in the commit message and update `best_score`.
-   - **Loss or Tie**: Immediately `git checkout -- .` / `git reset --hard` to clean state and log the failed idea in `.mallet/research/` (`dead_ends[]`) with the commit/attempt summary and failure reason.
-6. **3-Tier Plateau Escalation** (after 3–5 consecutive non-improving iterations):
-   - **Tier 1 (Prior-Art Research)**: Run [`mallet-prior-art`](../mallet-prior-art/SKILL.md) to discover fundamentally new algorithms or representations.
-   - **Tier 2 (Island Branch)**: Fork an isolated island branch (MAP-Elites / OpenEvolve style) to explore a structurally different design that may temporarily dip before surpassing the local optimum.
-   - **Tier 3 (Stop & Log Dead Ends)**: When budget ends or all island hypotheses stall, log all dead ends in `.mallet/research/` and stop cleanly.
+5. **Commit on Win / Reset on Loss & Update the Experiment Ledger**:
+   - **Win** (strictly better metric + oracle green + lock intact): Commit the change with the exact before/after metric in the commit message, then record `keep`:
+     ```bash
+     python3 <mallet>/tools/mallet.py experiment record \
+       --run-id <run-id> \
+       --score <score> \
+       --status keep \
+       --commit <short-sha> \
+       --island <island-name> \
+       --hypothesis "<concise hypothesis>" \
+       --repo <target>
+     ```
+   - **Loss, Noise, or Crash**: Immediately `git checkout -- .` / `git reset --hard` to clean state, record `--status revert` (or `crash`) in `mallet experiment record`, and log the failed idea in `.mallet/research/` (`dead_ends[]`) with the commit/attempt summary and failure reason.
+6. **3-Tier Plateau Escalation** (driven deterministically by `mallet experiment status --run-id <run-id>` when `plateau_triggered: true`):
+   - **Tier 1 (`tier1_prior_art`)**: Run [`mallet-prior-art`](../mallet-prior-art/SKILL.md) to discover fundamentally new algorithms or representations.
+   - **Tier 2 (`tier2_island_branch`)**: Fork an isolated island branch (MAP-Elites / OpenEvolve style) and pass `--island <branch-name>` + `--parent-iteration <N>` to `mallet experiment record` to track independent island lineage.
+   - **Tier 3 (`tier3_stop_and_log`)**: When budget ends or all island hypotheses stall, log all dead ends in `.mallet/research/` and stop cleanly.
 
 ## 4. Verification Gate
 

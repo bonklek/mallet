@@ -249,6 +249,53 @@ class TestVerifierLock(unittest.TestCase):
         self.assertEqual(q_big_data["verdict"], "IMPROVED")
         self.assertTrue(q_big_data["interleaved"])
 
+    def test_env_local_scoped_detection_and_fail_closed_baseline_commit(self) -> None:
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.email", "t@example.com"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "config", "user.name", "T"], check=True)
+        (self.repo / ".gitignore").write_text(".env.local\nnode_modules/\n", encoding="utf-8")
+        (self.repo / "src").mkdir()
+        (self.repo / "src" / "kernel.py").write_text("x = 1\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.repo), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "init"], check=True)
+
+        create_res = json.loads(
+            run_mallet(
+                "verify-lock", "create", "--run-id", "failclosed-1",
+                "bench/verifier.sh", "--allow-mutable", "src/kernel.py",
+                "--repo", str(self.repo), "--format", "json",
+            ).stdout
+        )
+        lockfile = Path(create_res["lockfile_abs"])
+
+        # Ignored node_modules/ should NOT trigger; ignored .env.local MUST trigger
+        (self.repo / "node_modules").mkdir()
+        (self.repo / "node_modules" / "pkg.js").write_text("module.exports=1\n", encoding="utf-8")
+        ok_nm = run_mallet("verify-lock", "check", str(lockfile), "--format", "json")
+        self.assertTrue(json.loads(ok_nm.stdout)["ok"])
+
+        (self.repo / ".env.local").write_text("FAST_HACK=1\n", encoding="utf-8")
+        bad_env = run_mallet("verify-lock", "check", str(lockfile), "--format", "json", check=False)
+        self.assertEqual(bad_env.returncode, 2)
+        env_v = json.loads(bad_env.stdout)["violations"]
+        self.assertTrue(any(v["path"] == ".env.local" and v["reason"] == "env_override_outside_mutable_allowlist" for v in env_v))
+        (self.repo / ".env.local").unlink()
+
+        # Unreachable baseline_commit fails closed unless --allow-missing-baseline is passed
+        lock_data = json.loads(lockfile.read_text(encoding="utf-8"))
+        lock_data["baseline_commit"] = "deadbeef" * 5
+        lockfile.write_text(json.dumps(lock_data, indent=2), encoding="utf-8")
+
+        fc_proc = run_mallet("verify-lock", "check", str(lockfile), "--format", "json", check=False)
+        self.assertEqual(fc_proc.returncode, 2)
+        self.assertTrue(any(v["reason"] == "baseline_commit_unreachable" for v in json.loads(fc_proc.stdout)["violations"]))
+
+        allow_proc = run_mallet(
+            "verify-lock", "check", str(lockfile), "--allow-missing-baseline", "--format", "json"
+        )
+        self.assertEqual(allow_proc.returncode, 0)
+        self.assertTrue(json.loads(allow_proc.stdout)["ok"])
+
 
 class TestIssueValidator(unittest.TestCase):
     def setUp(self) -> None:
@@ -472,6 +519,97 @@ Passing discount=150 produces a negative invoice total (-50).
         self.assertFalse(val_data["valid"])
         self.assertEqual(val_data["semantic_overlaps"][0]["source"], "forge")
         self.assertEqual(val_data["semantic_overlaps"][0]["number"], 42)
+
+    def test_issue_claim_release_and_open_pr_collision(self) -> None:
+        issue_path = self.repo / ".mallet" / "issues" / "task-001.json"
+        issue_path.write_text(
+            json.dumps(
+                {
+                    "lens": "bug-audit",
+                    "scope": ["src/auth.py"],
+                    "evidence": "Null dereference on empty header",
+                    "acceptance_criteria": ["Handle missing header safely"],
+                    "verification_command": "pytest tests/test_auth.py",
+                    "fingerprint": "bug-audit:auth:fp-claim001",
+                }
+            ),
+            encoding="utf-8",
+        )
+        prs_file = self.repo / "open_prs.json"
+        prs_file.write_text(
+            json.dumps(
+                [
+                    {
+                        "number": 77,
+                        "title": "Refactor auth middleware",
+                        "headRefName": "fix/auth-mw",
+                        "url": "https://github.com/org/repo/pull/77",
+                        "files": [{"path": "src/auth.py"}],
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+        # Open-PR collision caught in both issue validate and issue claim
+        val_pr = run_mallet(
+            "issue", "validate", str(issue_path), "--prs-json", str(prs_file),
+            "--repo", str(self.repo), "--format", "json", check=False,
+        )
+        self.assertEqual(val_pr.returncode, 1)
+        self.assertEqual(json.loads(val_pr.stdout)["pr_collisions"][0]["number"], 77)
+
+        claim_pr = run_mallet(
+            "issue", "claim", str(issue_path), "--worker", "worker-a",
+            "--prs-json", str(prs_file), "--repo", str(self.repo), "--format", "json", check=False,
+        )
+        self.assertEqual(claim_pr.returncode, 2)
+        self.assertEqual(json.loads(claim_pr.stdout)["status"], "OPEN_PR_COLLISION")
+
+        # Claim succeeds when no PR collision
+        c1 = json.loads(
+            run_mallet(
+                "issue", "claim", str(issue_path), "--worker", "worker-a",
+                "--lease-minutes", "60", "--repo", str(self.repo), "--format", "json",
+            ).stdout
+        )
+        self.assertTrue(c1["ok"])
+        self.assertEqual(c1["claim"]["claimed_by"], "worker-a")
+
+        # Second worker blocked with LEASE_HELD
+        c2 = run_mallet(
+            "issue", "claim", str(issue_path), "--worker", "worker-b",
+            "--repo", str(self.repo), "--format", "json", check=False,
+        )
+        self.assertEqual(c2.returncode, 2)
+        self.assertEqual(json.loads(c2.stdout)["status"], "LEASE_HELD")
+
+        # Expire lease manually -> worker-b can reclaim
+        doc = json.loads(issue_path.read_text(encoding="utf-8"))
+        doc["claim"]["lease_expires_at"] = "2020-01-01T00:00:00Z"
+        issue_path.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+
+        c3 = json.loads(
+            run_mallet(
+                "issue", "claim", str(issue_path), "--worker", "worker-b",
+                "--repo", str(self.repo), "--format", "json",
+            ).stdout
+        )
+        self.assertTrue(c3["ok"])
+        self.assertEqual(c3["claim"]["claimed_by"], "worker-b")
+
+        # Release clears lease and records pr_url
+        rel = json.loads(
+            run_mallet(
+                "issue", "release", str(issue_path), "--worker", "worker-b",
+                "--pr-url", "https://github.com/org/repo/pull/88",
+                "--repo", str(self.repo), "--format", "json",
+            ).stdout
+        )
+        self.assertTrue(rel["ok"])
+        after = json.loads(issue_path.read_text(encoding="utf-8"))
+        self.assertEqual(after["claim"]["pr_url"], "https://github.com/org/repo/pull/88")
+        self.assertNotIn("claimed_by", after["claim"])
 
 
 if __name__ == "__main__":

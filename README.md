@@ -17,7 +17,8 @@
    ```bash
    python3 <mallet>/tools/mallet.py init --repo /path/to/target-repo
    ```
-   This scaffolds `.mallet/{audits,research,locks,issues}` and `.mallet/config.json`.
+   This scaffolds `.mallet/{audits,research,locks,issues,experiments}` and `.mallet/config.json`.
+   > Want a copy-pasteable end-to-end example? Follow [`docs/walkthrough.md`](docs/walkthrough.md) (both Exhaustible Lens and Continuous Metric Grinder cycles in Zero-Pollution `--state-dir` mode).
 3. **Give your agent or swarm its entrypoint**:
    - Point agents at [`AGENTS.md`](AGENTS.md) and start with [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md).
    - For multi-agent queues, add [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md).
@@ -33,6 +34,11 @@
 
 ### Zero-Pollution Mode (`--state-dir`)
 If your target repository forbids committing `.mallet/` files into `main`, pass `--state-dir PATH` (or set `export MALLET_STATE_DIR=/path/to/state`) to any `mallet.py` command—pointing either to a local directory or a separate git worktree on an orphan branch (`mallet-state`). Your target repo's `git status --porcelain` stays completely clean.
+
+### Out-of-Band CI Enforcement
+Do not rely solely on self-policed checks inside an agent's writable workspace. Drop in Mallet's external verification templates so locks, provenance trailers, and stale dead ends are enforced out-of-band:
+- **GitHub Actions PR Gate**: [`templates/ci/mallet-verify.yml`](templates/ci/mallet-verify.yml) — runs `mallet status`, fail-closed `mallet verify-lock check`, `mallet research check-stale`, and `Mallet-*` trailer checks on pull requests.
+- **Git Pre-Push Hook**: [`templates/ci/pre-push-mallet.sh`](templates/ci/pre-push-mallet.sh) — copy to `.git/hooks/pre-push` for local pre-push enforcement.
 
 ## Core Principles
 
@@ -75,15 +81,21 @@ python3 <mallet>/tools/mallet.py research lookup <query> [--all] [--repo PATH] [
 python3 <mallet>/tools/mallet.py research add ...
 python3 <mallet>/tools/mallet.py research reindex [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py research check-stale [--max-age-days 90] [--repo PATH] [--state-dir PATH]
-python3 <mallet>/tools/mallet.py verify-lock create --run-id <id> [--allow-mutable GLOB...] [--lock-env VAR...] <files...>
-python3 <mallet>/tools/mallet.py verify-lock check <lockfile> [--repo PATH]
+python3 <mallet>/tools/mallet.py verify-lock create --run-id <id> <files...> [--allow-mutable GLOB...] [--lock-env VAR...] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py verify-lock check <lockfile> [--allow-missing-baseline] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py verify-lock compare --baseline <json> --candidate <json> [--min-runs 5] [--min-effect-pct 2.0]
-python3 <mallet>/tools/mallet.py issue validate <issue-file> [--forge-json PATH] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py experiment init --run-id <id> --metric <name> --direction maximize|minimize [--plateau-threshold 5] [--island main] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py experiment record --run-id <id> --score <float> --status keep|revert|crash [--commit SHA] [--island NAME] [--parent-iteration N] [--hypothesis TEXT] [--notes TEXT] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py experiment status --run-id <id> [--format text|json] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py issue validate <issue-file> [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue budget-check [--forge-json PATH] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py issue claim <issue-file> --worker <id> [--lease-minutes 60] [--prs-json PATH] [--force-expired] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py issue release <issue-file> --worker <id> [--pr-url URL] [--repo PATH] [--state-dir PATH]
 ```
 
 ## Documentation & Research Foundations
 
+- [`docs/walkthrough.md`](docs/walkthrough.md) — Copy-pasteable end-to-end walkthroughs (Exhaustible Lens + Continuous Metric Grinder in Zero-Pollution mode).
 - [`docs/architecture.md`](docs/architecture.md) — Archetypes, 11-lens taxonomy, and Multiplayer Dual-Mode state machine.
 - [`docs/audit-provenance.md`](docs/audit-provenance.md) — `Mallet-*` git trailers, `refs/notes/mallet`, and blob-SHA incremental scanning.
 - [`docs/remispec-research-format.md`](docs/remispec-research-format.md) — Canonical `.mallet/research/` schema, dead-end logging, and dedup workflow.

@@ -10,13 +10,14 @@ description: Systematically inject small semantic mutations into unaudited or mo
 - **Trigger**: Hardening test suites that have high line coverage but weak assertions, verifying critical business logic, or resolving `mutation-test` issues.
 - **Archetype**: Exhaustible / Discovery.
 - **Scope**: Conditional boundary flips (`<` ↔ `<=`), boolean inversions, arithmetic/off-by-one mutations, return-value perturbations, dropped error checks, and removed state updates. Exclude equivalent mutants (mutations that produce identical observable behavior).
-- **Reference**: [`docs/audit-provenance.md`](../../docs/audit-provenance.md), [`docs/learnings/formal-verification.md`](../../docs/learnings/formal-verification.md).
+- **Reference**: [`docs/audit-provenance.md`](../../docs/audit-provenance.md), [`docs/learnings/formal-verification.md`](../../docs/learnings/formal-verification.md), [`templates/lenses/mutation-plan-starter.md`](../../templates/lenses/mutation-plan-starter.md).
 
 ## 2. Pre-flight
 
-1. **Scan for unaudited or modified source files**:
+1. **Check cross-lens status and scan for unaudited or modified source files** (use `--path` to scope to a monorepo subtree):
    ```bash
-   python3 <mallet>/tools/mallet.py scan --lens mutation-test --repo <target> --limit 10
+   python3 <mallet>/tools/mallet.py status --repo <target>
+   python3 <mallet>/tools/mallet.py scan --lens mutation-test --path src/ --repo <target> --limit 10
    ```
 2. **Check shared research** for known equivalent-mutant patterns or intentionally untested glue code:
    ```bash
@@ -27,7 +28,7 @@ description: Systematically inject small semantic mutations into unaudited or mo
 ## 3. Execution Loop
 
 1. **Select one bounded source file** (or 1–3 critical functions) in a fresh context (Ralph hygiene).
-2. **Generate candidate mutants** (using the repo's mutation tester such as `mutmut`, `stryker`, `cargo-mutants`, or manual targeted single-operator mutations on critical branches).
+2. **Generate candidate mutants** (using [`templates/lenses/mutation-plan-starter.md`](../../templates/lenses/mutation-plan-starter.md) and the repo's mutation tester such as `mutmut`, `stryker`, `cargo-mutants`, or manual targeted single-operator mutations on critical branches).
 3. **Run the test suite against each mutant**:
    - **Killed**: Tests fail → existing coverage is strong.
    - **Survived**: Tests still pass → inspect whether the mutant is *equivalent* or a real test gap (or even a latent bug!).
@@ -44,7 +45,7 @@ A `mutation-test` change is **ONLY** accepted when ALL of the following hold:
 - **Mutant Killed**: The newly added or strengthened test demonstrably **fails** when the target mutant is applied and **passes** on unmodified production code.
 - **Zero Production Regressions**: Production code is unchanged (unless a real latent bug was uncovered and fixed with its own repro test) and the full test suite passes.
 - **Non-Trivial Assertion**: Tests validate meaningful behavioral invariants, not tautologies or mock-echoes.
-- *(In Generation Mode)*: Filed test-gap issues specify the exact surviving mutant, line/branch, and pass `python3 <mallet>/tools/mallet.py issue validate <issue-file> --repo <target>`.
+- *(In Generation Mode)*: Filed test-gap issues specify the exact surviving mutant, line/branch, and pass `python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>`.
 
 ## 5. Provenance & Multiplayer Exit
 

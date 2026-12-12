@@ -1,0 +1,272 @@
+"""Persistent Ralph-mode experiment and island-branch ledger (`mallet experiment`)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from . import MALLET_VERSION
+from .git_audit import (
+    _display_path,
+    atomic_write_json,
+    resolve_repo_root,
+    resolve_state_dir,
+    run_git,
+    state_lock,
+    utc_now_iso,
+)
+
+VALID_DIRECTIONS = ("maximize", "minimize")
+VALID_ITERATION_STATUSES = ("keep", "revert", "crash")
+
+
+def _experiments_dir(repo: Path, state_dir: Path | None = None) -> Path:
+    return resolve_state_dir(repo, state_dir) / "experiments"
+
+
+def _ledger_path(repo: Path, run_id: str, state_dir: Path | None = None) -> Path:
+    return _experiments_dir(repo, state_dir=state_dir) / f"{run_id}.json"
+
+
+def _is_strictly_better(score: float, best: float | None, direction: str) -> bool:
+    if best is None:
+        return True
+    if direction == "maximize":
+        return score > best
+    return score < best
+
+
+def _compute_escalation(consecutive: int, threshold: int) -> tuple[bool, str]:
+    if consecutive < threshold:
+        return False, "continue"
+    if consecutive < 2 * threshold:
+        return True, "tier1_prior_art"
+    if consecutive < 3 * threshold:
+        return True, "tier2_island_branch"
+    return True, "tier3_stop_and_log"
+
+
+def init_experiment(
+    run_id: str,
+    metric: str,
+    direction: str,
+    plateau_threshold: int = 5,
+    island: str = "main",
+    repo: Path | None = None,
+    state_dir: Path | None = None,
+) -> dict[str, Any]:
+    if direction not in VALID_DIRECTIONS:
+        raise ValueError(f"direction must be one of {VALID_DIRECTIONS}, got {direction!r}")
+    if plateau_threshold < 1:
+        raise ValueError("plateau_threshold must be >= 1.")
+    if not metric.strip():
+        raise ValueError("metric name must be non-empty.")
+
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    path = _ledger_path(root, run_id, state_dir=resolved_state)
+
+    with state_lock(resolved_state, "experiments"):
+        if path.is_file():
+            raise ValueError(f"Experiment ledger already exists for run_id '{run_id}': {path}")
+        now = utc_now_iso()
+        ledger: dict[str, Any] = {
+            "version": MALLET_VERSION,
+            "run_id": run_id,
+            "metric": metric.strip(),
+            "direction": direction,
+            "plateau_threshold": plateau_threshold,
+            "default_island": island.strip() or "main",
+            "best_score": None,
+            "best_commit": None,
+            "best_iteration": None,
+            "consecutive_non_improving": 0,
+            "plateau_triggered": False,
+            "recommended_escalation": "continue",
+            "islands": {
+                (island.strip() or "main"): {
+                    "best_score": None,
+                    "best_commit": None,
+                    "best_iteration": None,
+                    "iterations_count": 0,
+                    "consecutive_non_improving": 0,
+                }
+            },
+            "iterations": [],
+            "created_at": now,
+            "updated_at": now,
+        }
+        atomic_write_json(path, ledger)
+
+    return {
+        "ok": True,
+        "run_id": run_id,
+        "path": _display_path(path, root),
+        "ledger": ledger,
+    }
+
+
+def record_experiment(
+    run_id: str,
+    score: float,
+    status: str,
+    commit_sha: str | None = None,
+    island: str | None = None,
+    parent_iteration: int | None = None,
+    hypothesis: str | None = None,
+    notes: str | None = None,
+    repo: Path | None = None,
+    state_dir: Path | None = None,
+) -> dict[str, Any]:
+    if status not in VALID_ITERATION_STATUSES:
+        raise ValueError(f"status must be one of {VALID_ITERATION_STATUSES}, got {status!r}")
+
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    path = _ledger_path(root, run_id, state_dir=resolved_state)
+
+    with state_lock(resolved_state, "experiments"):
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"Experiment ledger not found for run_id '{run_id}'. Run `mallet experiment init` first."
+            )
+        ledger = json.loads(path.read_text(encoding="utf-8"))
+        direction = ledger["direction"]
+        threshold = int(ledger.get("plateau_threshold", 5))
+        resolved_island = (island or ledger.get("default_island") or "main").strip()
+
+        resolved_commit = commit_sha
+        if resolved_commit is None:
+            head_proc = run_git(root, ["rev-parse", "HEAD"], check=False)
+            resolved_commit = head_proc.stdout.strip() if head_proc.returncode == 0 else None
+
+        iteration_num = len(ledger.get("iterations", [])) + 1
+        now = utc_now_iso()
+
+        # Global best tracking (only 'keep' iterations can establish a new best)
+        improved_global = status == "keep" and _is_strictly_better(score, ledger.get("best_score"), direction)
+        if improved_global:
+            ledger["best_score"] = score
+            ledger["best_commit"] = resolved_commit
+            ledger["best_iteration"] = iteration_num
+            ledger["consecutive_non_improving"] = 0
+        else:
+            ledger["consecutive_non_improving"] = int(ledger.get("consecutive_non_improving", 0)) + 1
+
+        plateau_triggered, escalation = _compute_escalation(ledger["consecutive_non_improving"], threshold)
+        ledger["plateau_triggered"] = plateau_triggered
+        ledger["recommended_escalation"] = escalation
+
+        # Per-island tracking
+        islands = ledger.setdefault("islands", {})
+        isl = islands.setdefault(
+            resolved_island,
+            {
+                "best_score": None,
+                "best_commit": None,
+                "best_iteration": None,
+                "iterations_count": 0,
+                "consecutive_non_improving": 0,
+            },
+        )
+        isl["iterations_count"] = int(isl.get("iterations_count", 0)) + 1
+        improved_island = status == "keep" and _is_strictly_better(score, isl.get("best_score"), direction)
+        if improved_island:
+            isl["best_score"] = score
+            isl["best_commit"] = resolved_commit
+            isl["best_iteration"] = iteration_num
+            isl["consecutive_non_improving"] = 0
+        else:
+            isl["consecutive_non_improving"] = int(isl.get("consecutive_non_improving", 0)) + 1
+
+        record: dict[str, Any] = {
+            "iteration": iteration_num,
+            "recorded_at": now,
+            "score": float(score),
+            "status": status,
+            "commit": resolved_commit,
+            "island": resolved_island,
+            "parent_iteration": parent_iteration,
+            "hypothesis": hypothesis,
+            "notes": notes,
+            "improved": improved_global,
+        }
+        ledger.setdefault("iterations", []).append(record)
+        ledger["updated_at"] = now
+        atomic_write_json(path, ledger)
+
+    return {
+        "ok": True,
+        "run_id": run_id,
+        "path": _display_path(path, root),
+        "iteration": record,
+        "best_score": ledger["best_score"],
+        "best_commit": ledger["best_commit"],
+        "best_iteration": ledger["best_iteration"],
+        "consecutive_non_improving": ledger["consecutive_non_improving"],
+        "plateau_triggered": ledger["plateau_triggered"],
+        "recommended_escalation": ledger["recommended_escalation"],
+        "islands": ledger["islands"],
+    }
+
+
+def get_experiment_status(
+    run_id: str,
+    repo: Path | None = None,
+    state_dir: Path | None = None,
+) -> dict[str, Any]:
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    path = _ledger_path(root, run_id, state_dir=resolved_state)
+    if not path.is_file():
+        raise FileNotFoundError(f"Experiment ledger not found for run_id '{run_id}': {path}")
+    ledger = json.loads(path.read_text(encoding="utf-8"))
+    return {
+        "ok": True,
+        "run_id": ledger["run_id"],
+        "path": _display_path(path, root),
+        "metric": ledger["metric"],
+        "direction": ledger["direction"],
+        "plateau_threshold": ledger["plateau_threshold"],
+        "total_iterations": len(ledger.get("iterations", [])),
+        "best_score": ledger["best_score"],
+        "best_commit": ledger["best_commit"],
+        "best_iteration": ledger["best_iteration"],
+        "consecutive_non_improving": ledger["consecutive_non_improving"],
+        "plateau_triggered": ledger["plateau_triggered"],
+        "recommended_escalation": ledger["recommended_escalation"],
+        "islands": ledger["islands"],
+        "updated_at": ledger["updated_at"],
+    }
+
+
+def list_experiments(
+    repo: Path | None = None,
+    state_dir: Path | None = None,
+) -> list[dict[str, Any]]:
+    root = resolve_repo_root(repo, require_git=False)
+    exp_dir = _experiments_dir(root, state_dir=state_dir)
+    if not exp_dir.is_dir():
+        return []
+    summaries: list[dict[str, Any]] = []
+    for path in sorted(exp_dir.glob("*.json")):
+        try:
+            ledger = json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            continue
+        if not isinstance(ledger, dict) or not ledger.get("run_id"):
+            continue
+        summaries.append(
+            {
+                "run_id": ledger["run_id"],
+                "metric": ledger.get("metric"),
+                "direction": ledger.get("direction"),
+                "total_iterations": len(ledger.get("iterations", [])),
+                "best_score": ledger.get("best_score"),
+                "plateau_triggered": bool(ledger.get("plateau_triggered", False)),
+                "recommended_escalation": ledger.get("recommended_escalation", "continue"),
+                "islands_count": len(ledger.get("islands", {})),
+            }
+        )
+    return summaries

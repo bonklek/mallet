@@ -9,8 +9,15 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .experiment_ledger import (
+    VALID_DIRECTIONS,
+    VALID_ITERATION_STATUSES,
+    get_experiment_status,
+    init_experiment,
+    record_experiment,
+)
 from .git_audit import GitError, init_repo, record_audit, scan_repo
-from .issue_validator import check_issue_budget, validate_issue
+from .issue_validator import check_issue_budget, claim_issue, release_issue, validate_issue
 from .research_dedup import (
     VALID_DEAD_END_STATUSES,
     VALID_STATUSES,
@@ -136,6 +143,8 @@ def _render_lock_check_text(data: dict[str, Any]) -> str:
     for v in data["violations"]:
         if v["reason"] == "env_changed":
             lines.append(f"  [env_changed] {v['env_var']} (expected={v['expected']!r}, actual={v['actual']!r})")
+        elif v["reason"] == "baseline_commit_unreachable":
+            lines.append(f"  [baseline_commit_unreachable] {v['baseline_commit']}: {v.get('message', '')}")
         elif "allowlist" in v["reason"]:
             lines.append(f"  [{v['reason']}] {v['path']}")
         else:
@@ -163,21 +172,67 @@ def _render_issue_budget_text(data: dict[str, Any]) -> str:
     )
 
 
+def _render_issue_claim_text(data: dict[str, Any]) -> str:
+    if data["ok"]:
+        c = data["claim"]
+        return f"CLAIMED: {data['path']} by {c['claimed_by']} until {c['lease_expires_at']}"
+    if data["status"] == "LEASE_HELD":
+        c = data["claim"]
+        return f"LEASE_HELD: {data['path']} held by {c['claimed_by']} until {c['lease_expires_at']}"
+    return f"{data['status']}: {data['path']} ({len(data.get('pr_collisions', []))} open PR collision(s))"
+
+
+def _render_issue_release_text(data: dict[str, Any]) -> str:
+    if data["ok"]:
+        extra = f" (pr_url={data['pr_url']})" if data.get("pr_url") else ""
+        return f"RELEASED: {data['path']} by {data['worker']}{extra}"
+    return f"{data['status']}: {data['path']}"
+
+
+def _render_experiment_init_text(data: dict[str, Any]) -> str:
+    lg = data["ledger"]
+    return (
+        f"Initialized experiment ledger {data['path']} "
+        f"(run_id={data['run_id']}, metric={lg['metric']}, direction={lg['direction']})"
+    )
+
+
+def _render_experiment_record_text(data: dict[str, Any]) -> str:
+    it = data["iteration"]
+    return (
+        f"Recorded iteration #{it['iteration']} (island={it['island']}, score={it['score']}, status={it['status']}): "
+        f"best={data['best_score']}, streak={data['consecutive_non_improving']}, "
+        f"escalation={data['recommended_escalation']}"
+    )
+
+
+def _render_experiment_status_text(data: dict[str, Any]) -> str:
+    return (
+        f"Experiment {data['run_id']} ({data['metric']} {data['direction']}): "
+        f"iterations={data['total_iterations']}, best={data['best_score']} (iter #{data['best_iteration']}), "
+        f"streak={data['consecutive_non_improving']}/{data['plateau_threshold']}, "
+        f"plateau={data['plateau_triggered']}, escalation={data['recommended_escalation']}"
+    )
+
+
 def _render_status_text(data: dict[str, Any]) -> str:
     a = data["audits"]
     r = data["research"]
     lk = data["locks"]
+    exp = data["experiments"]
     iss = data["issues"]
     lines = [
         f"Mallet status (repo={data['repo']}, state_dir={data['state_dir']})",
-        f"  Audits:   {a['total_runs']} run(s), {a['unique_covered_files']} unique covered file(s)",
-        f"  Research: {r['entries']} entry(ies), {r['evidence_items']} evidence, {r['dead_ends_active']} active / {r['dead_ends_stale']} stale dead_ends",
-        f"  Locks:    {lk['active_count']} active verifier lock(s)",
-        f"  Issues:   {iss['open_count']}/{iss['max_open']} ({iss['budget_status']})",
+        f"  Audits:      {a['total_runs']} run(s), {a['unique_covered_files']}/{a['total_tracked_files']} live tracked file(s) up-to-date",
+        f"  Research:    {r['entries']} entry(ies), {r['evidence_items']} evidence, {r['dead_ends_active']} active / {r['dead_ends_stale']} stale dead_ends",
+        f"  Locks:       {lk['active_count']} active verifier lock(s)",
+        f"  Experiments: {exp['active_count']} active ledger(s)",
+        f"  Issues:      {iss['open_count']}/{iss['max_open']} ({iss['budget_status']})",
     ]
     for lens, info in a["by_lens"].items():
         lines.append(
-            f"    - {lens}: {info['runs']} run(s), {info['covered_files']} file(s), v{info['max_lens_version']}"
+            f"    - {lens}: {info['up_to_date_files']}/{info['total_tracked_files']} ({info['coverage_pct']}%), "
+            f"{info['runs']} run(s), v{info['max_lens_version']}"
         )
     return "\n".join(lines)
 
@@ -215,7 +270,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common_state_args(p_init)
 
     # mallet status
-    p_status = subparsers.add_parser("status", help="Show cross-lens audit coverage, research, locks, and issue budget.")
+    p_status = subparsers.add_parser("status", help="Show cross-lens audit coverage, research, locks, experiments, and issue budget.")
     p_status.add_argument("--max-age-days", type=int, default=90, help="Stale dead-end age threshold (default: 90).")
     _add_common_state_args(p_status)
 
@@ -330,6 +385,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_vl_check = vl_sub.add_parser("check", help="Verify locked files, mutable allowlist, and env vars against a lockfile.")
     p_vl_check.add_argument("lockfile", type=Path, help="Path to lockfile JSON.")
+    p_vl_check.add_argument(
+        "--allow-missing-baseline",
+        action="store_true",
+        help="Allow check to proceed if baseline_commit is unreachable (shallow clone/rebase).",
+    )
     _add_common_state_args(p_vl_check)
 
     p_vl_cmp = vl_sub.add_parser("compare", help="Compare baseline vs candidate benchmark JSON using median+MAD+IQR.")
@@ -340,22 +400,64 @@ def build_parser() -> argparse.ArgumentParser:
     p_vl_cmp.add_argument("--direction", choices=("minimize", "maximize"), default=None)
     p_vl_cmp.add_argument("--format", choices=("text", "json"), default="text")
 
+    # mallet experiment
+    p_exp = subparsers.add_parser("experiment", help="Manage persistent Ralph-mode experiment and island ledgers.")
+    exp_sub = p_exp.add_subparsers(dest="exp_cmd", required=True)
+
+    p_exp_init = exp_sub.add_parser("init", help="Initialize an experiment ledger for a continuous hillclimb run.")
+    p_exp_init.add_argument("--run-id", required=True, help="Unique experiment run ID.")
+    p_exp_init.add_argument("--metric", required=True, help="Target scalar metric name.")
+    p_exp_init.add_argument("--direction", choices=VALID_DIRECTIONS, required=True)
+    p_exp_init.add_argument("--plateau-threshold", type=int, default=5, help="Consecutive non-improving iterations before plateau (default: 5).")
+    p_exp_init.add_argument("--island", default="main", help="Initial island branch name (default: main).")
+    _add_common_state_args(p_exp_init)
+
+    p_exp_rec = exp_sub.add_parser("record", help="Record an iteration outcome in an experiment ledger.")
+    p_exp_rec.add_argument("--run-id", required=True, help="Experiment run ID.")
+    p_exp_rec.add_argument("--score", type=float, required=True, help="Measured scalar score.")
+    p_exp_rec.add_argument("--status", choices=VALID_ITERATION_STATUSES, required=True)
+    p_exp_rec.add_argument("--commit", default=None, help="Associated commit SHA (defaults to HEAD).")
+    p_exp_rec.add_argument("--island", default=None, help="Island branch name.")
+    p_exp_rec.add_argument("--parent-iteration", type=int, default=None, help="Parent iteration number.")
+    p_exp_rec.add_argument("--hypothesis", default=None, help="Short hypothesis tested in this iteration.")
+    p_exp_rec.add_argument("--notes", default=None, help="Additional notes.")
+    _add_common_state_args(p_exp_rec)
+
+    p_exp_st = exp_sub.add_parser("status", help="Inspect current best score, streak, plateau, and islands.")
+    p_exp_st.add_argument("--run-id", required=True, help="Experiment run ID.")
+    _add_common_state_args(p_exp_st)
+
     # mallet issue
-    p_iss = subparsers.add_parser("issue", help="Validate multiplayer hillclimb issues and check open-issue budgets.")
+    p_iss = subparsers.add_parser("issue", help="Validate issues, check budgets, and manage multiplayer claim leases.")
     iss_sub = p_iss.add_subparsers(dest="issue_cmd", required=True)
 
-    p_iss_val = iss_sub.add_parser("validate", help="Validate issue markdown/JSON fields, fingerprint, and semantic overlap.")
+    p_iss_val = iss_sub.add_parser("validate", help="Validate issue fields, fingerprint, semantic overlap, and open-PR collisions.")
     p_iss_val.add_argument("issue_file", type=Path, help="Path to issue .md or .json file.")
     p_iss_val.add_argument("--issues-dir", type=Path, default=None, help="Directory of existing issues to check.")
-    p_iss_val.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues (e.g. from `gh issue list --json`).")
+    p_iss_val.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues (`gh issue list --json`).")
+    p_iss_val.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs (`gh pr list --json`).")
     _add_common_state_args(p_iss_val)
 
     p_iss_budget = iss_sub.add_parser("budget-check", help="Check whether open issue count has reached max_open cap.")
     p_iss_budget.add_argument("--max-open", type=int, default=None, help="Maximum allowed open issues (default from config: 15).")
     p_iss_budget.add_argument("--open-count", type=int, default=None, help="Explicit current open issue count.")
     p_iss_budget.add_argument("--issues-dir", type=Path, default=None, help="Directory to count open issues in.")
-    p_iss_budget.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues (e.g. from `gh issue list --json`).")
+    p_iss_budget.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues (`gh issue list --json`).")
     _add_common_state_args(p_iss_budget)
+
+    p_iss_claim = iss_sub.add_parser("claim", help="Atomically claim a JSON issue with a timed lease and open-PR collision check.")
+    p_iss_claim.add_argument("issue_file", type=Path, help="Path to issue .json file.")
+    p_iss_claim.add_argument("--worker", required=True, help="Worker / agent identifier.")
+    p_iss_claim.add_argument("--lease-minutes", type=int, default=60, help="Lease TTL in minutes (default: 60).")
+    p_iss_claim.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs (`gh pr list --json`).")
+    p_iss_claim.add_argument("--force-expired", action="store_true", help="Override an existing lease.")
+    _add_common_state_args(p_iss_claim)
+
+    p_iss_rel = iss_sub.add_parser("release", help="Release a claimed JSON issue lease and optionally record pr_url.")
+    p_iss_rel.add_argument("issue_file", type=Path, help="Path to issue .json file.")
+    p_iss_rel.add_argument("--worker", required=True, help="Worker / agent identifier holding the lease.")
+    p_iss_rel.add_argument("--pr-url", default=None, help="Optional PR URL implementing this issue.")
+    _add_common_state_args(p_iss_rel)
 
     return parser
 
@@ -490,7 +592,11 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
 
             if args.lock_cmd == "check":
-                res = check_lock(lockfile=args.lockfile, repo=args.repo)
+                res = check_lock(
+                    lockfile=args.lockfile,
+                    repo=args.repo,
+                    allow_missing_baseline=args.allow_missing_baseline,
+                )
                 _emit(res, args.format, _render_lock_check_text)
                 return 0 if res["ok"] else 2
 
@@ -505,6 +611,45 @@ def main(argv: list[str] | None = None) -> int:
                 _emit(res, args.format, _render_lock_compare_text)
                 return 0 if res["ok"] else 2
 
+        if args.command == "experiment":
+            if args.exp_cmd == "init":
+                res = init_experiment(
+                    run_id=args.run_id,
+                    metric=args.metric,
+                    direction=args.direction,
+                    plateau_threshold=args.plateau_threshold,
+                    island=args.island,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_experiment_init_text)
+                return 0
+
+            if args.exp_cmd == "record":
+                res = record_experiment(
+                    run_id=args.run_id,
+                    score=args.score,
+                    status=args.status,
+                    commit_sha=args.commit,
+                    island=args.island,
+                    parent_iteration=args.parent_iteration,
+                    hypothesis=args.hypothesis,
+                    notes=args.notes,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_experiment_record_text)
+                return 0
+
+            if args.exp_cmd == "status":
+                res = get_experiment_status(
+                    run_id=args.run_id,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_experiment_status_text)
+                return 0
+
         if args.command == "issue":
             if args.issue_cmd == "validate":
                 res = validate_issue(
@@ -513,6 +658,7 @@ def main(argv: list[str] | None = None) -> int:
                     issues_dir=args.issues_dir,
                     state_dir=state_dir,
                     forge_json=args.forge_json,
+                    prs_json=args.prs_json,
                 )
                 _emit(res, args.format, _render_issue_validate_text)
                 return 0 if res["valid"] else 1
@@ -527,6 +673,30 @@ def main(argv: list[str] | None = None) -> int:
                     forge_json=args.forge_json,
                 )
                 _emit(res, args.format, _render_issue_budget_text)
+                return 0 if res["ok"] else 2
+
+            if args.issue_cmd == "claim":
+                res = claim_issue(
+                    issue_file=args.issue_file,
+                    worker=args.worker,
+                    lease_minutes=args.lease_minutes,
+                    prs_json=args.prs_json,
+                    force_expired=args.force_expired,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_issue_claim_text)
+                return 0 if res["ok"] else 2
+
+            if args.issue_cmd == "release":
+                res = release_issue(
+                    issue_file=args.issue_file,
+                    worker=args.worker,
+                    pr_url=args.pr_url,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_issue_release_text)
                 return 0 if res["ok"] else 2
 
     except (GitError, ValueError, FileNotFoundError) as exc:

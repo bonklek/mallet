@@ -28,11 +28,12 @@ Ralph mode (popularized by Geoffrey Huntley's Ralph Wiggum loop) treats an auton
 ## Concrete Patterns Mallet Adopts
 
 1. **Git-Trailer Incrementalism Instead of Session Memory**: Rather than relying on an agent remembering which files it audited 40 turns ago, `mallet scan --lens <lens>` reconstructs exact audit coverage from git history (`Mallet-*` trailers + `.mallet/audits/<run-id>.json` blob SHAs). A brand-new context immediately knows the exact delta of `never_audited` and `modified_since_audit` files.
-2. **Scoped Single-Lens, Single-Target Iterations**: Every `mallet` skill (`mallet-bug-audit`, `mallet-security`, `mallet-efficiency`, etc.) enforces working on one bounded slice per iteration, committing a clean, self-contained PR/commit, and handing off cleanly.
-3. **Structured "Signs" via Remispec Research**: Instead of bloating `AGENTS.md` into a 2,000-line dumping ground, `mallet` splits signs by scope:
+2. **Disk-Backed Experiment & Island Ledger for Continuous Grinders**: Exhaustible lenses reconstruct state from `.mallet/audits/`, while continuous metric grinders (`mallet-metric-grind`, `mallet-math-proof`) persist iteration state in `.mallet/experiments/<run-id>.json` (schema: [experiment-ledger.schema.json](../../schemas/experiment-ledger.schema.json)) via `mallet experiment init|record|status`. Every fresh Ralph iteration deterministically reads `best_score`, `best_commit`, `consecutive_non_improving`, `plateau_triggered`, `recommended_escalation` (`continue | tier1_prior_art | tier2_island_branch | tier3_stop_and_log`), and per-island bests (`islands{}`) — eliminating amnesia and premature or overdue pivots.
+3. **Scoped Single-Lens, Single-Target Iterations**: Every `mallet` skill (`mallet-bug-audit`, `mallet-security`, `mallet-efficiency`, etc.) enforces working on one bounded slice per iteration, committing a clean, self-contained PR/commit, and handing off cleanly.
+4. **Structured "Signs" via Remispec Research**: Instead of bloating `AGENTS.md` into a 2,000-line dumping ground, `mallet` splits signs by scope:
    - Repo-wide invariants → concise line in `AGENTS.md` or automated linter/test.
    - Topic-specific failed approaches → `dead_ends[]` in `.mallet/research/<domain>/<slug>.json` (see [remispec-research-format.md](../remispec-research-format.md)).
-4. **Progressive Disclosure in `AGENTS.md`**: Because every fresh iteration loads `AGENTS.md`, `mallet` keeps `AGENTS.md` minimal — acting strictly as a router to domain-specific `skills/*/SKILL.md` files so context budget stays focused on the actual code under edit.
+5. **Progressive Disclosure in `AGENTS.md`**: Because every fresh iteration loads `AGENTS.md`, `mallet` keeps `AGENTS.md` minimal — acting strictly as a router to domain-specific `skills/*/SKILL.md` files so context budget stays focused on the actual code under edit.
 
 ---
 
@@ -45,13 +46,14 @@ Ralph mode (popularized by Geoffrey Huntley's Ralph Wiggum loop) treats an auton
 | **Sign bloat (`AGENTS.md` decay)** | Agents append verbose prose to `AGENTS.md` every loop until it consumes half the context window. | Keep `AGENTS.md` as a slim index; route durable negative knowledge to `.mallet/research/` and enforce mechanical rules via tests/linters. |
 | **Reward hacking / Weak backpressure** | Agent deletes a failing test, weakens an assertion, or skips a check to make the loop "succeed." | Immutable SHA-256 locks via `mallet verify-lock` on verifiers/tests; require failing→passing repro tests for bug fixes. |
 | **Self-judgment bias** | Agent declares its own refactor "cleaner" or "faster" without objective evidence. | Every skill mandates an external deterministic Verification Gate (repro test, before/after profile, or formal verifier). |
-| **Local optima plateaus** | Fresh loops keep making tiny micro-tweaks to the same file without stepping back. | 3-tier plateau escalation in skills: (1) `mallet-prior-art` research → (2) isolated island branch → (3) stop and log dead ends. |
+| **Local optima plateaus** | Fresh loops keep making tiny micro-tweaks to the same file without stepping back, or forget how many non-improving trials have elapsed. | Disk-backed `mallet experiment status` tracks `consecutive_non_improving` and triggers 3-tier plateau escalation: (1) `mallet-prior-art` research → (2) isolated island branch → (3) stop and log dead ends. |
 
 ---
 
 ## Mapping to Mallet Skills/CLI
 
-- **State Reconstruction**: `python3 <mallet>/tools/mallet.py scan --lens <lens> --limit 1` picks the single highest-priority unaudited/modified target for the current loop.
+- **State Reconstruction**: `python3 <mallet>/tools/mallet.py status --repo .` (live `HEAD`-intersected coverage + active experiments) and `scan --lens <lens> --limit 1` pick the single highest-priority unaudited/modified target for the current loop.
+- **Continuous Grinder State**: `python3 <mallet>/tools/mallet.py experiment init|record|status --run-id <id>` persists `.mallet/experiments/<run-id>.json` (`best_score`, `consecutive_non_improving`, `recommended_escalation`, `islands{}`) across fresh-context iterations.
 - **Pre-Flight Memory Recall**: `python3 <mallet>/tools/mallet.py research lookup <topic>` loads prior `evidence[]` and `dead_ends[]` into the fresh context.
 - **Backpressure Locking**: `python3 <mallet>/tools/mallet.py verify-lock check <lockfile>` ensures the backpressure harness was not tampered with during the iteration.
 - **Durable Checkpoint**: `python3 <mallet>/tools/mallet.py record-audit --lens <lens> --files <paths...> --mode pr` writes `.mallet/audits/<run-id>.json` and emits `Mallet-*` git trailers so the next fresh iteration skips unchanged files.

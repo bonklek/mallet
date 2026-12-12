@@ -1,13 +1,21 @@
-"""Multiplayer issue validator, semantic overlap detector, forge-JSON bridge, and issue-cap budget gate."""
+"""Multiplayer issue validator, semantic overlap detector, forge/PR bridge, claim-lease manager, and issue-cap gate."""
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 from pathlib import Path
 from typing import Any
 
-from .git_audit import load_config, resolve_repo_root, resolve_state_dir
+from .git_audit import (
+    atomic_write_json,
+    load_config,
+    resolve_repo_root,
+    resolve_state_dir,
+    state_lock,
+    utc_now_iso,
+)
 
 REQUIRED_FIELDS: tuple[tuple[str, str], ...] = (
     ("lens", "Lens"),
@@ -126,6 +134,13 @@ def _extract_scalar_str(value: Any) -> str:
     return first_line.lstrip("-* ").strip().strip("`\"'")
 
 
+def _normalize_scope_path(raw: str) -> str:
+    s = raw.strip().strip("`\"'")
+    while s.startswith("./"):
+        s = s[2:]
+    return s.rstrip("/")
+
+
 def _extract_scope_files(value: Any) -> set[str]:
     items: list[str] = []
     if isinstance(value, str):
@@ -142,15 +157,7 @@ def _extract_scope_files(value: Any) -> set[str]:
         for elem in value:
             if isinstance(elem, str) and elem.strip():
                 items.append(elem.strip().strip("`\"'"))
-    normalized: set[str] = set()
-    for item in items:
-        s = item.strip()
-        while s.startswith("./"):
-            s = s[2:]
-        s = s.rstrip("/")
-        if s:
-            normalized.add(s)
-    return normalized
+    return {norm for item in items if (norm := _normalize_scope_path(item))}
 
 
 def parse_issue_file(path: Path) -> tuple[str, dict[str, Any]]:
@@ -176,12 +183,58 @@ def _load_forge_issues(forge_json: Path) -> list[dict[str, Any]]:
     raise ValueError(f"Expected JSON list of forge issues (e.g. from `gh issue list --json`) in {forge_json}")
 
 
+def _load_prs_json(prs_json: Path) -> list[dict[str, Any]]:
+    path = prs_json.resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"PRs JSON file not found: {prs_json}")
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(raw, list):
+        return [item for item in raw if isinstance(item, dict)]
+    if isinstance(raw, dict) and isinstance(raw.get("prs"), list):
+        return [item for item in raw["prs"] if isinstance(item, dict)]
+    raise ValueError(f"Expected JSON list of open PRs (e.g. from `gh pr list --json`) in {prs_json}")
+
+
+def _extract_pr_files(pr_item: dict[str, Any]) -> set[str]:
+    files_raw = pr_item.get("files") or []
+    result: set[str] = set()
+    if isinstance(files_raw, list):
+        for f in files_raw:
+            if isinstance(f, str):
+                norm = _normalize_scope_path(f)
+                if norm:
+                    result.add(norm)
+            elif isinstance(f, dict) and isinstance(f.get("path"), str):
+                norm = _normalize_scope_path(f["path"])
+                if norm:
+                    result.add(norm)
+    return result
+
+
+def _find_pr_collisions(scope_files: set[str], prs_json: Path | None) -> list[dict[str, Any]]:
+    if not scope_files or prs_json is None:
+        return []
+    collisions: list[dict[str, Any]] = []
+    for pr in _load_prs_json(prs_json):
+        pr_files = _extract_pr_files(pr)
+        shared = sorted(scope_files & pr_files)
+        if shared:
+            collisions.append(
+                {
+                    "number": pr.get("number"),
+                    "title": pr.get("title"),
+                    "headRefName": pr.get("headRefName"),
+                    "url": pr.get("url"),
+                    "overlapping_files": shared,
+                }
+            )
+    return collisions
+
+
 def _extract_forge_issue_fields(item: dict[str, Any]) -> dict[str, Any]:
-    """Extract mallet fields from a forge issue JSON object (body markdown + labels/title fallback)."""
     body = str(item.get("body") or "")
     fields: dict[str, Any] = _extract_from_markdown(body) if body else {}
 
-    # Fallback: infer lens from labels like "mallet:bug-audit" or "lens:bug-audit"
     if not fields.get("lens") and isinstance(item.get("labels"), list):
         for lbl in item["labels"]:
             name = lbl.get("name", "") if isinstance(lbl, dict) else str(lbl)
@@ -193,7 +246,6 @@ def _extract_forge_issue_fields(item: dict[str, Any]) -> dict[str, Any]:
             if fields.get("lens"):
                 break
 
-    # Fallback: extract file paths mentioned in title/body if Scope section wasn't explicit
     if not fields.get("scope"):
         text = f"{item.get('title', '')}\n{body}"
         found_paths = _PATH_TOKEN_RE.findall(text)
@@ -288,6 +340,7 @@ def validate_issue(
     issues_dir: Path | None = None,
     state_dir: Path | None = None,
     forge_json: Path | None = None,
+    prs_json: Path | None = None,
 ) -> dict[str, Any]:
     target = issue_file.resolve()
     if not target.is_file():
@@ -307,6 +360,7 @@ def validate_issue(
             "empty_fields": [],
             "duplicate_fingerprints": [],
             "semantic_overlaps": [],
+            "pr_collisions": [],
             "errors": [f"Failed to parse issue file: {exc}"],
         }
 
@@ -355,6 +409,14 @@ def validate_issue(
                 f"and overlapping scope {ov['overlapping_scope']}"
             )
 
+    pr_collisions = _find_pr_collisions(scope_files, prs_json)
+    if pr_collisions:
+        for col in pr_collisions:
+            ref = col.get("url") or f"PR#{col.get('number')}"
+            errors.append(
+                f"OPEN_PR_COLLISION with {ref}: overlapping files {col['overlapping_files']}"
+            )
+
     return {
         "valid": len(errors) == 0,
         "path": str(target),
@@ -366,7 +428,148 @@ def validate_issue(
         "empty_fields": empty_fields,
         "duplicate_fingerprints": duplicates,
         "semantic_overlaps": semantic_overlaps,
+        "pr_collisions": pr_collisions,
         "errors": errors,
+    }
+
+
+def _parse_iso_utc(raw: str | None) -> dt.datetime | None:
+    if not raw:
+        return None
+    try:
+        norm = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
+        parsed = dt.datetime.fromisoformat(norm)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=dt.timezone.utc)
+        return parsed
+    except ValueError:
+        return None
+
+
+def claim_issue(
+    issue_file: Path,
+    worker: str,
+    lease_minutes: int = 60,
+    prs_json: Path | None = None,
+    force_expired: bool = False,
+    repo: Path | None = None,
+    state_dir: Path | None = None,
+) -> dict[str, Any]:
+    if not worker.strip():
+        raise ValueError("--worker ID must be non-empty.")
+    if lease_minutes < 1:
+        raise ValueError("--lease-minutes must be >= 1.")
+
+    target = issue_file.resolve()
+    if not target.is_file():
+        raise FileNotFoundError(f"Issue file not found: {issue_file}")
+
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+
+    with state_lock(resolved_state, "issues"):
+        try:
+            data = json.loads(target.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"issue claim requires a JSON issue file: {exc}") from exc
+        if not isinstance(data, dict):
+            raise ValueError("Issue JSON must be a top-level object.")
+
+        scope_files = _extract_scope_files(data.get("scope"))
+        pr_collisions = _find_pr_collisions(scope_files, prs_json)
+        if pr_collisions:
+            return {
+                "ok": False,
+                "status": "OPEN_PR_COLLISION",
+                "path": str(target),
+                "worker": worker,
+                "pr_collisions": pr_collisions,
+            }
+
+        now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+        existing_claim = data.get("claim")
+        if isinstance(existing_claim, dict) and existing_claim.get("claimed_by"):
+            holder = str(existing_claim["claimed_by"])
+            expires_dt = _parse_iso_utc(existing_claim.get("lease_expires_at"))
+            is_expired = expires_dt is None or expires_dt <= now
+            if holder != worker and not is_expired and not force_expired:
+                return {
+                    "ok": False,
+                    "status": "LEASE_HELD",
+                    "path": str(target),
+                    "worker": worker,
+                    "claim": existing_claim,
+                }
+
+        expires_at = (now + dt.timedelta(minutes=lease_minutes)).isoformat().replace("+00:00", "Z")
+        new_claim = {
+            "claimed_by": worker.strip(),
+            "claimed_at": now.isoformat().replace("+00:00", "Z"),
+            "lease_expires_at": expires_at,
+            "pr_url": None,
+        }
+        data["claim"] = new_claim
+        atomic_write_json(target, data)
+
+    return {
+        "ok": True,
+        "status": "CLAIMED",
+        "path": str(target),
+        "worker": worker.strip(),
+        "claim": new_claim,
+    }
+
+
+def release_issue(
+    issue_file: Path,
+    worker: str,
+    pr_url: str | None = None,
+    repo: Path | None = None,
+    state_dir: Path | None = None,
+) -> dict[str, Any]:
+    if not worker.strip():
+        raise ValueError("--worker ID must be non-empty.")
+
+    target = issue_file.resolve()
+    if not target.is_file():
+        raise FileNotFoundError(f"Issue file not found: {issue_file}")
+
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+
+    with state_lock(resolved_state, "issues"):
+        try:
+            data = json.loads(target.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"issue release requires a JSON issue file: {exc}") from exc
+        if not isinstance(data, dict):
+            raise ValueError("Issue JSON must be a top-level object.")
+
+        existing_claim = data.get("claim")
+        if isinstance(existing_claim, dict) and existing_claim.get("claimed_by"):
+            holder = str(existing_claim["claimed_by"])
+            if holder != worker.strip():
+                return {
+                    "ok": False,
+                    "status": "LEASE_HELD_BY_OTHER",
+                    "path": str(target),
+                    "worker": worker.strip(),
+                    "claim": existing_claim,
+                }
+
+        if pr_url:
+            data["claim"] = {"pr_url": pr_url.strip()}
+        else:
+            data.pop("claim", None)
+        atomic_write_json(target, data)
+
+    return {
+        "ok": True,
+        "status": "RELEASED",
+        "path": str(target),
+        "worker": worker.strip(),
+        "pr_url": pr_url.strip() if pr_url else None,
+        "released_at": utc_now_iso(),
     }
 
 

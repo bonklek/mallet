@@ -143,19 +143,36 @@ def _git_dirty_files(repo: Path) -> list[str]:
     return dirty
 
 
-def _git_committed_changes_since(repo: Path, baseline_commit: str) -> list[str]:
+def _git_committed_changes_since(repo: Path, baseline_commit: str) -> tuple[bool, list[str]]:
+    """Return (reachable, changed_files) for baseline_commit..HEAD."""
     if not baseline_commit:
-        return []
+        return True, []
+    verify = run_git(repo, ["rev-parse", "--verify", f"{baseline_commit}^{{commit}}"], check=False)
+    if verify.returncode != 0:
+        return False, []
     proc = run_git(repo, ["diff", "--name-only", f"{baseline_commit}..HEAD"], check=False)
-    if proc.returncode != 0 or not proc.stdout:
-        return []
-    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    if proc.returncode != 0:
+        return False, []
+    return True, [line.strip() for line in proc.stdout.splitlines() if line.strip()]
 
 
 def _find_env_override_files(repo: Path) -> list[str]:
-    """Detect untracked or gitignored .env / .env.* override files."""
+    """Pathspec-scoped check for untracked or gitignored .env / .env.* override files."""
     found: list[str] = []
-    proc = run_git(repo, ["status", "--porcelain", "--ignored", "-uall"], check=False)
+    proc = run_git(
+        repo,
+        [
+            "status",
+            "--porcelain",
+            "--ignored",
+            "--",
+            ".env",
+            ".env.*",
+            "**/.env",
+            "**/.env.*",
+        ],
+        check=False,
+    )
     if proc.returncode == 0 and proc.stdout:
         for raw_line in proc.stdout.splitlines():
             if len(raw_line) < 4:
@@ -170,7 +187,11 @@ def _find_env_override_files(repo: Path) -> list[str]:
     return found
 
 
-def check_lock(lockfile: Path, repo: Path | None = None) -> dict[str, Any]:
+def check_lock(
+    lockfile: Path,
+    repo: Path | None = None,
+    allow_missing_baseline: bool = False,
+) -> dict[str, Any]:
     lock_path = lockfile.resolve()
     if not lock_path.is_file():
         raise FileNotFoundError(f"Lockfile not found: {lockfile}")
@@ -230,7 +251,19 @@ def check_lock(lockfile: Path, repo: Path | None = None) -> dict[str, Any]:
         for p in _git_dirty_files(base_root):
             candidates.append((p, "outside_mutable_allowlist"))
         baseline_commit = str(payload.get("baseline_commit") or "").strip()
-        for p in _git_committed_changes_since(base_root, baseline_commit):
+        baseline_reachable, committed_changes = _git_committed_changes_since(base_root, baseline_commit)
+        if baseline_commit and not baseline_reachable and not allow_missing_baseline:
+            violations.append(
+                {
+                    "reason": "baseline_commit_unreachable",
+                    "baseline_commit": baseline_commit,
+                    "message": (
+                        "baseline_commit is not reachable in git history (shallow clone or rebase); "
+                        "pass --allow-missing-baseline to override."
+                    ),
+                }
+            )
+        for p in committed_changes:
             candidates.append((p, "committed_outside_mutable_allowlist"))
         for p in _find_env_override_files(base_root):
             candidates.append((p, "env_override_outside_mutable_allowlist"))

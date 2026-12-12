@@ -15,6 +15,7 @@ TOOLS_DIR = REPO_ROOT / "tools"
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
+from mallet_cli.experiment_ledger import init_experiment, record_experiment
 from mallet_cli.git_audit import record_audit
 from mallet_cli.research_dedup import add_research_entry
 from mallet_cli.verifier_guard import create_lock
@@ -25,6 +26,7 @@ EXPECTED_SCHEMAS = (
     "research-claim.schema.json",
     "hillclimb-task.schema.json",
     "verifier-contract.schema.json",
+    "experiment-ledger.schema.json",
 )
 
 
@@ -86,6 +88,16 @@ class TestSchemas(unittest.TestCase):
                 self.assertIn(key, lock_doc)
             for key in lock_doc:
                 self.assertIn(key, lock_schema["properties"])
+
+            # 4. experiment-ledger
+            init_experiment(run_id="exp-schema-1", metric="latency_ms", direction="minimize", repo=repo)
+            record_experiment(run_id="exp-schema-1", score=12.5, status="keep", repo=repo)
+            exp_doc = json.loads((repo / ".mallet" / "experiments" / "exp-schema-1.json").read_text(encoding="utf-8"))
+            exp_schema = json.loads((SCHEMAS_DIR / "experiment-ledger.schema.json").read_text(encoding="utf-8"))
+            for key in exp_schema["required"]:
+                self.assertIn(key, exp_doc)
+            for key in exp_doc:
+                self.assertIn(key, exp_schema["properties"])
 
 
 if __name__ == "__main__":

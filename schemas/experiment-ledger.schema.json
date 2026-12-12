@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mallet.local/schemas/experiment-ledger.schema.json",
+  "title": "Mallet Experiment & Island Ledger",
+  "description": "Persistent Ralph-mode experiment ledger tracking scores, winning commits, plateau streaks, escalation tiers, and island-branch ancestry.",
+  "type": "object",
+  "required": [
+    "version",
+    "run_id",
+    "metric",
+    "direction",
+    "plateau_threshold",
+    "default_island",
+    "best_score",
+    "best_commit",
+    "best_iteration",
+    "consecutive_non_improving",
+    "plateau_triggered",
+    "recommended_escalation",
+    "islands",
+    "iterations",
+    "created_at",
+    "updated_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{1,127}$"
+    },
+    "metric": {
+      "type": "string",
+      "minLength": 1
+    },
+    "direction": {
+      "type": "string",
+      "enum": ["maximize", "minimize"]
+    },
+    "plateau_threshold": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "default_island": {
+      "type": "string",
+      "minLength": 1
+    },
+    "best_score": {
+      "type": ["number", "null"]
+    },
+    "best_commit": {
+      "type": ["string", "null"]
+    },
+    "best_iteration": {
+      "type": ["integer", "null"]
+    },
+    "consecutive_non_improving": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "plateau_triggered": {
+      "type": "boolean"
+    },
+    "recommended_escalation": {
+      "type": "string",
+      "enum": [
+        "continue",
+        "tier1_prior_art",
+        "tier2_island_branch",
+        "tier3_stop_and_log"
+      ]
+    },
+    "islands": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "best_score",
+          "best_commit",
+          "best_iteration",
+          "iterations_count",
+          "consecutive_non_improving"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "best_score": {
+            "type": ["number", "null"]
+          },
+          "best_commit": {
+            "type": ["string", "null"]
+          },
+          "best_iteration": {
+            "type": ["integer", "null"]
+          },
+          "iterations_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "consecutive_non_improving": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "iterations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "iteration",
+          "recorded_at",
+          "score",
+          "status",
+          "island",
+          "improved"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "iteration": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "score": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["keep", "revert", "crash"]
+          },
+          "commit": {
+            "type": ["string", "null"]
+          },
+          "island": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parent_iteration": {
+            "type": ["integer", "null"]
+          },
+          "hypothesis": {
+            "type": ["string", "null"]
+          },
+          "notes": {
+            "type": ["string", "null"]
+          },
+          "improved": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

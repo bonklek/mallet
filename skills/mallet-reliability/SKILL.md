@@ -10,13 +10,14 @@ description: Audit and harden error handling, timeouts, retries, idempotency, re
 - **Trigger**: Hardening production resilience, eliminating flaky or silent failure modes, auditing I/O and distributed boundaries, or resolving validated `reliability` issues.
 - **Archetype**: Exhaustible / Discovery.
 - **Scope**: Missing timeouts on network/IPC/disk calls, non-idempotent retries, unjittered retry storms, leaked file descriptors/locks/goroutines/connections, partial-write corruption (missing atomic rename/fsync), unhandled backpressure, and unclean shutdown/crash recovery.
-- **Reference**: [`docs/audit-provenance.md`](../../docs/audit-provenance.md), [`docs/learnings/ralph-mode.md`](../../docs/learnings/ralph-mode.md).
+- **Reference**: [`docs/audit-provenance.md`](../../docs/audit-provenance.md), [`docs/learnings/ralph-mode.md`](../../docs/learnings/ralph-mode.md), [`templates/lenses/reliability-a11y-checklist.md`](../../templates/lenses/reliability-a11y-checklist.md).
 
 ## 2. Pre-flight
 
-1. **Scan for unaudited or modified files**:
+1. **Check cross-lens status and scan for unaudited or modified files** (use `--path` to scope to a monorepo subtree):
    ```bash
-   python3 <mallet>/tools/mallet.py scan --lens reliability --repo <target> --limit 10
+   python3 <mallet>/tools/mallet.py status --repo <target>
+   python3 <mallet>/tools/mallet.py scan --lens reliability --path src/ --repo <target> --limit 10
    ```
    Prioritize I/O wrappers, network clients, storage/persistence layers, background workers, and queue consumers.
 2. **Check shared research** for SLOs, retry budgets, and prior incident/dead-end notes:
@@ -28,7 +29,7 @@ description: Audit and harden error handling, timeouts, retries, idempotency, re
 ## 3. Execution Loop
 
 1. **Pick one bounded I/O or state-persistence path** in a fresh context (Ralph hygiene).
-2. **Enumerate realistic failure injections**:
+2. **Enumerate realistic failure injections** (guided by Section A of [`templates/lenses/reliability-a11y-checklist.md`](../../templates/lenses/reliability-a11y-checklist.md)):
    - Peer hangs indefinitely (missing timeout/deadline propagation).
    - Transient 5xx / `EAGAIN` / network reset mid-stream (retry amplification or duplicate side effect).
    - Process crash mid-write (truncated or corrupted state file).
@@ -49,7 +50,7 @@ A `reliability` fix is **ONLY** accepted when ALL of the following hold:
 - **Fault-Injection Repro Failing → Passing**: A deterministic automated test reproduces the failure mode before the fix and passes cleanly after the fix.
 - **Bounded & Deterministic**: New tests do not rely on brittle long wall-clock sleeps; timeouts/retries are bounded and configurable.
 - **Zero Regressions**: Existing test suite passes with no leaked resources or new flakiness.
-- *(In Generation Mode)*: Filed reliability issues include the failure scenario, affected boundary, repro command, and pass `python3 <mallet>/tools/mallet.py issue validate <issue-file> --repo <target>`.
+- *(In Generation Mode)*: Filed reliability issues include the failure scenario, affected boundary, repro command, and pass `python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>`.
 
 ## 5. Provenance & Multiplayer Exit
 

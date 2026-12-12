@@ -157,7 +157,7 @@ def init_repo(repo: Path | None = None, state_dir: Path | None = None) -> dict[s
     root = resolve_repo_root(repo, require_git=False)
     mallet_dir = resolve_state_dir(root, state_dir)
     created_dirs: list[str] = []
-    for sub in ("audits", "research", "locks", "issues"):
+    for sub in ("audits", "research", "locks", "issues", "experiments"):
         path = mallet_dir / sub
         if not path.exists():
             path.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,62 @@
+name: Mallet Out-of-Band Verification Gate
+
+on:
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  mallet-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout target repository (full history for baseline_commit & provenance checks)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Mallet CLI (adjust repo/ref to your mallet source)
+        run: |
+          # Option A: install from a pinned git URL or local checkout
+          # pip install "git+https://github.com/<org>/mallet.git@main"
+          # Option B: if mallet is checked out alongside the repo as ../mallet
+          if [ -d "${MALLET_PATH:-../mallet}" ]; then
+            pip install -e "${MALLET_PATH:-../mallet}"
+          fi
+        env:
+          MALLET_PATH: ${{ vars.MALLET_PATH }}
+
+      - name: Check Mallet repository health
+        run: |
+          mallet status --repo . --format json
+
+      - name: Verify all active SHA-256 verifier locks (fail-closed)
+        run: |
+          shopt -s nullglob
+          locks=(.mallet/locks/*.lock.json)
+          if [ ${#locks[@]} -eq 0 ]; then
+            echo "No active verifier locks under .mallet/locks/."
+            exit 0
+          fi
+          for lock in "${locks[@]}"; do
+            echo "Checking lock: $lock"
+            mallet verify-lock check "$lock" --repo .
+          done
+
+      - name: Check for stale dead ends in .mallet/research/
+        run: |
+          if [ -d ".mallet/research" ]; then
+            mallet research check-stale --max-age-days 90 --repo . || echo "::warning::Stale dead_ends[] detected; consider revisiting."
+          fi
+
+      - name: Verify Mallet-* provenance trailers on PR commits (if .mallet/audits/ touched)
+        run: |
+          if git diff --name-only origin/${{ github.base_ref }}...HEAD | grep -q '^\.mallet/audits/'; then
+            git log --format=%B origin/${{ github.base_ref }}...HEAD | grep -q '^Mallet-Lens:' || {
+              echo "::error::PR modifies .mallet/audits/ without Mallet-Lens git trailers."
+              exit 1
+            }
+          fi
