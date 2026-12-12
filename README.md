@@ -63,7 +63,7 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 - [`skills/mallet-campaign/SKILL.md`](skills/mallet-campaign/SKILL.md) — Converts a strategic AREA into a tracked multi-milestone campaign (`mallet campaign`) and high-impact issues passing `min_impact_tier`.
 - [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md) — Dual-Mode Issues ↔ PRs coordination protocol for swarms.
 
-### 19 Improvement Lenses (23 Total Skills)
+### 21 Improvement Lenses (25 Total Skills)
 
 | Lens | Archetype | Skill | Primary Verification Gate |
 |---|---|---|---|
@@ -86,6 +86,8 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 | `finops-grind` | Hybrid | [`skills/mallet-finops-grind/SKILL.md`](skills/mallet-finops-grind/SKILL.md) | Locked unit-cost delta + preserved latency/quality SLO |
 | `privacy-audit` | Exhaustible | [`skills/mallet-privacy-audit/SKILL.md`](skills/mallet-privacy-audit/SKILL.md) | Sentinel PII / deletion / consent regression test failing → passing |
 | `ci-perf` | Hybrid | [`skills/mallet-ci-perf/SKILL.md`](skills/mallet-ci-perf/SKILL.md) | Locked test/check-count invariant + paired cold/warm CI duration delta |
+| `prose-audit` | Hybrid | [`skills/mallet-prose-audit/SKILL.md`](skills/mallet-prose-audit/SKILL.md) | Unweighted clarity metrics + meaning-preservation token retention gate |
+| `loc-reduction` | Hybrid | [`skills/mallet-loc-reduction/SKILL.md`](skills/mallet-loc-reduction/SKILL.md) | Locked test suite + net LOC/duplication drop with zero dropped tests |
 
 ## Ambition & Strategy Control Plane
 
@@ -173,5 +175,6 @@ python3 <mallet>/tools/mallet.py issue release <issue-file> --worker <id> [--pr-
   - [`multi-agent-coordination.md`](docs/learnings/multi-agent-coordination.md)
   - [`expanded-domains.md`](docs/learnings/expanded-domains.md)
   - [`ci-optimization.md`](docs/learnings/ci-optimization.md)
+  - [`prose-and-loc-hillclimbing.md`](docs/learnings/prose-and-loc-hillclimbing.md)
   - [`self-dogfooding-report.md`](docs/learnings/self-dogfooding-report.md)
 - JSON Schemas under [`schemas/`](schemas/audit-manifest.schema.json) and formal/math starters under `templates/`.
