@@ -9,6 +9,11 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .ambition_policy import (
+    AMBITION_PRESETS,
+    resolve_ambition_policy,
+    set_ambition_policy,
+)
 from .autocritique import generate_autocritique_dossier
 from .campaign import (
     VALID_BLAST_RADII,
@@ -53,6 +58,25 @@ def _emit(data: dict[str, Any], fmt: str, text_renderer: Any) -> None:
         print(json.dumps(data, indent=2))
     else:
         print(text_renderer(data))
+
+
+def _render_ambition_text(data: dict[str, Any]) -> str:
+    pol = data["effective_policy"]
+    lines = [
+        f"Mallet Ambition Policy (tier={pol['tier']}, repo={data['repo']})",
+        f"  min_impact_tier:               {pol['min_impact_tier']}",
+        f"  min_blast_radius:              {pol['min_blast_radius']}",
+        f"  require_campaign:              {pol['require_campaign']}",
+        f"  require_quantified_north_star: {pol['require_quantified_north_star']}",
+        f"  allow_breaking_refactor:       {pol['allow_breaking_refactor']}",
+        f"  min_churn_90d:                 {pol['min_churn_90d']}",
+        f"  min_file_loc:                  {pol['min_file_loc']}",
+        f"  prioritize_lenses:             {', '.join(pol['prioritize_lenses'])}",
+        f"  plateau_escalation_after:      {pol['plateau_escalation_after']}",
+    ]
+    if data.get("overrides"):
+        lines.append("  custom_overrides:              " + ", ".join(sorted(data["overrides"].keys())))
+    return "\n".join(lines)
 
 
 def _render_autocritique_text(data: dict[str, Any]) -> str:
@@ -868,7 +892,46 @@ def build_parser() -> argparse.ArgumentParser:
         default=5,
         help="Maximum candidate strategic AREAS to return (default: 5).",
     )
+    p_auto.add_argument(
+        "--ambition",
+        choices=VALID_AMBITIONS,
+        default=None,
+        help="Override ambition tier for AREA filtering (conservative|standard|high|moonshot).",
+    )
     _add_common_state_args(p_auto)
+
+    # mallet ambition
+    p_amb = subparsers.add_parser(
+        "ambition",
+        help="Inspect or configure mechanical ambition tiers and per-repo policy gates.",
+    )
+    amb_sub = p_amb.add_subparsers(dest="amb_cmd", required=True)
+
+    p_amb_show = amb_sub.add_parser("show", help="Show resolved effective ambition policy and all 4 tier presets.")
+    p_amb_show.add_argument("--ambition", choices=VALID_AMBITIONS, default=None, help="Preview a specific tier preset.")
+    _add_common_state_args(p_amb_show)
+
+    def _parse_bool_flag(val: str) -> bool:
+        low = val.strip().lower()
+        if low in ("true", "1", "yes", "on"):
+            return True
+        if low in ("false", "0", "no", "off"):
+            return False
+        raise argparse.ArgumentTypeError(f"Expected true|false, got {val!r}")
+
+    p_amb_set = amb_sub.add_parser("set", help="Set default ambition tier and/or custom mechanical policy overrides.")
+    p_amb_set.add_argument("--tier", choices=VALID_AMBITIONS, default=None, help="Ambition tier preset.")
+    p_amb_set.add_argument("--min-impact", choices=VALID_IMPACT_TIERS, default=None, help="Minimum impact_tier gate.")
+    p_amb_set.add_argument("--min-blast-radius", choices=VALID_BLAST_RADII, default=None, help="Minimum blast_radius gate.")
+    p_amb_set.add_argument("--require-campaign", type=_parse_bool_flag, default=None, help="Force campaign/autocritique before file scans (true|false).")
+    p_amb_set.add_argument("--require-quantified-north-star", type=_parse_bool_flag, default=None, help="Require numeric/comparative/zero north_star in campaign init (true|false).")
+    p_amb_set.add_argument("--allow-breaking-refactor", type=_parse_bool_flag, default=None, help="Allow breaking architectural refactors in autocritique (true|false).")
+    p_amb_set.add_argument("--min-churn", type=int, default=None, help="Skip never_audited files below this 90d commit churn count.")
+    p_amb_set.add_argument("--min-file-loc", type=int, default=None, help="Minimum LOC threshold for strategic profiling.")
+    p_amb_set.add_argument("--prioritize-lenses", nargs="+", default=None, help="Ordered default lens priority queue.")
+    p_amb_set.add_argument("--plateau-escalation-after", type=int, default=None, help="Consecutive flat iterations before plateau escalation.")
+    p_amb_set.add_argument("--reset-overrides", action="store_true", help="Clear custom overrides and use the tier preset cleanly.")
+    _add_common_state_args(p_amb_set)
 
     return parser
 
@@ -909,9 +972,48 @@ def main(argv: list[str] | None = None) -> int:
                 snapshot=args.snapshot,
                 paths=args.path or None,
                 max_areas=args.max_areas,
+                ambition=args.ambition,
             )
             _emit(res, args.format, _render_autocritique_text)
             return 0
+
+        if args.command == "ambition":
+            from .git_audit import load_config, resolve_repo_root, resolve_state_dir
+
+            if args.amb_cmd == "show":
+                root = resolve_repo_root(args.repo, require_git=False)
+                resolved_state = resolve_state_dir(root, state_dir)
+                cfg = load_config(root, state_dir=resolved_state)
+                effective = resolve_ambition_policy(cfg, cli_ambition=args.ambition)
+                res = {
+                    "repo": str(root),
+                    "state_dir": str(resolved_state),
+                    "default_ambition": cfg.get("default_ambition", "standard"),
+                    "overrides": cfg.get("ambition_policy") or {},
+                    "effective_policy": effective,
+                    "presets": AMBITION_PRESETS,
+                }
+                _emit(res, args.format, _render_ambition_text)
+                return 0
+
+            if args.amb_cmd == "set":
+                res = set_ambition_policy(
+                    repo=args.repo,
+                    state_dir=state_dir,
+                    tier=args.tier,
+                    min_impact_tier=args.min_impact,
+                    min_blast_radius=args.min_blast_radius,
+                    require_campaign=args.require_campaign,
+                    require_quantified_north_star=args.require_quantified_north_star,
+                    allow_breaking_refactor=args.allow_breaking_refactor,
+                    min_churn_90d=args.min_churn,
+                    min_file_loc=args.min_file_loc,
+                    prioritize_lenses=args.prioritize_lenses,
+                    plateau_escalation_after=args.plateau_escalation_after,
+                    reset_overrides=args.reset_overrides,
+                )
+                _emit(res, args.format, _render_ambition_text)
+                return 0
 
         if args.command == "audit-compact":
             res = compact_audits(

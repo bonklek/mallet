@@ -7,6 +7,12 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .ambition_policy import (
+    VALID_AMBITIONS,
+    meets_blast_radius_floor,
+    meets_impact_floor,
+    resolve_ambition_policy,
+)
 from .autocritique import generate_autocritique_dossier
 from .campaign import list_campaigns
 from .experiment_ledger import list_experiments
@@ -32,7 +38,6 @@ from .issue_validator import (
 from .research_dedup import check_stale_dead_ends
 
 VALID_NEXT_MODES = ("hybrid", "pr", "issue-only")
-VALID_AMBITIONS = ("standard", "high")
 
 
 def _find_claimable_issues(
@@ -150,16 +155,21 @@ def compute_next_action(
     root = resolve_repo_root(repo, require_git=True)
     resolved_state = resolve_state_dir(root, state_dir)
     cfg = load_config(root, state_dir=resolved_state)
-    resolved_ambition = (ambition or str(cfg.get("default_ambition", "standard"))).strip().lower()
-    if resolved_ambition not in VALID_AMBITIONS:
-        raise ValueError(f"Unsupported ambition {resolved_ambition!r}; expected one of {VALID_AMBITIONS}")
+    policy = resolve_ambition_policy(cfg, cli_ambition=ambition)
+    resolved_ambition = policy["tier"]
     resolved_snapshot = resolve_snapshot(snapshot, cfg)
     resolved_min_lv = (
         _parse_lens_version(min_lens_version)
         if min_lens_version is not None
         else _parse_lens_version(cfg.get("min_lens_version", 1))
     )
-    lens_queue = _parse_lens_queue(lens, lenses, cfg)
+    if lens is None and not lenses and (
+        not cfg.get("default_lenses")
+        or (ambition is not None and resolved_ambition in ("conservative", "high", "moonshot"))
+    ):
+        lens_queue = list(policy["prioritize_lenses"])
+    else:
+        lens_queue = _parse_lens_queue(lens, lenses, cfg)
     primary_lens = lens_queue[0]
     warnings: list[str] = []
 
@@ -233,8 +243,8 @@ def compute_next_action(
                 f"No files matched path selector(s): {', '.join(unmatched_paths)}"
             )
 
-    # 2b. High-ambition campaign execution: advance active campaign milestones before random file scanning
-    if resolved_ambition == "high":
+    # 2b. Campaign execution when ambition policy requires campaigns (`high` / `moonshot` / custom)
+    if policy["require_campaign"]:
         if scoped_paths and len(unmatched_paths) == len(scoped_paths):
             status_cmd = f"mallet status{snap_flag}"
             return {
@@ -242,6 +252,7 @@ def compute_next_action(
                 "lens": primary_lens,
                 "mode": mode,
                 "ambition": resolved_ambition,
+                "ambition_policy": policy,
                 "reason": (
                     f"No files matched selected path(s): {', '.join(unmatched_paths)} "
                     f"(check --path selector; '{status_cmd}' shows full-repository coverage)."
@@ -260,6 +271,10 @@ def compute_next_action(
         active_campaigns = list_campaigns(repo=root, state_dir=resolved_state, status_filter="active")
         matched_scoped = [p for p in scoped_paths if p not in unmatched_paths]
         for camp in active_campaigns:
+            if not meets_impact_floor(camp.get("impact_tier"), policy["min_impact_tier"]):
+                continue
+            if not meets_blast_radius_floor(camp.get("blast_radius"), policy["min_blast_radius"]):
+                continue
             camp_targets = [t for t in (camp.get("target_paths") or []) if isinstance(t, str) and t.strip()]
             if matched_scoped and camp_targets:
                 # Only advance a scoped campaign if its target_paths overlap the caller's --path scope
@@ -279,8 +294,9 @@ def compute_next_action(
                     "lens": ms.get("lens") or primary_lens,
                     "mode": mode,
                     "ambition": resolved_ambition,
+                    "ambition_policy": policy,
                     "reason": (
-                        f"Active campaign '{cid}' ({camp['impact_tier']}) has pending milestone "
+                        f"Active campaign '{cid}' ({camp['impact_tier']}/{camp['blast_radius']}) has pending milestone "
                         f"#{ms['index']}: {ms['title']}."
                     ),
                     "targets": [cid],
@@ -313,11 +329,15 @@ def compute_next_action(
             paths=paths,
         )
         if claimable:
-            if resolved_ambition == "high":
+            if policy["min_impact_tier"] != "incremental" or policy["min_blast_radius"] != "file":
                 high_impact = [
                     c
                     for c in claimable
-                    if c.get("priority") == "P0" or c.get("impact_tier") in ("breakthrough", "major")
+                    if (
+                        meets_impact_floor(c.get("impact_tier"), policy["min_impact_tier"])
+                        or (c.get("priority") == "P0" and policy["min_impact_tier"] != "breakthrough")
+                    )
+                    and meets_blast_radius_floor(c.get("blast_radius"), policy["min_blast_radius"])
                 ]
                 selected_claimable = high_impact
             else:
@@ -329,6 +349,7 @@ def compute_next_action(
                     "lens": top["lens"] or primary_lens,
                     "mode": mode,
                     "ambition": resolved_ambition,
+                    "ambition_policy": policy,
                     "reason": f"{len(selected_claimable)} open claimable issue(s) available; execute before generating new work.",
                     "targets": [item["target"] for item in selected_claimable[:5]],
                     "recommended_command": top["command"],
@@ -336,8 +357,8 @@ def compute_next_action(
                     "details": {"claimable_count": len(selected_claimable), "top_issue": top},
                 }
 
-    # 3b. In --ambition high mode, if no active campaign and no P0/major/breakthrough issue exists, zoom out to autocritique!
-    if resolved_ambition == "high":
+    # 3b. When ambition policy requires campaigns (`high` / `moonshot` / custom), zoom out to autocritique!
+    if policy["require_campaign"]:
         matched_scoped = [p for p in scoped_paths if p not in unmatched_paths]
         target_paths_flag = (
             " --target-paths " + " ".join(matched_scoped) if matched_scoped else ""
@@ -348,14 +369,17 @@ def compute_next_action(
             snapshot=resolved_snapshot,
             paths=matched_scoped or None,
             max_areas=3,
+            ambition=resolved_ambition,
         )
         return {
             "action": "run_autocritique",
             "lens": "autocritique",
             "mode": mode,
             "ambition": resolved_ambition,
+            "ambition_policy": policy,
             "reason": (
-                "No active campaign with pending milestones and no P0/major/breakthrough issue exists; "
+                f"Ambition policy (tier={resolved_ambition}, min_impact={policy['min_impact_tier']}, "
+                f"min_blast_radius={policy['min_blast_radius']}) requires a qualifying campaign or issue; "
                 "run strategic autocritique (AREAS) and initialize a campaign instead of file-level nits."
             ),
             "targets": ["skills/mallet-autocritique/SKILL.md"],
@@ -421,7 +445,17 @@ def compute_next_action(
             snapshot=resolved_snapshot,
         )
         last_summary = scan["summary"]
+        min_churn = int(policy.get("min_churn_90d", 0))
         candidates = [item for item in scan["files"] if item["path"] not in open_pr_files]
+        filtered_by_churn = 0
+        if min_churn > 0:
+            kept: list[dict[str, Any]] = []
+            for item in candidates:
+                if item.get("status") == "never_audited" and shared_churn.get(item["path"], 0) < min_churn:
+                    filtered_by_churn += 1
+                    continue
+                kept.append(item)
+            candidates = kept
         if candidates:
             top_targets = [item["path"] for item in candidates[:5]]
             path_flags = " ".join(f"--path {p}" for p in (paths or []))
@@ -431,6 +465,8 @@ def compute_next_action(
                 "action": "audit_files",
                 "lens": candidate_lens,
                 "mode": mode if (budget["ok"] or mode == "pr") else "pr",
+                "ambition": resolved_ambition,
+                "ambition_policy": policy,
                 "reason": (
                     f"{len(candidates)} actionable file(s) for lens '{candidate_lens}' "
                     f"(top: {candidates[0]['path']} [{candidates[0]['status']}])."
@@ -441,7 +477,8 @@ def compute_next_action(
                 "details": {
                     "summary": scan["summary"],
                     "checked_lenses": checked_lenses,
-                    "filtered_by_open_prs": len(scan["files"]) - len(candidates),
+                    "filtered_by_open_prs": len(scan["files"]) - len(candidates) - filtered_by_churn,
+                    "filtered_by_min_churn": filtered_by_churn,
                     "scoped_paths": scoped_paths,
                     "unmatched_paths": unmatched_paths,
                 },
