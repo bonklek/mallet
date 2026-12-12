@@ -1,0 +1,415 @@
+"""Text output renderers for the mallet CLI."""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+def _render_ambition_text(data: dict[str, Any]) -> str:
+    if "removed" in data and "effective_policy" not in data:
+        verb = "Removed" if data["removed"] else "No path policy found for"
+        return f"{verb} pattern '{data['pattern']}' in {data['repo']}."
+    pol = data["effective_policy"]
+    sources = data.get("sources") or {}
+    lines = [
+        f"Mallet Ambition Policy (tier={pol['tier']}, strategy={pol.get('strategy', 'balanced')}, repo={data['repo']})",
+    ]
+    if data.get("matched_path_policy"):
+        lines.append(f"  matched_path_policy:           {data['matched_path_policy']}")
+    for key in (
+        "min_impact_tier",
+        "min_blast_radius",
+        "require_campaign",
+        "require_quantified_north_star",
+        "allow_breaking_refactor",
+        "allow_public_api_break",
+        "allow_schema_migration",
+        "allow_new_dependencies",
+        "max_files_per_pr",
+        "required_gates",
+        "min_churn_90d",
+        "min_file_loc",
+        "prioritize_lenses",
+        "plateau_escalation_after",
+        "max_consecutive_incremental",
+    ):
+        val = pol.get(key)
+        rendered = ", ".join(val) if isinstance(val, list) else str(val)
+        src = f"  [{sources[key]}]" if key in sources else ""
+        lines.append(f"  {key + ':':31s}{rendered}{src}")
+    if data.get("overrides"):
+        lines.append("  custom_overrides:              " + ", ".join(sorted(data["overrides"].keys())))
+    if data.get("path_policies"):
+        lines.append("  path_policies:                 " + ", ".join(sorted(data["path_policies"].keys())))
+    return "\n".join(lines)
+
+
+def _render_autocritique_text(data: dict[str, Any]) -> str:
+    s = data["summary"]
+    st = data["stack"]
+    lines = [
+        f"Mallet Strategic Autocritique Dossier (repo={data['repo']}, snapshot={data['snapshot']})",
+        (
+            f"Summary: {s['total_files']} files, {s['total_source_loc']} source LOC, "
+            f"{s['subsystem_count']} subsystems, {s['monolith_file_count']} monoliths (>=500 LOC), "
+            f"{s['coupled_pair_count']} co-change pairs"
+        ),
+        f"Stack: languages={', '.join(st['languages']) or 'general'} | monorepo={st['monorepo']} | "
+        f"ci={st['has_ci']} | tests={st['has_tests']} | locks={st['verifier_lock_count']}",
+        f"Recommended lenses: {', '.join(st['recommended_lenses'])}",
+    ]
+    if data["top_subsystems"]:
+        lines.append("\nTop Subsystems by Leverage:")
+        for sub in data["top_subsystems"][:5]:
+            lines.append(
+                f"  - {sub['subsystem']} ({sub['file_count']} files, {sub['source_loc']} LOC, "
+                f"churn_90d={sub['churn_90d']}, monoliths={sub['monolith_count']}, score={sub['leverage_score']})"
+            )
+    if data["cochange_clusters"]:
+        lines.append("\nTop Co-Change Coupling Pairs:")
+        for pair in data["cochange_clusters"][:5]:
+            lines.append(
+                f"  - {pair['file_a']} <-> {pair['file_b']} "
+                f"({pair['shared_commits']} shared commits, jaccard={pair['jaccard']})"
+            )
+    if data["candidate_areas"]:
+        lines.append(f"\nCandidate Strategic AREAS ({len(data['candidate_areas'])}):")
+        for idx, area in enumerate(data["candidate_areas"], 1):
+            lines.append(f"  {idx}. [{area['impact_tier']}/{area['blast_radius']}] {area['title']}")
+            lines.append(f"     Evidence: {area['evidence']}")
+            lines.append(f"     North Star: {area['north_star']}")
+            lines.append(f"     Init Cmd: {area['suggested_campaign_cmd']}")
+    return "\n".join(lines)
+
+
+def _render_init_text(data: dict[str, Any]) -> str:
+    lines = [f"Initialized mallet in {data['repo']} (state_dir={data['state_dir']})"]
+    if data["created_dirs"]:
+        lines.append("Created directories: " + ", ".join(data["created_dirs"]))
+    status = "created" if data["config_created"] else ("updated" if data.get("config_updated") else "kept existing")
+    lines.append(f"Config ({status}): {data['config_path']}")
+    if data.get("detected_stack"):
+        st = data["detected_stack"]
+        lines.append(
+            f"Detected stack: languages={', '.join(st['languages']) or 'general'} | "
+            f"monorepo={st['monorepo']} | ci={st['has_ci']} | tests={st['has_tests']}"
+        )
+        lines.append("Configured lenses: " + ", ".join(data.get("recommended_lenses", [])))
+    return "\n".join(lines)
+
+
+def _render_scan_text(data: dict[str, Any]) -> str:
+    s = data["summary"]
+    lines = [
+        f"Mallet scan (lens={data['lens']}, min_lens_version={data['min_lens_version']}, repo={data['repo']})",
+        (
+            f"Summary: {s['actionable']} actionable "
+            f"({s['modified_since_audit']} modified_since_audit, {s['stale_lens_version']} stale_lens_version, "
+            f"{s['never_audited']} never_audited, {s['renamed_since_audit']} renamed_since_audit), "
+            f"{s['up_to_date']} up_to_date (skipped), {s['ignored']} ignored, "
+            f"{s['prior_audit_runs']} prior audit runs"
+        ),
+    ]
+    if not data["files"]:
+        lines.append("No unaudited, modified, or stale files found.")
+    else:
+        for item in data["files"]:
+            extra = f" (from {item['previous_path']})" if item.get("previous_path") else ""
+            lines.append(
+                f"  [{item['status']}] {item['path']}{extra} "
+                f"(score={item['priority_score']}: {item['priority_reason']})"
+            )
+    return "\n".join(lines)
+
+
+def _render_record_audit_text(data: dict[str, Any]) -> str:
+    lines = [
+        f"Recorded audit manifest: {data['manifest_path']} ({data['files_recorded']} files, "
+        f"lens_version={data['lens_version']}, scope_type={data['scope_type']})",
+        "",
+        "Git commit trailers:",
+        data["trailers_text"],
+    ]
+    return "\n".join(lines)
+
+
+def _render_research_lookup_text(data: dict[str, Any]) -> str:
+    lines = [
+        f"Research lookup for {data['query']!r}: {data['match_count']} match(es) out of {data['total_entries']} entries"
+    ]
+    for m in data["matches"]:
+        tags = ", ".join(m["applicability_tags"]) if m["applicability_tags"] else "-"
+        lines.append(
+            f"  {m['id']} [{m['status']}] (score={m['score']}, evidence={m['evidence_count']}, dead_ends={m['dead_ends_count']}, tags={tags})"
+        )
+        if m["title"]:
+            lines.append(f"    {m['title']}")
+    return "\n".join(lines)
+
+
+def _render_research_add_text(data: dict[str, Any]) -> str:
+    if not data["ok"]:
+        lines = [f"BLOCKED ({data['action']}): {data['message']}"]
+        for sim in data.get("similar_entries", []):
+            lines.append(f"  - {sim['id']}: {sim['title']} ({'; '.join(sim['reasons'])})")
+        return "\n".join(lines)
+    return f"Research entry {data['action']}: {data['id']} -> {data['path']}"
+
+
+def _render_research_check_text(data: dict[str, Any]) -> str:
+    if data["ok"]:
+        return f"OK: {data['path']} ({data.get('id', '')}) has no schema errors or duplicates."
+    lines = [f"FAILED: {data['path']}"]
+    for err in data["errors"]:
+        lines.append(f"  ERROR: {err}")
+    for sim in data["similar_entries"]:
+        lines.append(f"  SIMILAR: {sim['id']} ({'; '.join(sim['reasons'])})")
+    return "\n".join(lines)
+
+
+def _render_research_reindex_text(data: dict[str, Any]) -> str:
+    return (
+        f"Reindexed {data['entry_count']} research entry(ies) and {data['alias_count']} alias(es) "
+        f"-> {data['index_path']}"
+    )
+
+
+def _render_research_stale_text(data: dict[str, Any]) -> str:
+    if data["ok"]:
+        return f"OK: no stale dead_ends found (max_age_days={data['max_age_days']})."
+    lines = [f"STALE DEAD ENDS FOUND ({data['stale_count']}):"]
+    for item in data["stale_dead_ends"]:
+        lines.append(f"  {item['id']}[{item['dead_end_index']}]: {item['approach']} ({'; '.join(item['reasons'])})")
+    return "\n".join(lines)
+
+
+def _render_research_update_dead_end_text(data: dict[str, Any]) -> str:
+    de = data["dead_end"]
+    return f"Updated {data['id']}[{data['index']}] -> status={de['status']} ({data['path']})"
+
+
+def _render_next_text(data: dict[str, Any]) -> str:
+    lines = [
+        f"Next action: {data['action']} (lens={data['lens']}, mode={data['mode']})",
+        f"  Reason:  {data['reason']}",
+    ]
+    if data["targets"]:
+        lines.append("  Targets: " + ", ".join(data["targets"]))
+    lines.append(f"  Command: {data['recommended_command']}")
+    return "\n".join(lines)
+
+
+def _render_doctor_text(data: dict[str, Any]) -> str:
+    status = "OK" if data["ok"] else "FAILED"
+    lines = [f"Mallet doctor: {status} (repo={data['repo']}, state_dir={data['state_dir']})"]
+    for chk in data["checks"]:
+        mark = "PASS" if chk["ok"] else "FAIL"
+        lines.append(f"  [{mark}] {chk['name']}: {chk['detail']}")
+    for warn in data["warnings"]:
+        lines.append(f"  [WARN] {warn}")
+    avail = [k for k, v in data["toolchains"].items() if v]
+    lines.append("  Toolchains: " + (", ".join(avail) if avail else "none detected"))
+    return "\n".join(lines)
+
+
+def _render_audit_compact_text(data: dict[str, Any]) -> str:
+    if not data["compacted"]:
+        return f"No compaction needed for lens={data['lens']} ({data['source_manifests']} manifest(s))."
+    prefix = "[DRY-RUN] Would compact" if data["dry_run"] else "Compacted"
+    return (
+        f"{prefix} {data['source_manifests']} manifest(s) for lens={data['lens']} "
+        f"into {data['output_manifest']} ({data['files_count']} file(s))."
+    )
+
+
+def _render_issue_list_text(data: dict[str, Any]) -> str:
+    issues = data.get("issues", [])
+    lines = [f"Issues ({len(issues)} total):"]
+    for item in issues:
+        lines.append(f"  [{item.get('queue_state', 'unknown')}] {item.get('path') or item.get('url')}")
+    return "\n".join(lines)
+
+
+def _render_experiment_close_text(data: dict[str, Any]) -> str:
+    return f"Closed experiment {data.get('run_id')} -> status={data.get('status')}"
+
+
+def _render_experiment_list_text(data: dict[str, Any]) -> str:
+    runs = data.get("experiments", [])
+    if not runs:
+        return "No experiment ledgers found."
+    lines = [f"Experiments ({len(runs)}):"]
+    for exp in runs:
+        lines.append(
+            f"  {exp['run_id']} [{exp.get('status', 'active')}] "
+            f"({exp.get('metric')} {exp.get('direction')}, best={exp.get('best_score')}, "
+            f"iters={exp.get('total_iterations')}, esc={exp.get('recommended_escalation')})"
+        )
+    return "\n".join(lines)
+
+
+def _render_campaign_text(data: dict[str, Any]) -> str:
+    if "campaigns" in data:
+        runs = data["campaigns"]
+        if not runs:
+            return "No campaigns found."
+        lines = [f"Campaigns ({len(runs)}):"]
+        for c in runs:
+            lines.append(
+                f"  {c['campaign_id']} [{c.get('status', 'active')}] ({c.get('impact_tier')}/{c.get('blast_radius')}) "
+                f"{c.get('completed_milestones', 0)}/{c.get('total_milestones', 0)} milestones — {c.get('title')}"
+            )
+        return "\n".join(lines)
+    if "milestone" in data and "summary" in data:
+        ms = data["milestone"]
+        return f"Campaign {data['campaign_id']} milestone #{ms['index']} [{ms['status']}]: {ms['title']}"
+    if "milestones" in data:
+        lines = [
+            f"Campaign {data['campaign_id']} [{data['status']}] ({data['impact_tier']}/{data['blast_radius']}): {data['title']}",
+            f"  Area:       {data['area']}",
+            f"  North Star: {data['north_star']}",
+            f"  Progress:   {data['completed_milestones']}/{data['total_milestones']} ({data['progress_pct']}%)",
+        ]
+        for ms in data["milestones"]:
+            lines.append(f"    [{ms['index']}] ({ms['status']}) [{ms['lens']}] {ms['title']}")
+        return "\n".join(lines)
+    return f"Campaign {data.get('campaign_id')} -> {data.get('status', 'ok')} ({data.get('path', '')})"
+
+
+def _render_lock_create_text(data: dict[str, Any]) -> str:
+    return f"Created verifier lock {data['lockfile']} ({data['file_count']} file(s), run_id={data['run_id']})"
+
+
+def _render_lock_check_text(data: dict[str, Any]) -> str:
+    if data["ok"]:
+        return f"OK: all {data['checked_count']} locked file(s) and guards intact (run_id={data['run_id']})"
+    lines = [f"TAMPERING DETECTED ({len(data['violations'])} violation(s), run_id={data['run_id']}):"]
+    for v in data["violations"]:
+        if v["reason"] == "env_changed":
+            lines.append(f"  [env_changed] {v['env_var']} (expected={v['expected']!r}, actual={v['actual']!r})")
+        elif v["reason"] == "baseline_commit_unreachable":
+            lines.append(f"  [baseline_commit_unreachable] {v['baseline_commit']}: {v.get('message', '')}")
+        elif "allowlist" in v["reason"]:
+            lines.append(f"  [{v['reason']}] {v['path']}")
+        else:
+            lines.append(f"  [{v['reason']}] {v['path']} (expected={v.get('expected_sha256')}, actual={v.get('actual_sha256')})")
+    return "\n".join(lines)
+
+
+def _render_lock_compare_text(data: dict[str, Any]) -> str:
+    return f"{data['verdict']}: {data['reason']}"
+
+
+def _render_lock_run_text(data: dict[str, Any]) -> str:
+    status = "PASS" if data.get("ok") else "FAIL"
+    return (
+        f"Locked verifier {status}: exit_code={data.get('exit_code')}, "
+        f"timed_out={data.get('timed_out')}, duration={data.get('duration_seconds')}s"
+    )
+
+
+def _render_lock_bench_text(data: dict[str, Any]) -> str:
+    cmp_res = data.get("comparison", data)
+    return (
+        f"Interleaved bench ({data.get('order', 'abba')}, runs={data.get('runs')}): "
+        f"{cmp_res.get('verdict')} — {cmp_res.get('reason', '')}"
+    )
+
+
+def _render_lock_check_all_text(data: dict[str, Any]) -> str:
+    if data.get("ok"):
+        return f"OK: checked {data.get('checked_count', 0)} verifier lock(s) (strict={data.get('strict', False)})."
+    lines = [f"FAILED ({data.get('reason', 'lock_check_failed')}):"]
+    for m in data.get("missing_locks", []):
+        lines.append(f"  [missing_required_lock] {m}")
+    for f in data.get("failed_locks", []):
+        lines.append(f"  [failed_lock] {f.get('lockfile')}: {len(f.get('violations', []))} violation(s)")
+    return "\n".join(lines)
+
+
+def _render_experiment_diff_text(data: dict[str, Any]) -> str:
+    return (
+        f"Experiment {data.get('run_id')} ({data.get('metric')} {data.get('direction')}): "
+        f"winner={data.get('winner')}, delta={data.get('delta')}"
+    )
+
+
+def _render_issue_validate_text(data: dict[str, Any]) -> str:
+    if data["valid"]:
+        return f"VALID ({data['format']}): {data['path']} (fingerprint={data['fingerprint']})"
+    lines = [f"INVALID ({data['format']}): {data['path']}"]
+    for err in data["errors"]:
+        lines.append(f"  ERROR: {err}")
+    return "\n".join(lines)
+
+
+def _render_issue_budget_text(data: dict[str, Any]) -> str:
+    return (
+        f"{data['status']}: open={data['open_count']}/{data['max_open']} "
+        f"(remaining={data['remaining']}, source={data['source']})"
+    )
+
+
+def _render_issue_claim_text(data: dict[str, Any]) -> str:
+    if data["ok"]:
+        c = data["claim"]
+        return f"CLAIMED: {data['path']} by {c['claimed_by']} until {c['lease_expires_at']}"
+    if data["status"] == "LEASE_HELD":
+        c = data["claim"]
+        return f"LEASE_HELD: {data['path']} held by {c['claimed_by']} until {c['lease_expires_at']}"
+    return f"{data['status']}: {data['path']} ({len(data.get('pr_collisions', []))} open PR collision(s))"
+
+
+def _render_issue_release_text(data: dict[str, Any]) -> str:
+    if data["ok"]:
+        extra = f" (pr_url={data['pr_url']})" if data.get("pr_url") else ""
+        return f"RELEASED: {data['path']} by {data['worker']}{extra}"
+    return f"{data['status']}: {data['path']}"
+
+
+def _render_experiment_init_text(data: dict[str, Any]) -> str:
+    lg = data["ledger"]
+    return (
+        f"Initialized experiment ledger {data['path']} "
+        f"(run_id={data['run_id']}, metric={lg['metric']}, direction={lg['direction']})"
+    )
+
+
+def _render_experiment_record_text(data: dict[str, Any]) -> str:
+    it = data["iteration"]
+    return (
+        f"Recorded iteration #{it['iteration']} (island={it['island']}, score={it['score']}, status={it['status']}): "
+        f"best={data['best_score']}, streak={data['consecutive_non_improving']}, "
+        f"escalation={data['recommended_escalation']}"
+    )
+
+
+def _render_experiment_status_text(data: dict[str, Any]) -> str:
+    return (
+        f"Experiment {data['run_id']} ({data['metric']} {data['direction']}): "
+        f"iterations={data['total_iterations']}, best={data['best_score']} (iter #{data['best_iteration']}), "
+        f"streak={data['consecutive_non_improving']}/{data['plateau_threshold']}, "
+        f"plateau={data['plateau_triggered']}, escalation={data['recommended_escalation']}"
+    )
+
+
+def _render_status_text(data: dict[str, Any]) -> str:
+    a = data["audits"]
+    r = data["research"]
+    lk = data["locks"]
+    exp = data["experiments"]
+    iss = data["issues"]
+    lines = [
+        f"Mallet status (repo={data['repo']}, state_dir={data['state_dir']})",
+        f"  Audits:      {a['total_runs']} run(s), {a['unique_covered_files']}/{a['total_tracked_files']} live tracked file(s) up-to-date",
+        f"  Research:    {r['entries']} entry(ies), {r['evidence_items']} evidence, {r['dead_ends_active']} active / {r['dead_ends_stale']} stale dead_ends",
+        f"  Locks:       {lk['active_count']} active verifier lock(s)",
+        f"  Experiments: {exp['active_count']} active ledger(s)",
+        f"  Issues:      {iss['open_count']}/{iss['max_open']} ({iss['budget_status']})",
+    ]
+    for lens, info in a["by_lens"].items():
+        lines.append(
+            f"    - {lens}: {info['up_to_date_files']}/{info['total_tracked_files']} ({info['coverage_pct']}%), "
+            f"{info['runs']} run(s), v{info['max_lens_version']}"
+        )
+    return "\n".join(lines)
