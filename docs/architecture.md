@@ -11,7 +11,7 @@ Not all improvement work terminates the same way. Treating an exhaustible audit 
 - **Termination Signal**: `mallet scan --lens <lens>` returns zero `never_audited` and zero `modified_since_audit` files, and the open issue queue for that lens is drained.
 - **Work Unit**: A small batch of unaudited/modified files or a single validated issue.
 - **Default Lenses**: `bug-audit`, `security`, `mutation-test`, `architecture`, `reliability`, `a11y-ux`, `prior-art`, `compat-audit`, `privacy-audit` (and discovery phases of `efficiency`, `formal-verify`, `fuzz-pbt`, `query-perf`, `finops-grind`, and `ci-perf`).
-- **Multiplayer Behavior**: When the PR/issue execution queue drains, workers automatically flip to **Work-Generation Mode** (scanning unaudited files for new validated issues) — or switch to the next lens once the surface is fully audited.
+- **Multiplayer Behavior**: When the PR/issue execution queue drains, workers automatically flip to **Work-Generation Mode** and scan unaudited files for new validated issues. Once the surface is fully audited, they switch to the next lens.
 
 ### Archetype B: Continuous Metric Grinder
 - **Goal**: Monotonically improve a quantitative objective function (`score`, `p99_ms`, `fast_p`, `ops/sec`, `(remaining_sorry_count, subgoal_count)`) against an immutable verifier.
@@ -22,7 +22,7 @@ Not all improvement work terminates the same way. Treating an exhaustible audit 
 
 ## 2. The 19-Lens Taxonomy
 
-Each lens isolates a single quality dimension with its own audit provenance namespace (`Mallet-Lens: <lens>`) and verification gate (plus 4 orchestration & strategic-planning meta-skills: `mallet-bootstrap`, `mallet-autocritique`, `mallet-campaign`, and `mallet-multiplayer` = 23 total skills):
+Each lens isolates a single quality dimension with its own provenance namespace (`Mallet-Lens: <lens>`) and verification gate. Four orchestration meta-skills (`mallet-bootstrap`, `mallet-autocritique`, `mallet-campaign`, and `mallet-multiplayer`) bring the catalog to 23 total skills:
 
 | # | Lens | Archetype | Focus | Primary Gate | Skill |
 |---|---|---|---|---|---|
@@ -49,7 +49,7 @@ Each lens isolates a single quality dimension with its own audit provenance name
 
 ## 3. Multiplayer Dual-Mode State Machine
 
-Swarms using [`skills/mallet-multiplayer/SKILL.md`](../skills/mallet-multiplayer/SKILL.md) operate in two coupled modes—**Work-Execution Mode (PRs)** and **Work-Generation Mode (Issues)**—so workers stay productive without stepping on each other or spamming unvalidated tickets.
+Swarms using [`skills/mallet-multiplayer/SKILL.md`](../skills/mallet-multiplayer/SKILL.md) operate in two coupled modes: **Work-Execution Mode (PRs)** and **Work-Generation Mode (Issues)**. This keeps workers productive without stepping on each other or spamming unvalidated tickets.
 
 ```mermaid
 stateDiagram-v2
@@ -73,25 +73,25 @@ stateDiagram-v2
 
 ### Mode Transition Rules
 1. **Execution Mode (Issues → PRs)**:
-   - Workers claim one validated issue (must pass `mallet issue validate <file>`), implement the fix, satisfy the lens Verification Gate, run `mallet record-audit --mode pr`, and open/land the PR.
+   - Workers claim one validated issue (passing `mallet issue validate <file>`), implement the fix, and satisfy the lens Verification Gate. They then run `mallet record-audit --mode pr` and open or land the PR.
 2. **Automatic Flip to Generation Mode (Code → Issues)**:
    - When the open issue queue for the active lens is empty **and** the lens is **not** a Continuous Metric Grinder, workers flip to Generation Mode.
-   - Workers run `mallet scan --lens <lens> --limit N`, inspect only `never_audited` or `modified_since_audit` files, verify any finding with a concrete reproduction/evidence, validate the issue schema via `mallet issue validate`, and record the audit via `mallet record-audit --mode issue`.
+   - Workers run `mallet scan --lens <lens> --limit N`, inspect only `never_audited` or `modified_since_audit` files, and verify findings with concrete reproduction evidence. They validate each issue via `mallet issue validate` and record coverage via `mallet record-audit --mode issue`.
    - Once new validated issues exist, workers flip back to Execution Mode.
 3. **Continuous Metric Grinder Exception**:
    - Lenses in Archetype B (`metric-grind`, `math-proof`) **never** auto-flip to filing discovery issues when a queue empties. They stay in the hypothesis → locked-verifier loop until budget exhaustion or Tier 3 Plateau.
 
 ### Cross-File / Boundary Audit Pass (Beyond File-Level Scans)
-Single-file blob-SHA scanning catches localized defects, but emergent bugs (lock-order deadlocks, FFI/ABI mismatches, split authz/middleware chains, caller/callee contract drift) arise across neighboring files even when a neighbor's blob SHA did not change.
+Single-file blob-SHA scanning catches localized defects, but emergent bugs cross file boundaries. Lock-order deadlocks, FFI/ABI mismatches, split authz/middleware chains, and caller/callee contract drift arise even when a neighbor's blob SHA did not change.
 
-- Whenever `mallet scan` flags a file as `modified_since_audit`, agents MUST run a **Cross-File / Boundary Audit Pass**: inspect direct callers, callees, and shared-state neighbors (locks, schemas, authz middleware, IPC/FFI types) alongside the modified file.
+- Whenever `mallet scan` flags a file as `modified_since_audit`, agents MUST run a **Cross-File / Boundary Audit Pass**. Inspect direct callers, callees, and shared-state neighbors (locks, schemas, authz middleware, IPC/FFI types) alongside the modified file.
 - Record cross-file audits with `scope_type: "subsystem"` (`mallet record-audit --scope-type subsystem ...`) listing all files in the inspected boundary.
 
 ### High-Ambition Work-Generation Engine (Autocritique → Campaign → Impact Floor)
 File-level scanning alone can trap autonomous agents in low-ROI local nits. Setting `--ambition high` (or `"default_ambition": "high"` + `"min_impact_tier": "major"` in `.mallet/config.json`) activates a 3-stage strategic loop before file-level scanning:
-1. **Autocritique ([`mallet-autocritique`](../skills/mallet-autocritique/SKILL.md))**: When no active campaign or `P0`/`major`/`breakthrough` issue exists, `mallet next --ambition high` emits `action: "run_autocritique"`, directing the agent to zoom out and surface 3–5 subsystem/repo-wide **AREAS** for 10x rewards.
+1. **Autocritique ([`mallet-autocritique`](../skills/mallet-autocritique/SKILL.md))**: When no active campaign or `P0`/`major`/`breakthrough` issue exists, `mallet next --ambition high` emits `action: "run_autocritique"`. This directs the agent to zoom out and surface 3–5 subsystem/repo-wide **AREAS** for 10x rewards.
 2. **Campaign ([`mallet-campaign`](../skills/mallet-campaign/SKILL.md))**: Converts the top AREA into a tracked `.mallet/campaigns/<id>.json` ledger (`mallet campaign init|add-milestone|update-milestone|close`) with a measurable `north_star` and ordered milestones. While milestones remain `pending` or `in_progress`, `mallet next --ambition high` emits `action: "advance_campaign"`.
-3. **Anti-Triviality Impact Floor (`min_impact_tier`)**: `mallet issue create` and `mallet issue validate` enforce `--min-impact breakthrough|major|incremental` (failing closed with `ISSUE_TOO_MARGINAL` on low-ROI nits so agents consolidate or escalate into structural campaigns). See [`docs/learnings/ambition-and-work-generation.md`](learnings/ambition-and-work-generation.md).
+3. **Anti-Triviality Impact Floor (`min_impact_tier`)**: `mallet issue create` and `mallet issue validate` enforce `--min-impact breakthrough|major|incremental`. Low-ROI nits fail closed with `ISSUE_TOO_MARGINAL` so agents consolidate or escalate into structural campaigns. See [`docs/learnings/ambition-and-work-generation.md`](learnings/ambition-and-work-generation.md).
 
 ## 4. Shared Memory & Guardrails
 

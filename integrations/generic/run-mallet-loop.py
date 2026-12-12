@@ -163,11 +163,30 @@ def build_parser() -> argparse.ArgumentParser:
         help="Minimum lens_version required (forwarded to mallet next).",
     )
     parser.add_argument(
+        "--ambition",
+        choices=("conservative", "standard", "high", "moonshot"),
+        default=os.environ.get("MALLET_AMBITION", "").strip() or None,
+        help="Routing ambition tier: conservative | standard | high | moonshot (default: $MALLET_AMBITION).",
+    )
+    parser.add_argument(
+        "--strategy",
+        choices=("balanced", "speed", "hardening", "modernize", "cost"),
+        default=os.environ.get("MALLET_STRATEGY", "").strip() or None,
+        help="Orthogonal strategy profile: balanced | speed | hardening | modernize | cost (default: $MALLET_STRATEGY).",
+    )
+    parser.add_argument(
         "--path",
         dest="paths",
         action="append",
         default=[],
         help="Restrict scope to a subtree prefix or glob (repeatable).",
+    )
+    parser.add_argument(
+        "--owner",
+        dest="owners",
+        action="append",
+        default=[],
+        help="CODEOWNERS handle (e.g. @org/team) to scope files (repeatable; default: $MALLET_OWNER).",
     )
     parser.add_argument(
         "--state-dir",
@@ -269,6 +288,12 @@ def main(argv: list[str] | None = None) -> int:
         state_args_str = f"--state-dir {args.state_dir}"
         state_root = Path(args.state_dir)
 
+    owners = list(args.owners)
+    if not owners:
+        env_owner = os.environ.get("MALLET_OWNER", "").strip()
+        if env_owner:
+            owners = [o.strip() for o in env_owner.split(",") if o.strip()]
+
     next_extra_args: list[str] = []
     if args.lenses:
         next_extra_args.extend(["--lenses", args.lenses])
@@ -276,8 +301,14 @@ def main(argv: list[str] | None = None) -> int:
         next_extra_args.extend(["--lens", args.lens])
     if args.min_lens_version is not None:
         next_extra_args.extend(["--min-lens-version", str(args.min_lens_version)])
+    if args.ambition:
+        next_extra_args.extend(["--ambition", args.ambition])
+    if args.strategy:
+        next_extra_args.extend(["--strategy", args.strategy])
     for p in args.paths:
         next_extra_args.extend(["--path", p])
+    for owner in owners:
+        next_extra_args.extend(["--owner", owner])
     if args.forge_json:
         next_extra_args.extend(["--forge-json", args.forge_json])
     if args.prs_json:
@@ -350,6 +381,12 @@ def main(argv: list[str] | None = None) -> int:
 
             if args.dry_run:
                 print("[mallet-loop] --dry-run enabled; skipping live agent invocation.")
+                print(
+                    "[mallet-loop] Control Plane v2 settings: "
+                    f"ambition={args.ambition or 'default'}, "
+                    f"strategy={args.strategy or 'default'}, "
+                    f"owners={','.join(owners) if owners else 'all'}"
+                )
                 if args.agent_cmd.strip():
                     agent_argv, use_stdin = build_agent_command(args.agent_cmd, prompt_file)
                     stdin_note = f" < {prompt_file}" if use_stdin else ""
