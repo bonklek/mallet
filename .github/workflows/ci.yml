@@ -25,8 +25,11 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Run unit, schema contract, and E2E lifecycle tests
-        run: python3 -m unittest discover -s tests -v
+      - name: Run unit, schema contract, and E2E lifecycle tests (parallel)
+        run: python3 tools/run_tests.py
+
+      - name: Verify locked verifier contracts (strict)
+        run: python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --repo .
 
       - name: Verify PEP 621 packaging and console entrypoint
         run: |
@@ -35,19 +38,33 @@ jobs:
           mallet --version
           mallet doctor --repo . --format json
 
-      - name: Run all 6 zero-dependency runnable demos
+      - name: Run all 6 zero-dependency runnable demos (parallel)
         run: |
           set -euo pipefail
-          for demo in \
-            examples/audit-demo/run_demo.sh \
-            examples/metric-grind-demo/run_demo.sh \
-            examples/formal-verify-demo/run_demo.sh \
-            examples/math-proof-demo/run_demo.sh \
-            examples/multiplayer-swarm-demo/run_demo.sh \
-            examples/security-and-mutation-demo/run_demo.sh; do
-            echo "=== Running $demo ==="
-            "$demo"
+          pids=()
+          demos=(
+            examples/audit-demo/run_demo.sh
+            examples/metric-grind-demo/run_demo.sh
+            examples/formal-verify-demo/run_demo.sh
+            examples/math-proof-demo/run_demo.sh
+            examples/multiplayer-swarm-demo/run_demo.sh
+            examples/security-and-mutation-demo/run_demo.sh
+          )
+          for demo in "${demos[@]}"; do
+            "$demo" > "/tmp/$(basename "$(dirname "$demo")").log" 2>&1 &
+            pids+=($!)
           done
+          rc=0
+          for i in "${!demos[@]}"; do
+            if ! wait "${pids[$i]}"; then
+              echo "=== FAILED: ${demos[$i]} ==="
+              cat "/tmp/$(basename "$(dirname "${demos[$i]}")").log"
+              rc=1
+            else
+              echo "=== PASSED: ${demos[$i]} ==="
+            fi
+          done
+          test "$rc" -eq 0
           test -z "$(git status --porcelain)"
 
       - name: Syntax-check all shell scripts and dry-run integration adapters
