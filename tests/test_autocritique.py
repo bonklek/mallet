@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -273,6 +274,55 @@ class TestAutocritiqueDossier(unittest.TestCase):
         cfg2 = json.loads((state2 / "config.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg2["min_lens_version"], 3)
         self.assertEqual(cfg2["default_lenses"], res["recommended_lenses"])
+
+    def test_autocritique_suggested_campaign_commands_round_trip_under_high_and_moonshot(self) -> None:
+        # Synthetic repo: 4 commits co-changing two TS files under packages/demo/src + a monolith
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            repo = Path(tmp.name) / "repo"
+            state = Path(tmp.name) / "state"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
+            src = repo / "packages" / "demo" / "src"
+            src.mkdir(parents=True)
+            big = "\n".join(f"export const v{i} = {i};" for i in range(520)) + "\n"
+            for step in range(4):
+                (src / "a.ts").write_text(big + f"// rev {step}\n", encoding="utf-8")
+                (src / "b.ts").write_text(f"export const b = {step};\n", encoding="utf-8")
+                subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+                subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", f"rev {step}"], check=True)
+
+            for tier in ("high", "moonshot"):
+                st = state / tier
+                run_mallet(
+                    "init", "--ambition", tier, "--repo", str(repo), "--state-dir", str(st), "--format", "json"
+                )
+                dossier = json.loads(
+                    run_mallet(
+                        "autocritique",
+                        "--snapshot", "worktree",
+                        "--path", "packages/demo/src",
+                        "--repo", str(repo),
+                        "--state-dir", str(st),
+                        "--format", "json",
+                    ).stdout
+                )
+                self.assertGreaterEqual(len(dossier["candidate_areas"]), 1)
+                for area in dossier["candidate_areas"]:
+                    tokens = shlex.split(area["suggested_campaign_cmd"])
+                    self.assertEqual(tokens[:3], ["mallet", "campaign", "init"])
+                    res = run_mallet(
+                        *tokens[1:],
+                        "--repo", str(repo),
+                        "--state-dir", str(st),
+                        "--format", "json",
+                    )
+                    payload = json.loads(res.stdout)
+                    self.assertTrue(payload["ok"], f"Suggested cmd failed under {tier}: {area['suggested_campaign_cmd']}")
+        finally:
+            tmp.cleanup()
 
 
 if __name__ == "__main__":
