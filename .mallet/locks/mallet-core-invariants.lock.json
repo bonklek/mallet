@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "run_id": "mallet-core-invariants",
+  "created_at": "2026-12-12T21:35:06Z",
+  "algorithm": "sha256",
+  "repo_root": ".",
+  "baseline_commit": "3250170e96a414e033dc983e1a1b7cc3521bb0fa",
+  "baseline_dirty_files": [
+    ".github/workflows/ci.yml",
+    "tests/test_benchmark_harness.py",
+    "tools/run_tests.py"
+  ],
+  "baseline_dirty_hashes": {
+    ".github/workflows/ci.yml": "2529183954fed6ad7aaff03202a2304392b179d6103b4f65a03ba06ffe2b2a6c",
+    "tests/test_benchmark_harness.py": "2ba8353760ad5dbb1e3d9b42d2982d7c641dae65e8b416a81a4f91b62204361c",
+    "tools/run_tests.py": "eeb8de47d0b10713dc3f9060357fe90707b4ca787815b7c2bacd5a452b7569a0"
+  },
+  "files": {
+    "tests/test_docs_and_cli_parity.py": {
+      "sha256": "b93c26d05aadf2c4a5e64082201b6188d80ac25e499b98e1643670a0d2c6a4ad",
+      "size_bytes": 3864
+    },
+    "tests/test_schemas.py": {
+      "sha256": "5716d939f71dc5039aa514c25fd81d9931bd34e6ed7ad94531cb68992d674a64",
+      "size_bytes": 11948
+    }
+  },
+  "command": "python3 -m unittest tests/test_schemas.py tests/test_docs_and_cli_parity.py -v"
+}

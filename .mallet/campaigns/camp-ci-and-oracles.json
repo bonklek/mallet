@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "campaign_id": "camp-ci-and-oracles",
+  "title": "Parallel Test Runner, CI Wall-Clock Speedup & Strict Verifier Locks",
+  "area": "CI/test wall-clock bottleneck (71.6s local / 46s CI), flaky wall-clock benchmark test, and 0 locked verifier contracts",
+  "north_star": "Cut local test wall-clock >= 65% (<20s), parallelize CI with zero dropped checks, eliminate benchmark flake, and enforce strict verify-lock in CI",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "ci-perf",
+    "efficiency",
+    "reliability"
+  ],
+  "target_paths": [
+    ".github/workflows/ci.yml",
+    "tools/run_tests.py",
+    "tests/test_benchmark_harness.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Eliminate wall-clock flake in test_benchmark_harness.py and add zero-dependency parallel test runner tools/run_tests.py",
+      "lens": "ci-perf",
+      "status": "done",
+      "verify_cmd": "python3 tools/run_tests.py",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Eliminated test_benchmark_harness.py wall-clock flake (parse_stdout=True) and shipped zero-dependency LPT parallel runner tools/run_tests.py (71.6s -> 23-27s, ~2.6-3.1x speedup, 19/19 pass)",
+      "created_at": "2026-12-12T21:32:58Z",
+      "updated_at": "2026-12-12T21:34:49Z"
+    },
+    {
+      "index": 1,
+      "title": "Parallelize CI test suite and demos in .github/workflows/ci.yml and enforce mallet verify-lock check-all --strict",
+      "lens": "ci-perf",
+      "status": "done",
+      "verify_cmd": "python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --repo .",
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Parallelized tests and all 6 runnable demos in .github/workflows/ci.yml and locked mallet-core-invariants with strict CI verification",
+      "created_at": "2026-12-12T21:32:58Z",
+      "updated_at": "2026-12-12T21:34:49Z"
+    }
+  ],
+  "closed_at": "2026-12-12T21:34:50Z",
+  "close_reason": "All milestones complete: parallel test runner + parallel CI demos + deterministic benchmark test + strict verifier lock enforced in CI.",
+  "created_at": "2026-12-12T21:32:57Z",
+  "updated_at": "2026-12-12T21:34:50Z"
+}

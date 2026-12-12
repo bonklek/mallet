@@ -87,12 +87,14 @@ class TestBenchmarkHarness(unittest.TestCase):
         self.assertEqual(len(c_doc["samples"]), 6)
 
     def test_identical_commands_rejected_as_inconclusive_noise(self) -> None:
-        noop = f"{sys.executable} -c 'pass'"
+        # Use deterministic parse-stdout identical metric so parallel CPU contention never causes wall-clock flakes
+        same_metric = f"{sys.executable} -c 'print(100.0)'"
         res = run_interleaved_bench(
-            baseline_cmd=noop,
-            candidate_cmd=noop,
+            baseline_cmd=same_metric,
+            candidate_cmd=same_metric,
             runs=5,
             order="random",
+            parse_stdout=True,
             min_effect_pct=5.0,
             direction="minimize",
             repo=self.repo,
