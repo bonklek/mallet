@@ -456,7 +456,10 @@ def generate_autocritique_dossier(
             f"Top co-changing pairs share {top_pairs[0]['shared_commits']} commits in 90d "
             f"(jaccard={top_pairs[0]['jaccard']}), signaling hidden cross-file contracts."
         )
-        north_star = "Decouple top co-change clusters or lock explicit contract_dependencies with cross-boundary invariant tests"
+        north_star = (
+            "Reduce cross-module co-change coupling by >= 50% or achieve zero untested cross-module "
+            "contracts via explicit contract_dependencies"
+        )
         lenses = ["architecture", "compat-audit", "bug-audit"]
         candidate_areas.append(
             {
