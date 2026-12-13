@@ -523,6 +523,24 @@ def register_compounding_subparsers(
     p_goal_cls.add_argument("--reason", default="", help="Closure rationale.")
     add_common_state_args(p_goal_cls)
 
+    p_goal_pause = goal_sub.add_parser("pause", help="Pause an active Goal Contract while preserving progress.")
+    p_goal_pause.add_argument("--reason", default="paused", help="Pause rationale.")
+    add_common_state_args(p_goal_pause)
+
+    p_goal_resume = goal_sub.add_parser("resume", help="Resume a paused Goal Contract if cycle budget remains.")
+    add_common_state_args(p_goal_resume)
+
+    p_goal_amend = goal_sub.add_parser("amend", help="Strengthen-only amend an active or paused Goal Contract.")
+    p_goal_amend.add_argument(
+        "--criterion",
+        action="append",
+        dest="criteria",
+        default=[],
+        help="Additional criterion 'ID::DESCRIPTION::CHECK_CMD' (repeatable).",
+    )
+    p_goal_amend.add_argument("--max-cycles", type=int, default=None, help="Optionally raise max_cycles (cannot shrink).")
+    add_common_state_args(p_goal_amend)
+
     p_goal_tpl = goal_sub.add_parser("template", help="List or apply reusable Goal Contract templates.")
     goal_tpl_sub = p_goal_tpl.add_subparsers(dest="goal_template_cmd", required=True)
 

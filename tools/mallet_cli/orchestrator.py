@@ -34,6 +34,7 @@ VALID_WORKER_ROLES: tuple[str, ...] = (
 VALID_WORKER_STATUSES: tuple[str, ...] = ("active", "retired")
 VALID_GOAL_STATUSES: tuple[str, ...] = (
     "active",
+    "paused",
     "satisfied",
     "plateau_stopped",
     "budget_exhausted",
@@ -570,16 +571,18 @@ def compute_pulse(
     phase = str(alloc.get("s_curve_phase", "insufficient_history"))
 
     actions: list[dict[str, str]] = []
-    terminal_goal_statuses = {"satisfied", "plateau_stopped", "budget_exhausted", "max_cycles", "closed"}
+    terminal_goal_statuses = {"paused", "satisfied", "plateau_stopped", "budget_exhausted", "max_cycles", "closed"}
     goal_is_terminal = goal_summary is not None and (
         not goal_summary["continue_loop"] or goal_summary["status"] in terminal_goal_statuses
     )
 
-    # 0. Terminal goal: emit ONLY stop_goal_loop + retire_worker cleanup for active workers
+    # 0. Terminal or paused goal: emit ONLY stop_goal_loop (+ retire_worker cleanup for non-paused terminal)
     if goal_is_terminal and goal_summary is not None:
-        actions.append({"action": "stop_goal_loop", "target": goal_summary["goal_id"], "role": "orchestrator", "reason": str(goal_summary["stop_reason"] or goal_summary["status"])})
-        for w in active_workers:
-            actions.append({"action": "retire_worker", "target": w["worker_id"], "role": w["role"], "reason": f"Goal '{goal_summary['goal_id']}' is terminal ({goal_summary['status']})"})
+        stop_reason = "paused" if goal_summary["status"] == "paused" else str(goal_summary["stop_reason"] or goal_summary["status"])
+        actions.append({"action": "stop_goal_loop", "target": goal_summary["goal_id"], "role": "orchestrator", "reason": stop_reason})
+        if goal_summary["status"] != "paused":
+            for w in active_workers:
+                actions.append({"action": "retire_worker", "target": w["worker_id"], "role": w["role"], "reason": f"Goal '{goal_summary['goal_id']}' is terminal ({goal_summary['status']})"})
     else:
         for w in active_workers:
             if w.get("retirement_recommended"):
@@ -601,6 +604,7 @@ def compute_pulse(
             role_by_axis = {"exploit": "implementer", "explore": "autocritique-scout", "compound": "compounding-eng"}
             actions.append({"action": "spawn_worker", "target": rec_axis, "role": role_by_axis.get(rec_axis, "implementer"), "reason": f"Headroom ({effective_active}/{max_active_workers}) for {rec_axis} axis"})
 
+    capped_actions = actions[:5]
     return {
         "repo": ".",
         "s_curve_phase": phase,
@@ -623,5 +627,9 @@ def compute_pulse(
             "retire_candidates": retire_candidates,
             "workers": compact_workers,
         },
-        "orchestrator_actions": actions[:5],
+        "orchestrator_actions": capped_actions,
+        "deferred_actions": max(0, len(actions) - len(capped_actions)),
     }
+
+
+from .orchestrator_lifecycle import amend_goal, pause_goal, resume_goal  # noqa: E402,F401

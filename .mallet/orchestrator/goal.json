@@ -1,8 +1,8 @@
 {
   "version": 1,
   "repo": ".",
-  "goal_id": "goal-tier1-field-bugfixes",
-  "objective": "Fix all 5 Tier 1 field-reported bugs: (1) auto-derive progress in goal step --check --advance-cycle, (2) suppress spawn_worker on terminal pulse & preserve terminal_reason, (3) fix verify-lock check-all text renderer on drifted files, (4) enforce atomic disjoint assigned_paths on roster register, (5) persist digest-bound review queue across author/reviewer exits.",
+  "goal_id": "goal-tier2-field-upgrades",
+  "objective": "Ship all 5 Tier 2 field-feedback upgrades: (6) goal pause/resume/amend symmetry, (7) confidence gating in portfolio/pulse, (8) snapshot mismatch warnings & scope pinning in next, (9) BrokenPipeError safety & deferred_actions count, (10) explicit UNVERIFIED (0 locks) status & protected-path listing.",
   "status": "satisfied",
   "max_cycles": 8,
   "max_stalled_cycles": 3,
@@ -12,48 +12,40 @@
   "stop_reason": "goal_satisfied",
   "success_criteria": [
     {
-      "id": "bug1-bug2-step-progress-and-terminal-pulse",
-      "description": "goal step auto-derives progress on newly passing criteria and terminal pulse emits zero spawn_worker actions",
+      "id": "tier2-goal-lifecycle-and-pipe",
+      "description": "goal pause, resume, strengthen-only amend, deferred_actions, and BrokenPipeError safety tested",
       "check_cmd": "python3 -m unittest tests/test_orchestrator_step.py tests/test_orchestrator.py tests/test_mcp_server.py",
       "passed": true,
-      "last_checked_at": "2026-12-13T17:11:26Z",
-      "last_output": ".............\n----------------------------------------------------------------------\nRan 13 tests in 6.985s\n\nOK"
+      "last_checked_at": "2026-12-13T17:18:27Z",
+      "last_output": "..............\n----------------------------------------------------------------------\nRan 14 tests in 4.525s\n\nOK"
     },
     {
-      "id": "bug3-verify-lock-text-renderer",
-      "description": "verify-lock check-all --format text handles changed and missing locked files without crashing",
-      "check_cmd": "python3 -m unittest tests/test_verifier_and_issues.py",
+      "id": "tier2-portfolio-confidence",
+      "description": "portfolio confidence gating marks weak proxy fits inconclusive while keeping locked test_portfolio green",
+      "check_cmd": "python3 -m unittest tests/test_portfolio.py tests/test_portfolio_confidence.py",
       "passed": true,
-      "last_checked_at": "2026-12-13T17:11:26Z",
-      "last_output": "...........\n----------------------------------------------------------------------\nRan 11 tests in 6.877s\n\nOK"
+      "last_checked_at": "2026-12-13T17:18:27Z",
+      "last_output": ".......\n----------------------------------------------------------------------\nRan 7 tests in 0.414s\n\nOK"
     },
     {
-      "id": "bug4-roster-path-overlap",
-      "description": "roster register atomically rejects overlapping write paths while allowing verifier-reviewer",
-      "check_cmd": "python3 -m unittest tests/test_orchestrator_paths.py",
+      "id": "tier2-next-scope-and-snapshot",
+      "description": "next warns on snapshot mismatch and preserves --paths/--allowed-lenses scope",
+      "check_cmd": "python3 -m unittest tests/test_next_scope_and_snapshot.py",
       "passed": true,
-      "last_checked_at": "2026-12-13T17:11:26Z",
-      "last_output": "....\n----------------------------------------------------------------------\nRan 4 tests in 0.073s\n\nOK"
+      "last_checked_at": "2026-12-13T17:18:27Z",
+      "last_output": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.989s\n\nOK"
     },
     {
-      "id": "bug5-persistent-review-queue",
-      "description": "digest-bound review queue survives author retirement and routes multi-author reviews without hiding or repeating",
-      "check_cmd": "python3 -m unittest tests/test_orchestrator_reviews.py",
+      "id": "tier2-lock-clarity-and-invariants",
+      "description": "UNVERIFIED 0-lock warning, protected-path listing, 5/5 playbooks (<=700 LOC), 3/3 strict locks, CLI/README parity & 0 prose issues",
+      "check_cmd": "python3 -m unittest tests/test_verifier_and_issues.py tests/test_cli_readme_parity.py && python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo . && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md --fail-on-issues",
       "passed": true,
-      "last_checked_at": "2026-12-13T17:11:26Z",
-      "last_output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.306s\n\nOK"
-    },
-    {
-      "id": "invariants-playbooks-locks-and-docs",
-      "description": "5/5 playbooks PASS (incl. <=700 LOC cap), 3/3 strict locks PASS, CLI/README parity & 0 prose issues",
-      "check_cmd": "python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo . && python3 -m unittest tests/test_cli_readme_parity.py && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md --fail-on-issues",
-      "passed": true,
-      "last_checked_at": "2026-12-13T17:11:26Z",
-      "last_output": "Mallet Playbook Verify [PASS]: 5/5 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.0643s)\n  - [OK] cli-loc-cap-guard (rc=0, 0.0725s)\n  - [OK] home-path-leak-guard (rc=0, 0.112s)\n  - [OK] py311-fstring-guard (rc=0, 0.9525s)\n  - [OK] readme-visual-guard (rc=0, 0.1068s)\nOK: checked 3 verifier lock("
+      "last_checked_at": "2026-12-13T17:18:27Z",
+      "last_output": "Mallet Playbook Verify [PASS]: 5/5 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.0659s)\n  - [OK] cli-loc-cap-guard (rc=0, 0.0569s)\n  - [OK] home-path-leak-guard (rc=0, 0.1104s)\n  - [OK] py311-fstring-guard (rc=0, 0.7934s)\n  - [OK] readme-visual-guard (rc=0, 0.0353s)\nOK: checked 3 verifier lock"
     }
   ],
-  "created_at": "2026-12-13T17:05:32Z",
-  "updated_at": "2026-12-13T17:11:26Z",
+  "created_at": "2026-12-13T17:15:36Z",
+  "updated_at": "2026-12-13T17:18:27Z",
   "closed_at": null,
   "close_reason": null
 }

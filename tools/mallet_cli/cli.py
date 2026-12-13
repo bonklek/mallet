@@ -147,11 +147,12 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "next":
+            merged_paths = list(args.paths or []) + list(getattr(args, "paths_multi", None) or [])
             res = compute_next_action(
                 lens=args.lens,
                 lenses=args.lenses,
                 mode=args.mode,
-                paths=args.paths,
+                paths=merged_paths or None,
                 owners=args.owners,
                 forge_json=args.forge_json,
                 prs_json=args.prs_json,
@@ -162,8 +163,15 @@ def main(argv: list[str] | None = None) -> int:
                 snapshot=args.snapshot,
                 ambition=args.ambition,
                 strategy=args.strategy,
+                allowed_lenses=getattr(args, "allowed_lenses", None),
             )
-            _emit(res, args.format, _render_next_text)
+
+            def _render_next_with_warnings(d: dict[str, Any]) -> str:
+                base = _render_next_text(d)
+                sw = d.get("snapshot_warning")
+                return f"{base}\n  Warning: {sw}" if sw else base
+
+            _emit(res, args.format, _render_next_with_warnings)
             return 0
 
         if args.command == "scan":

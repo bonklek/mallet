@@ -341,7 +341,10 @@ def run_doctor(
             )
         locks_detail = "; ".join(detail_parts)
     else:
-        locks_detail = f"{active_locks} active lockfile(s), all intact"
+        if active_locks == 0:
+            locks_detail = "0 active lockfile(s) (UNVERIFIED — pass --strict-locks --require-lock <id> to enforce)"
+        else:
+            locks_detail = f"{active_locks} active lockfile(s), all intact"
 
     checks.append(
         {

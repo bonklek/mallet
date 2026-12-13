@@ -211,6 +211,20 @@ def build_parser() -> argparse.ArgumentParser:
     _add_snapshot_arg(p_next, help_text="Evaluate against HEAD or on-disk worktree.")
     _add_ambition_args(p_next, ambition_help="Routing ambition tier (conservative|standard|high|moonshot).")
     _add_scope_args(p_next)
+    p_next.add_argument(
+        "--paths",
+        dest="paths_multi",
+        nargs="+",
+        default=None,
+        help="Explicit repo-relative path(s)/glob(s) to pin scope.",
+    )
+    p_next.add_argument(
+        "--allowed-lenses",
+        dest="allowed_lenses",
+        nargs="+",
+        default=None,
+        help="Restrict routing strictly to these lenses (bypasses global campaign/autocritique routing).",
+    )
     _add_forge_prs_args(p_next)
     p_next.add_argument("--max-age-days", type=int, default=90)
     _add_common_state_args(p_next)

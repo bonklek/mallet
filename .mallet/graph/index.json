@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "generated_at": "2026-12-13T17:13:39Z",
+  "generated_at": "2026-12-13T17:20:14Z",
   "repo": ".",
-  "file_count": 144,
-  "edge_count": 310,
-  "total_lines": 46021,
+  "file_count": 148,
+  "edge_count": 319,
+  "total_lines": 47207,
   "nodes": {
     "examples/audit-demo/src/__init__.py": {
       "path": "examples/audit-demo/src/__init__.py",
@@ -1725,11 +1725,62 @@
       "imported_by": [],
       "related_tests": []
     },
+    "tests/test_orchestrator_paths.py": {
+      "path": "tests/test_orchestrator_paths.py",
+      "language": "python",
+      "is_test": true,
+      "line_count": 158,
+      "classes": [
+        "TestOrchestratorPaths"
+      ],
+      "functions": [],
+      "raw_imports": [
+        "__future__",
+        "sys",
+        "tempfile",
+        "unittest",
+        "pathlib",
+        "mallet_cli.orchestrator_paths",
+        "mallet_cli.orchestrator"
+      ],
+      "imports": [
+        "tools/mallet_cli/orchestrator.py",
+        "tools/mallet_cli/orchestrator_paths.py"
+      ],
+      "imported_by": [],
+      "related_tests": []
+    },
+    "tests/test_orchestrator_reviews.py": {
+      "path": "tests/test_orchestrator_reviews.py",
+      "language": "python",
+      "is_test": true,
+      "line_count": 215,
+      "classes": [
+        "TestOrchestratorReviews"
+      ],
+      "functions": [],
+      "raw_imports": [
+        "__future__",
+        "json",
+        "sys",
+        "tempfile",
+        "unittest",
+        "pathlib",
+        "mallet_cli.orchestrator",
+        "mallet_cli.orchestrator_reviews"
+      ],
+      "imports": [
+        "tools/mallet_cli/orchestrator.py",
+        "tools/mallet_cli/orchestrator_reviews.py"
+      ],
+      "imported_by": [],
+      "related_tests": []
+    },
     "tests/test_orchestrator_step.py": {
       "path": "tests/test_orchestrator_step.py",
       "language": "python",
       "is_test": true,
-      "line_count": 387,
+      "line_count": 496,
       "classes": [
         "TestOrchestratorStepAndDashboardMarkdown"
       ],
@@ -1747,13 +1798,15 @@
         "mallet_cli.mcp_tools_orchestrator",
         "mallet_cli.orchestrator",
         "mallet_cli.orchestrator_step",
-        "mallet_cli.campaign"
+        "mallet_cli.campaign",
+        "mallet_cli.orchestrator_templates"
       ],
       "imports": [
         "tools/mallet_cli/campaign.py",
         "tools/mallet_cli/mcp_tools_orchestrator.py",
         "tools/mallet_cli/orchestrator.py",
-        "tools/mallet_cli/orchestrator_step.py"
+        "tools/mallet_cli/orchestrator_step.py",
+        "tools/mallet_cli/orchestrator_templates.py"
       ],
       "imported_by": [],
       "related_tests": []
@@ -2199,7 +2252,7 @@
       "path": "tests/test_verifier_and_issues.py",
       "language": "python",
       "is_test": true,
-      "line_count": 813,
+      "line_count": 822,
       "classes": [
         "TestVerifierLock",
         "TestIssueValidator"
@@ -2308,11 +2361,12 @@
       "path": "tools/mallet.py",
       "language": "python",
       "is_test": false,
-      "line_count": 16,
+      "line_count": 28,
       "classes": [],
       "functions": [],
       "raw_imports": [
         "__future__",
+        "os",
         "sys",
         "pathlib",
         "mallet_cli.cli"
@@ -2676,6 +2730,8 @@
         "tests/test_meta_compounding.py",
         "tests/test_next_action.py",
         "tests/test_orchestrator.py",
+        "tests/test_orchestrator_paths.py",
+        "tests/test_orchestrator_reviews.py",
         "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py",
         "tests/test_portfolio.py",
@@ -2688,7 +2744,7 @@
       "path": "tools/mallet_cli/cli.py",
       "language": "python",
       "is_test": false,
-      "line_count": 357,
+      "line_count": 365,
       "classes": [],
       "functions": [
         "_emit",
@@ -2770,6 +2826,7 @@
         ".resources",
         ".kickoff",
         ".orchestrator",
+        ".orchestrator_lifecycle",
         ".dashboard",
         ".episodic_memory",
         ".portfolio",
@@ -2789,6 +2846,7 @@
         "tools/mallet_cli/loop_profiler.py",
         "tools/mallet_cli/meta_compounding.py",
         "tools/mallet_cli/orchestrator.py",
+        "tools/mallet_cli/orchestrator_reviews.py",
         "tools/mallet_cli/orchestrator_step.py",
         "tools/mallet_cli/orchestrator_templates.py",
         "tools/mallet_cli/playbooks.py",
@@ -2848,7 +2906,7 @@
       "path": "tools/mallet_cli/cli_parser.py",
       "language": "python",
       "is_test": false,
-      "line_count": 562,
+      "line_count": 576,
       "classes": [],
       "functions": [
         "_add_common_state_args",
@@ -2894,7 +2952,7 @@
       "path": "tools/mallet_cli/cli_parser_compounding.py",
       "language": "python",
       "is_test": false,
-      "line_count": 592,
+      "line_count": 610,
       "classes": [],
       "functions": [
         "register_compounding_subparsers"
@@ -2918,7 +2976,7 @@
       "path": "tools/mallet_cli/cli_renderers.py",
       "language": "python",
       "is_test": false,
-      "line_count": 479,
+      "line_count": 495,
       "classes": [],
       "functions": [
         "_render_ambition_text",
@@ -3117,7 +3175,7 @@
       "path": "tools/mallet_cli/doctor.py",
       "language": "python",
       "is_test": false,
-      "line_count": 421,
+      "line_count": 424,
       "classes": [],
       "functions": [
         "_nearest_existing_ancestor",
@@ -3429,6 +3487,7 @@
         "tools/mallet_cli/next_action.py",
         "tools/mallet_cli/next_action_helpers.py",
         "tools/mallet_cli/orchestrator.py",
+        "tools/mallet_cli/orchestrator_reviews.py",
         "tools/mallet_cli/orchestrator_step.py",
         "tools/mallet_cli/orchestrator_templates.py",
         "tools/mallet_cli/playbooks.py",
@@ -3468,6 +3527,8 @@
         "tests/test_monorepo_feedback.py",
         "tests/test_next_action.py",
         "tests/test_orchestrator.py",
+        "tests/test_orchestrator_paths.py",
+        "tests/test_orchestrator_reviews.py",
         "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py",
         "tests/test_playbooks.py",
@@ -4082,7 +4143,7 @@
       "path": "tools/mallet_cli/mcp_tools_orchestrator.py",
       "language": "python",
       "is_test": false,
-      "line_count": 626,
+      "line_count": 658,
       "classes": [],
       "functions": [
         "_opt_path",
@@ -4111,6 +4172,7 @@
         ".kickoff",
         ".orchestrator",
         ".dashboard",
+        ".orchestrator_lifecycle",
         ".orchestrator_templates",
         ".orchestrator_step"
       ],
@@ -4188,6 +4250,8 @@
         "tests/test_meta_compounding.py",
         "tests/test_next_action.py",
         "tests/test_orchestrator.py",
+        "tests/test_orchestrator_paths.py",
+        "tests/test_orchestrator_reviews.py",
         "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py",
         "tests/test_portfolio.py",
@@ -4237,13 +4301,17 @@
       "path": "tools/mallet_cli/next_action.py",
       "language": "python",
       "is_test": false,
-      "line_count": 598,
+      "line_count": 698,
       "classes": [],
       "functions": [
-        "compute_next_action"
+        "_detect_last_audit_snapshot",
+        "_finalize_next_result",
+        "compute_next_action",
+        "_compute_next_action_body"
       ],
       "raw_imports": [
         "__future__",
+        "json",
         "pathlib",
         "typing",
         ".ambition_policy",
@@ -4338,7 +4406,7 @@
       "path": "tools/mallet_cli/orchestrator.py",
       "language": "python",
       "is_test": false,
-      "line_count": 627,
+      "line_count": 635,
       "classes": [],
       "functions": [
         "_validate_slug_id",
@@ -4372,12 +4440,15 @@
         ".orchestrator_reviews",
         ".orchestrator_templates",
         ".playbooks",
-        ".portfolio"
+        ".portfolio",
+        ".orchestrator_lifecycle"
       ],
       "imports": [
         "tools/mallet_cli/campaign.py",
         "tools/mallet_cli/git_audit.py",
         "tools/mallet_cli/meta_compounding.py",
+        "tools/mallet_cli/orchestrator_paths.py",
+        "tools/mallet_cli/orchestrator_reviews.py",
         "tools/mallet_cli/orchestrator_templates.py",
         "tools/mallet_cli/playbooks.py",
         "tools/mallet_cli/portfolio.py"
@@ -4385,6 +4456,8 @@
       "imported_by": [
         "tests/test_dashboard.py",
         "tests/test_orchestrator.py",
+        "tests/test_orchestrator_paths.py",
+        "tests/test_orchestrator_reviews.py",
         "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py",
         "tools/mallet_cli/cli_compounding.py",
@@ -4396,6 +4469,84 @@
       "related_tests": [
         "tests/test_dashboard.py",
         "tests/test_orchestrator.py",
+        "tests/test_orchestrator_paths.py",
+        "tests/test_orchestrator_reviews.py",
+        "tests/test_orchestrator_step.py",
+        "tests/test_orchestrator_templates.py"
+      ]
+    },
+    "tools/mallet_cli/orchestrator_paths.py": {
+      "path": "tools/mallet_cli/orchestrator_paths.py",
+      "language": "python",
+      "is_test": false,
+      "line_count": 89,
+      "classes": [],
+      "functions": [
+        "normalize_assigned_path",
+        "paths_overlap",
+        "find_active_path_conflict"
+      ],
+      "raw_imports": [
+        "__future__",
+        "posixpath",
+        "typing"
+      ],
+      "imports": [],
+      "imported_by": [
+        "tests/test_orchestrator_paths.py",
+        "tools/mallet_cli/orchestrator.py"
+      ],
+      "related_tests": [
+        "tests/test_dashboard.py",
+        "tests/test_orchestrator.py",
+        "tests/test_orchestrator_paths.py",
+        "tests/test_orchestrator_reviews.py",
+        "tests/test_orchestrator_step.py",
+        "tests/test_orchestrator_templates.py"
+      ]
+    },
+    "tools/mallet_cli/orchestrator_reviews.py": {
+      "path": "tools/mallet_cli/orchestrator_reviews.py",
+      "language": "python",
+      "is_test": false,
+      "line_count": 316,
+      "classes": [],
+      "functions": [
+        "_reviews_path",
+        "_empty_doc",
+        "_load_reviews_doc",
+        "_normalize_paths",
+        "_make_review_id",
+        "enqueue_review",
+        "list_reviews",
+        "next_pending_review",
+        "claim_review",
+        "record_review_verdict",
+        "render_reviews_text"
+      ],
+      "raw_imports": [
+        "__future__",
+        "hashlib",
+        "json",
+        "re",
+        "pathlib",
+        "typing",
+        ".",
+        ".git_audit"
+      ],
+      "imports": [
+        "tools/mallet_cli/git_audit.py"
+      ],
+      "imported_by": [
+        "tests/test_orchestrator_reviews.py",
+        "tools/mallet_cli/cli_compounding.py",
+        "tools/mallet_cli/orchestrator.py"
+      ],
+      "related_tests": [
+        "tests/test_dashboard.py",
+        "tests/test_orchestrator.py",
+        "tests/test_orchestrator_paths.py",
+        "tests/test_orchestrator_reviews.py",
         "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py"
       ]
@@ -4461,6 +4612,7 @@
         "tools/mallet_cli/orchestrator.py"
       ],
       "imported_by": [
+        "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py",
         "tools/mallet_cli/cli_compounding.py",
         "tools/mallet_cli/dashboard.py",
@@ -4472,6 +4624,8 @@
         "tests/test_dashboard.py",
         "tests/test_kickoff.py",
         "tests/test_orchestrator.py",
+        "tests/test_orchestrator_paths.py",
+        "tests/test_orchestrator_reviews.py",
         "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py"
       ]
@@ -4536,6 +4690,8 @@
         "tests/test_fuzz_parsers.py",
         "tests/test_loop_profiler.py",
         "tests/test_orchestrator.py",
+        "tests/test_orchestrator_paths.py",
+        "tests/test_orchestrator_reviews.py",
         "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py",
         "tests/test_playbooks.py",
@@ -4546,13 +4702,14 @@
       "path": "tools/mallet_cli/portfolio.py",
       "language": "python",
       "is_test": false,
-      "line_count": 179,
+      "line_count": 257,
       "classes": [],
       "functions": [
         "_count_episodic_records",
         "_count_evolve_archives",
         "_normalize_allocation",
-        "allocate_portfolio"
+        "allocate_portfolio",
+        "render_portfolio_text"
       ],
       "raw_imports": [
         "__future__",
@@ -4582,6 +4739,8 @@
         "tests/test_dashboard.py",
         "tests/test_kickoff.py",
         "tests/test_orchestrator.py",
+        "tests/test_orchestrator_paths.py",
+        "tests/test_orchestrator_reviews.py",
         "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py",
         "tests/test_portfolio.py",
@@ -5119,7 +5278,7 @@
       "path": "tools/mallet_cli/verifier_lock_check.py",
       "language": "python",
       "is_test": false,
-      "line_count": 504,
+      "line_count": 505,
       "classes": [],
       "functions": [
         "_is_ephemeral_cache_path",

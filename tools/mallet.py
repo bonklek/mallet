@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -13,4 +14,15 @@ if str(TOOLS_DIR) not in sys.path:
 from mallet_cli.cli import main
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        rc = main()
+        sys.stdout.flush()
+    except BrokenPipeError:
+        try:
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, sys.stdout.fileno())
+            os.close(devnull)
+        except OSError:
+            pass
+        raise SystemExit(0)
+    raise SystemExit(rc)

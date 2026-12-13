@@ -339,8 +339,24 @@ def _render_lock_bench_text(data: dict[str, Any]) -> str:
 
 
 def _render_lock_check_all_text(data: dict[str, Any]) -> str:
+    checked = int(data.get("checked_count", 0))
     if data.get("ok"):
-        return f"OK: checked {data.get('checked_count', 0)} verifier lock(s) (strict={data.get('strict', False)})."
+        if checked == 0:
+            return "UNVERIFIED: 0 verifier locks configured (pass --strict --require-lock <id> to enforce)."
+        lines = [f"OK: checked {checked} verifier lock(s) (strict={data.get('strict', False)})."]
+        for res in data.get("results", []):
+            if not isinstance(res, dict):
+                continue
+            label = str(res.get("run_id") or Path(str(res.get("lockfile", "lock"))).name)
+            protected = [str(p) for p in res.get("protected_files", []) if p]
+            if protected:
+                preview = ", ".join(protected[:5])
+                if len(protected) > 5:
+                    preview = f"{preview}, +{len(protected) - 5} more"
+                lines.append(f"  [ok] {label} — protected ({len(protected)}): {preview}")
+            else:
+                lines.append(f"  [ok] {label} ({res.get('checked_count', 0)} file(s))")
+        return "\n".join(lines)
     lines = [f"FAILED ({data.get('reason', 'lock_check_failed')}):"]
     for m in data.get("missing_locks", []):
         lines.append(f"  [missing_required_lock] {m}")
