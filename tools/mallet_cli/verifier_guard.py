@@ -758,27 +758,16 @@ def run_locked_verifier(
     t0 = time.monotonic()
     timed_out = False
     try:
-        if extra_args_list:
-            argv = shlex.split(base_cmd) + extra_args_list
-            proc = subprocess.run(
-                argv,
-                shell=False,
-                cwd=str(run_cwd),
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                check=False,
-            )
-        else:
-            proc = subprocess.run(
-                base_cmd,
-                shell=True,
-                cwd=str(run_cwd),
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                check=False,
-            )
+        cmd_arg: Any = shlex.split(base_cmd) + extra_args_list if extra_args_list else base_cmd
+        proc = subprocess.run(
+            cmd_arg,
+            shell=not extra_args_list,
+            cwd=str(run_cwd),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
         exit_code: int | None = proc.returncode
         stdout = proc.stdout or ""
         stderr = proc.stderr or ""

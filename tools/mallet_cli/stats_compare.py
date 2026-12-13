@@ -143,6 +143,32 @@ def compare_benchmarks(
         "q75": round(q75_c, 6),
     }
 
+    def _build_compare_payload(
+        ok: bool,
+        verdict: str,
+        reason: str,
+        method: str,
+        is_interleaved: bool,
+        effect_pct: float,
+        **extra: Any,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "ok": ok,
+            "verdict": verdict,
+            "reason": reason,
+            "method": method,
+            "direction": resolved_dir,
+            "interleaved": is_interleaved,
+            "min_runs": min_runs,
+            "min_effect_pct": min_effect_pct,
+            "noise_floor": round(noise_floor, 6),
+            "effect_pct": round(effect_pct, 4),
+            "baseline": baseline_stats,
+            "candidate": candidate_stats,
+        }
+        payload.update(extra)
+        return _attach_hw_compatibility(payload, hw_compat)
+
     # Paired per-trial delta path when both payloads declare interleaved=true and equal N >= min_runs
     if b_interleaved and c_interleaved and len(b_samples) == len(c_samples):
         deltas = [
@@ -195,33 +221,24 @@ def compare_benchmarks(
                 f"({min_effect_pct:.2f}%), lacks sign consistency, or crosses zero."
             )
 
-        return _attach_hw_compatibility(
-            {
-                "ok": ok,
-                "verdict": verdict,
-                "reason": reason,
-                "method": "paired_median_mad",
-                "direction": resolved_dir,
-                "interleaved": True,
-                "min_runs": min_runs,
-                "min_effect_pct": min_effect_pct,
-                "noise_floor": round(noise_floor, 6),
-                "effect_pct": round(effect_pct, 4),
-                "paired": {
-                    "count": n_pairs,
-                    "median_delta": round(med_d, 6),
-                    "mad_delta": round(mad_d, 6),
-                    "band_delta": round(band_d, 6),
-                    "q25_delta": round(q25_d, 6),
-                    "q75_delta": round(q75_d, 6),
-                    "positive_count": pos_count,
-                    "negative_count": neg_count,
-                    "sign_consistency": round(max(pos_ratio, neg_ratio), 4),
-                },
-                "baseline": baseline_stats,
-                "candidate": candidate_stats,
+        return _build_compare_payload(
+            ok,
+            verdict,
+            reason,
+            "paired_median_mad",
+            True,
+            effect_pct,
+            paired={
+                "count": n_pairs,
+                "median_delta": round(med_d, 6),
+                "mad_delta": round(mad_d, 6),
+                "band_delta": round(band_d, 6),
+                "q25_delta": round(q25_d, 6),
+                "q75_delta": round(q75_d, 6),
+                "positive_count": pos_count,
+                "negative_count": neg_count,
+                "sign_consistency": round(max(pos_ratio, neg_ratio), 4),
             },
-            hw_compat,
         )
 
     effective_sep = max(band_b + band_c, noise_floor)
@@ -262,20 +279,4 @@ def compare_benchmarks(
             "or MAD/IQR bands overlap (noise)."
         )
 
-    return _attach_hw_compatibility(
-        {
-            "ok": ok,
-            "verdict": verdict,
-            "reason": reason,
-            "method": "median_mad",
-            "direction": resolved_dir,
-            "interleaved": interleaved,
-            "min_runs": min_runs,
-            "min_effect_pct": min_effect_pct,
-            "noise_floor": round(noise_floor, 6),
-            "effect_pct": round(effect_pct, 4),
-            "baseline": baseline_stats,
-            "candidate": candidate_stats,
-        },
-        hw_compat,
-    )
+    return _build_compare_payload(ok, verdict, reason, "median_mad", interleaved, effect_pct)

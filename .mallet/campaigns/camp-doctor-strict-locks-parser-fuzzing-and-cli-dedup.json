@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "campaign_id": "camp-doctor-strict-locks-parser-fuzzing-and-cli-dedup",
+  "title": "Add --strict-locks/--require-lock to mallet doctor, dogfood deterministic parser fuzzing, and cut remaining CLI duplication >=25%",
+  "area": "CI must currently run doctor and verify-lock separately, Mallet's own untrusted-input parsers lack deterministic property-based fuzz tests, and tools/mallet_cli still has 722 duplicate_block_lines.",
+  "north_star": "Add --strict-locks/--require-lock to mallet doctor with tests, add deterministic 500-case tests/test_fuzz_parsers.py covering 5 parsers (0 crashes), and cut tools/mallet_cli duplicate_block_lines by >=25% (<=540).",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "fuzz-pbt",
+    "loc-reduction"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/doctor.py",
+    "tests/test_fuzz_parsers.py",
+    "tools/mallet_cli"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Add --strict-locks and repeatable --require-lock to mallet doctor (doctor.py, cli_parser.py, cli.py, tests/test_doctor.py)",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added --strict-locks and repeatable --require-lock to mallet doctor (doctor.py, cli_parser.py, cli.py, tests/test_doctor.py; 10/10 OK).",
+      "created_at": "2026-12-13T01:17:34Z",
+      "updated_at": "2026-12-13T01:24:49Z"
+    },
+    {
+      "index": 1,
+      "title": "Add deterministic property-based fuzz suite tests/test_fuzz_parsers.py (500+ adversarial cases across 5 parsers)",
+      "lens": "fuzz-pbt",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added deterministic 600-case property-based fuzz suite tests/test_fuzz_parsers.py covering 5 parsers (5/5 OK in 0.14s, 0 crashes).",
+      "created_at": "2026-12-13T01:17:34Z",
+      "updated_at": "2026-12-13T01:24:49Z"
+    },
+    {
+      "index": 2,
+      "title": "Cut tools/mallet_cli duplicate_block_lines from 722 by >=25% (<=540) without touching doctor/cli/cli_parser",
+      "lens": "loc-reduction",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Extracted workspace_detect.py and cut tools/mallet_cli duplicate_block_lines 759->533 (-29.8%) and max_file_loc 884->760; 36/36 test modules passed.",
+      "created_at": "2026-12-13T01:17:34Z",
+      "updated_at": "2026-12-13T01:24:49Z"
+    }
+  ],
+  "closed_at": "2026-12-13T01:24:50Z",
+  "close_reason": "All 3 milestones verified: doctor --strict-locks, 600-case parser fuzz suite, and -29.8% CLI duplication reduction across 36/36 passing test modules.",
+  "created_at": "2026-12-13T01:17:33Z",
+  "updated_at": "2026-12-13T01:24:50Z"
+}
