@@ -19,28 +19,28 @@ Different formal tools shine on different layers of a codebase; choosing the wro
 
 ### 2. Plan-Before-Proving (`spec-plan.md`)
 - Jumping straight into writing formal code produces mismatched abstractions (e.g., modeling implementation noise instead of the actual safety invariant).
-- High-performing FV agents always write a concise **Spec Plan** first: target code/protocol, threat/failure model, exact safety/liveness invariants in plain English, chosen verifier, and the abstraction boundary (what is modeled vs. assumed).
+- High-performing FV agents always write a concise **Spec Plan** first. Document the target code/protocol, threat/failure model, plain-English safety/liveness invariants, chosen verifier, and abstraction boundary (what is modeled vs. assumed).
 
 ### 3. Counterexample-Trace & Obligation Hillclimbing
 - Formal verification naturally decomposes into a monotonic hillclimb:
-  1. **Bug-finding loop (Model Checking — TLC / Kani)**: Run verifier → receive concrete counterexample trace → classify as **(a) real bug in production code**, **(b) bug in the spec**, or **(c) missing environmental assumption** → fix and re-run until 0 violations.
+  1. **Bug-finding loop (Model Checking — TLC / Kani)**: Run the verifier and inspect each concrete counterexample trace. Classify it as **(a) real bug in production code**, **(b) bug in the spec**, or **(c) missing environmental assumption**, then fix until 0 violations.
   2. **Proof-discharge loop (Deductive — Verus / Dafny / Lean 4)**: Track `(unproved_obligations, failing_assertions)` strictly decreasing toward `0` by adding loop invariants, ghost state, or helper lemmas.
 
 ### 4. Spec Mutation Testing (Diamond-Tier Anti-Vacuity Gate)
-- **The #1 failure mode of AI-generated formal verification is vacuity**: writing an assumption so strong (`assume(false)`), a state space so constrained (`Init` is empty), or an invariant so weak (`TRUE`) that the verifier passes trivially while proving *nothing*.
-- **Anti-Vacuity Gate**: After a spec passes cleanly, deliberately **inject a known bug (mutant)** into the production code or TLA+ `Next` relation (e.g., drop a lock check, swap `<` to `<=`, allow duplicate delivery) and re-run the verifier. **The verifier MUST FAIL and catch the mutant.** If the verifier still passes on the mutant, the spec is vacuous and rejected.
+- **The #1 failure mode of AI-generated formal verification is vacuity**. Writing `assume(false)`, an empty `Init`, or a trivial `TRUE` invariant lets the verifier pass while proving *nothing*.
+- **Anti-Vacuity Gate**: After a spec passes cleanly, deliberately **inject a known bug (mutant)** into production code or the TLA+ `Next` relation. For example, drop a lock check, swap `<` to `<=`, or allow duplicate delivery, then re-run the verifier. **The verifier MUST FAIL and catch the mutant**. If the verifier still passes on the mutant, the spec is vacuous and rejected.
 
 ---
 
 ## Concrete Patterns Mallet Adopts
 
 1. **4-Stage Formal Verification Pipeline** (implemented in [mallet-formal-verify](../../skills/mallet-formal-verify/SKILL.md)):
-   - **Stage 1 — Plan & Model**: Identify critical invariants (state machines, concurrency, parsers, ledger math, `unsafe`), pick the right verifier, and author `spec-plan.md` from [spec-plan.md](../../templates/formal-verify/spec-plan.md) — including a **Guarantee Tier & Bounds Table** (`bounded` vs. `unbounded`, exact Kani `#[kani::unwind(N)]` / TLC `CONSTANTS` depth) and an explicit **Model-to-Code Symbol Mapping** (`file:line`).
-   - **Stage 2 — Scaffold & Smoke Check**: Instantiate starter harness ([tla-plus-starter.tla](../../templates/formal-verify/tla-plus-starter.tla), [kani-harness-starter.rs](../../templates/formal-verify/kani-harness-starter.rs), or [lean4-invariant-starter.lean](../../templates/formal-verify/lean4-invariant-starter.lean)), lock the spec/bounds configuration via `mallet verify-lock create`, and confirm toolchain execution.
+   - **Stage 1 — Plan & Model**: Identify critical invariants (state machines, concurrency, parsers, ledger math, `unsafe`), pick the verifier, and author `spec-plan.md` ([spec-plan.md](../../templates/formal-verify/spec-plan.md)). Include a **Guarantee Tier & Bounds Table** (`bounded` vs. `unbounded`, exact Kani `#[kani::unwind(N)]` / TLC `CONSTANTS` depth) and an explicit **Model-to-Code Symbol Mapping** (`file:line`).
+   - **Stage 2 — Scaffold & Smoke Check**: Instantiate a starter harness ([tla-plus-starter.tla](../../templates/formal-verify/tla-plus-starter.tla), [kani-harness-starter.rs](../../templates/formal-verify/kani-harness-starter.rs), or [lean4-invariant-starter.lean](../../templates/formal-verify/lean4-invariant-starter.lean)). Lock the spec/bounds configuration via `mallet verify-lock create` and confirm toolchain execution.
    - **Stage 3 — Counterexample & Obligation Hillclimb**: Iteratively fix real code bugs surfaced by counterexamples or discharge proof obligations; strictly decrease remaining obligation count without altering locked bounds.
-   - **Stage 4 — Spec Mutation Gate (Anti-Vacuity & Code Correspondence)**: Inject at least one **code-level** fault (not abstract-model-only mutation) into the target implementation or linked harness and assert the verifier fails; restore the clean code, confirm `mallet verify-lock check` passes, and verify 0 obligations remain.
-2. **Real-Bug Extraction**: Whenever TLC or Kani surfaces a counterexample that corresponds to a real production bug, immediately translate that counterexample into a deterministic unit/integration regression test in the target repo alongside the fix.
-3. **Negative-Knowledge Persistence**: Record failed invariant formulations, SMT timeout traps, and state-space explosion dead ends in `.mallet/research/fv/<slug>.json` so subsequent workers do not re-trigger the same Z3/TLC hangs.
+   - **Stage 4 — Spec Mutation Gate (Anti-Vacuity & Code Correspondence)**: Inject a **code-level** fault (not abstract-model-only mutation) into the implementation or harness and assert the verifier fails. Restore the clean code, confirm `mallet verify-lock check` passes, and verify 0 obligations remain.
+2. **Real-Bug Extraction**: Whenever TLC or Kani surfaces a counterexample matching a real production bug, translate it into a deterministic unit/integration regression test alongside the fix.
+3. **Negative-Knowledge Persistence**: Record failed invariant formulations, SMT timeout traps, and state-space explosion dead ends in `.mallet/research/fv/<slug>.json`. Subsequent workers do not re-trigger the same Z3/TLC hangs.
 
 ---
 

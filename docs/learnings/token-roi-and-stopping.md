@@ -1,6 +1,6 @@
 # Learnings: Token ROI, Lens Rotation & Clean Stopping
 
-Unbounded autonomous swarms fail in two opposite ways: **stopping too early** (abandoning a hard bug or metric after one failed attempt) or **burning tokens on diminishing returns** (polishing cold code, filing low-value nitpick issues, or grinding a saturated local optimum). This guide defines quantitative ROI signals, parameter defaults, and concrete decision rules for rotating lenses, spawning island branches, or stopping cleanly.
+Unbounded autonomous swarms fail in two opposite ways. First, they risk **stopping too early** (abandoning a hard bug or metric after one failed attempt). Second, they risk **burning tokens on diminishing returns** (polishing cold code, filing low-value nitpick issues, or grinding a saturated local optimum). This guide defines quantitative ROI signals, parameter defaults, and concrete decision rules for rotating lenses, spawning island branches, or stopping cleanly.
 
 ---
 
@@ -34,9 +34,9 @@ Before launching or continuing a swarm wave, inspect two commands:
 mallet status --forge-json /tmp/open_issues.json --format json
 mallet experiment list --format json
 ```
-- **Check `coverage_pct` per lens**: If `bug-audit` is at 95%+ `up_to_date_files` on `priority_paths` while `security` or `reliability` is at 10%, rotate lenses immediately via `mallet next --lenses security,reliability,efficiency`.
+- **Check `coverage_pct` per lens**: Suppose `bug-audit` is at 95%+ `up_to_date_files` on `priority_paths` while `security` or `reliability` is at 10%. Rotate lenses immediately via `mallet next --lenses security,reliability,efficiency`.
 - **Check `issues` vs. `max_open_issues`**: If open issues (local + live `--forge-json`) are near cap, flip the swarm strictly to execution (`mallet next --mode pr`) to drain existing issues before discovering more.
-- **Check `experiments`**: Use `mallet experiment list` to spot active runs stuck in `tier1_prior_art`, `tier2_island_branch`, or `tier3_stop_and_log`, and close finished or abandoned ledgers via `mallet experiment close --run-id <id>` so they stop cluttering orchestrator state.
+- **Check `experiments`**: Use `mallet experiment list` to spot active runs stuck in `tier1_prior_art`, `tier2_island_branch`, or `tier3_stop_and_log`. Close finished or abandoned ledgers via `mallet experiment close --run-id <id>` so they stop cluttering orchestrator state.
 - **Check `research.stale_dead_ends`**: If a recent refactor invalidated old `dead_ends[]`, re-evaluating a previously blocked high-leverage idea often beats brute-forcing new micro-optimizations.
 
 ### 2. Decision Matrix: Continue vs. Rotate vs. Escalate vs. Stop

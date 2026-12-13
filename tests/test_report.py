@@ -88,6 +88,92 @@ class TestReport(unittest.TestCase):
         self.assertIn("--candidate-cmd", proc.stdout)
         self.assertIn("--order", proc.stdout)
 
+    def test_report_includes_ambition_policy_and_campaigns_across_formats(self) -> None:
+        common = ["--repo", str(self.repo), "--state-dir", str(self.state)]
+
+        # Configure ambition policy with a path override
+        run_mallet(
+            "ambition", "set", "--tier", "high", "--strategy", "modernize",
+            "--min-impact", "major", "--min-blast-radius", "subsystem", *common,
+        )
+        run_mallet(
+            "ambition", "set-path", "src/**", "--min-impact", "breakthrough", *common,
+        )
+
+        # Create one active campaign and one completed campaign with milestones
+        run_mallet(
+            "campaign", "init", "--campaign-id", "camp-active-1",
+            "--title", "Decompose core <monolith>",
+            "--area", "Core monolith",
+            "--north-star", "Cut max file LOC below 600",
+            "--impact-tier", "breakthrough", "--blast-radius", "repo", *common,
+        )
+        run_mallet(
+            "campaign", "add-milestone", "--campaign-id", "camp-active-1",
+            "--title", "Extract parser", "--lens", "architecture", *common,
+        )
+        run_mallet(
+            "campaign", "add-milestone", "--campaign-id", "camp-active-1",
+            "--title", "Extract storage", "--lens", "architecture", *common,
+        )
+        run_mallet(
+            "campaign", "update-milestone", "--campaign-id", "camp-active-1",
+            "--index", "0", "--status", "done", *common,
+        )
+
+        run_mallet(
+            "campaign", "init", "--campaign-id", "camp-done-1",
+            "--title", "Zero prose debt",
+            "--area", "Docs clarity",
+            "--north-star", "Reach 0 over-limit sentences",
+            "--impact-tier", "major", "--blast-radius", "subsystem", *common,
+        )
+        run_mallet(
+            "campaign", "close", "--campaign-id", "camp-done-1", "--status", "completed",
+            "--reason", "All docs clean", *common,
+        )
+
+        # 1. JSON payload
+        json_out = json.loads(run_mallet("report", "--format", "json", *common).stdout)
+        ap = json_out["ambition_policy"]
+        self.assertEqual(ap["tier"], "high")
+        self.assertEqual(ap["strategy"], "modernize")
+        self.assertEqual(ap["min_impact"], "major")
+        self.assertEqual(ap["min_blast_radius"], "subsystem")
+        self.assertEqual(ap["path_policy_count"], 1)
+
+        camps = json_out["campaigns"]
+        self.assertEqual(camps["total_count"], 2)
+        self.assertEqual(camps["active_count"], 1)
+        self.assertEqual(camps["completed_count"], 1)
+        by_id = {c["campaign_id"]: c for c in camps["items"]}
+        self.assertEqual(by_id["camp-active-1"]["completed_milestones"], 1)
+        self.assertEqual(by_id["camp-active-1"]["total_milestones"], 2)
+        self.assertEqual(by_id["camp-active-1"]["north_star"], "Cut max file LOC below 600")
+        self.assertEqual(by_id["camp-done-1"]["status"], "completed")
+
+        # 2. Markdown rendering
+        md_out = run_mallet("report", "--format", "markdown", *common).stdout
+        self.assertIn("## Control Plane & Campaigns", md_out)
+        self.assertIn("tier=`high`", md_out)
+        self.assertIn("strategy=`modernize`", md_out)
+        self.assertIn("path_policies=1", md_out)
+        self.assertIn("`camp-active-1`", md_out)
+        self.assertIn("`camp-done-1`", md_out)
+        self.assertIn("1/2", md_out)
+        self.assertIn("Cut max file LOC below 600", md_out)
+
+        # 3. HTML rendering (with escaping of <monolith>)
+        html_out = run_mallet("report", "--format", "html", *common).stdout
+        self.assertIn("Control Plane &amp; Campaigns", html_out)
+        self.assertIn("tier: high", html_out)
+        self.assertIn("strategy: modernize", html_out)
+        self.assertIn("path_policies: 1", html_out)
+        self.assertIn("camp-active-1", html_out)
+        self.assertIn("camp-done-1", html_out)
+        self.assertIn("Decompose core &lt;monolith&gt;", html_out)
+        self.assertNotIn("Decompose core <monolith>", html_out)
+
 
 if __name__ == "__main__":
     unittest.main()

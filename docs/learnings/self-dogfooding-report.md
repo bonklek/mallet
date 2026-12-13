@@ -1,6 +1,6 @@
 # Learnings: Self-Dogfooding Report (Waves 1–11 Field Guide)
 
-During Waves 1–11 of building `mallet`, we pointed our own adversarial `autocritique` → `specifier` → builder → `verifier` loop directly at `mallet`'s codebase (`tools/mallet_cli/`, `schemas/`, `skills/`, `templates/`, `examples/`, `integrations/`). Every wave surfaced real, non-obvious failure modes that would have silently bitten autonomous swarms in messy monorepos, low-level systems repos, or math research repos.
+During Waves 1–11 of building `mallet`, we pointed our own adversarial `autocritique` → `specifier` → builder → `verifier` loop directly at `mallet`'s codebase. The loop audited `tools/mallet_cli/`, `schemas/`, `skills/`, `templates/`, `examples/`, and `integrations/`. Every wave surfaced real, non-obvious failure modes that would have silently bitten autonomous swarms in messy monorepos, low-level systems repos, or math research repos.
 
 This report serves as a **field guide for future target-repo swarms**: recognize these failure patterns early and rely on the concrete guardrails now built into `mallet`.
 
@@ -8,7 +8,7 @@ This report serves as a **field guide for future target-repo swarms**: recognize
 
 ## Core Mechanism & Mental Model
 
-- **First-Build Optimism Is Always Incomplete**: Wave 1 passed 100% of its unit tests and dry-runs, yet failed under real-world stress tests (shallow CI clones, squash-merges, `node_modules/` monorepo trees, quantized benchmarks, concurrent writers, and adversarial `--run-id` inputs).
+- **First-Build Optimism Is Always Incomplete**: Wave 1 passed 100% of its unit tests and dry-runs, yet failed under real-world stress tests. Those stress tests exposed shallow CI clones, squash-merges, `node_modules/` monorepo trees, quantized benchmarks, concurrent writers, and adversarial `--run-id` inputs.
 - **Adversarial Stress-Testing Beats Happy-Path Testing**: Every defect below was caught by explicitly modeling hostile or messy real-world environments:
   1. **Messy Monorepo**: `--depth=1` shallow clones, squash-merges, `git mv` renames, empty `__init__.py` boilerplate, `vendor/`/`node_modules/`, 100+ open GitHub issues, concurrent PRs.
   2. **Low-Level Systems / Perf Repo**: Thermal throttling, quantized metrics (`MAD == 0`), compiler flag gaming (`CFLAGS`/`-ffast-math`), committed `Makefile` edits across multi-step hillclimbs, `.env` overrides.

@@ -7,7 +7,7 @@ Slow CI pipelines compound across every developer and every autonomous agent tur
 ## Core Mechanism & Mental Model
 
 ### 1. Critical-Path Amdahl Profiling (Optimize the Waterfall, Not Cold Jobs)
-- **Rule**: Cutting 3 minutes off a 4-minute parallel lint job reduces end-to-end PR wait time by **0 seconds** if the 18-minute integration test job sits on the critical path.
+- **Rule**: Cutting 3 minutes off a 4-minute parallel lint job reduces end-to-end PR wait time by **0 seconds**. That gain vanishes if an 18-minute integration test job sits on the critical path.
 - Always extract the **critical-path waterfall** before touching any workflow file:
   - Per-job & per-step durations from `gh run view <run-id> --json jobs` (or CI provider API).
   - Queue wait time vs. checkout/setup time vs. compile time vs. test execution time vs. artifact upload/download time.
@@ -29,13 +29,13 @@ Slow CI pipelines compound across every developer and every autonomous agent tur
 
 ## Concrete Patterns Mallet Adopts
 
-1. **Profile-First Waterfall Audit**: Before editing `.github/workflows/*.yml`, `Dockerfile`, or test configs, fill out [ci-perf-checklist.md](../../templates/lenses/ci-perf-checklist.md) with baseline critical-path seconds, total runner-minutes, cache hit rate, and exact baseline test/check counts.
+1. **Profile-First Waterfall Audit**: Before editing `.github/workflows/*.yml`, `Dockerfile`, or test configs, fill out [ci-perf-checklist.md](../../templates/lenses/ci-perf-checklist.md). Record baseline critical-path seconds, total runner-minutes, cache hit rate, and exact baseline test/check counts.
 2. **Test-Count & Required-Check Preservation Gate**: Every CI optimization must prove **zero coverage loss**:
    - `candidate_executed_tests >= baseline_executed_tests` (exact test count parsed from JUnit XML / test runner output; zero newly skipped/xfail tests).
    - Zero weakened compiler/linter flags (e.g., removing `-Werror`, `--strict`, or disabling security/typecheck steps).
    - Required check names on branch protection remain intact.
 3. **Locked Verifier + Experiment Ledger**:
-   - Lock the CI verification harness / test-count oracle with `mallet verify-lock create --run-id <id> --allow-mutable ".github/workflows/**" --allow-mutable "Dockerfile" ...` so the optimizer cannot silently delete tests under `tests/` to make CI faster.
+   - Lock the CI verification harness / test-count oracle with `mallet verify-lock create --run-id <id> --allow-mutable ".github/workflows/**" --allow-mutable "Dockerfile" ...`. The optimizer cannot silently delete tests under `tests/` to make CI faster.
    - Track `ci_critical_path_seconds` (`direction: minimize`) and secondary `total_runner_minutes` across Ralph iterations via `mallet experiment init|record|status|close` and `mallet verify-lock compare` over paired runs (warm cache vs. warm cache, cold cache vs. cold cache).
 
 ---

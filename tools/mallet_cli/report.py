@@ -7,8 +7,10 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .ambition_policy import explain_ambition_policy
+from .campaign import list_campaigns
 from .experiment_ledger import list_experiments, summarize_experiment
-from .git_audit import atomic_write_text, resolve_repo_root, resolve_state_dir, utc_now_iso
+from .git_audit import atomic_write_text, load_config, resolve_repo_root, resolve_state_dir, utc_now_iso
 from .issue_validator import list_issues
 from .research_dedup import check_stale_dead_ends, lookup_research
 from .status import collect_status
@@ -62,11 +64,49 @@ def generate_report(
             except Exception:
                 exp_summaries.append(exp)
 
+    cfg = load_config(root, state_dir=resolved_state)
+    policy_exp = explain_ambition_policy(cfg)
+    eff_policy = policy_exp["effective_policy"]
+    raw_path_policies = cfg.get("path_policies")
+    path_policy_count = len(raw_path_policies) if isinstance(raw_path_policies, dict) else 0
+    ambition_summary: dict[str, Any] = {
+        "tier": str(eff_policy.get("tier", "standard")),
+        "strategy": str(eff_policy.get("strategy", "balanced")),
+        "min_impact": str(eff_policy.get("min_impact_tier", "incremental")),
+        "min_impact_tier": str(eff_policy.get("min_impact_tier", "incremental")),
+        "min_blast_radius": str(eff_policy.get("min_blast_radius", "file")),
+        "require_campaign": bool(eff_policy.get("require_campaign", False)),
+        "path_policy_count": path_policy_count,
+    }
+
+    campaign_items = [
+        {
+            "campaign_id": str(c.get("campaign_id", "")),
+            "status": str(c.get("status", "active")),
+            "title": str(c.get("title", "")),
+            "impact_tier": str(c.get("impact_tier", "major")),
+            "blast_radius": str(c.get("blast_radius", "subsystem")),
+            "completed_milestones": int(c.get("completed_milestones", 0)),
+            "total_milestones": int(c.get("total_milestones", 0)),
+            "progress_pct": float(c.get("progress_pct", 0.0)),
+            "north_star": str(c.get("north_star", "")),
+        }
+        for c in list_campaigns(repo=root, state_dir=resolved_state)
+    ]
+    campaigns_summary: dict[str, Any] = {
+        "total_count": len(campaign_items),
+        "active_count": sum(1 for c in campaign_items if c["status"] == "active"),
+        "completed_count": sum(1 for c in campaign_items if c["status"] == "completed"),
+        "items": campaign_items,
+    }
+
     return {
         "generated_at": utc_now_iso(),
         "repo": str(root),
         "state_dir": str(resolved_state),
         "status": status_data,
+        "ambition_policy": ambition_summary,
+        "campaigns": campaigns_summary,
         "experiments": exp_summaries,
         "issue_queue": {
             "total_count": issue_queue["total_count"],
@@ -110,10 +150,42 @@ def render_report_markdown(report: dict[str, Any]) -> str:
         f"- **Issues:** {issues['open_count']}/{issues['max_open']} open (`{issues['budget_status']}`), {iq['claimable_count']} claimable, {iq['counts'].get('pr_linked', 0)} PR-linked",
         f"- **Research:** {research['entries']} entry(ies), {research['evidence_items']} evidence, {research['dead_ends_active']} active / {de['stale_count']} stale dead ends",
         f"- **Verifier Locks:** {locks['active_count']} active",
-        "",
-        "## Per-Lens Coverage",
-        "",
     ]
+
+    lines.extend(["", "## Control Plane & Campaigns", ""])
+    ap = report.get("ambition_policy") or {}
+    lines.append(
+        f"- **Ambition Policy:** tier=`{ap.get('tier', 'standard')}`, "
+        f"strategy=`{ap.get('strategy', 'balanced')}`, "
+        f"min_impact=`{ap.get('min_impact', 'incremental')}`, "
+        f"min_blast_radius=`{ap.get('min_blast_radius', 'file')}`, "
+        f"path_policies={ap.get('path_policy_count', 0)}"
+    )
+    camp = report.get("campaigns") or {}
+    camp_items = camp.get("items", [])
+    if not camp_items:
+        lines.append("- **Campaigns:** _No campaigns recorded._")
+    else:
+        lines.append(
+            f"- **Campaigns:** {camp.get('active_count', 0)} active, "
+            f"{camp.get('completed_count', 0)} completed ({camp.get('total_count', len(camp_items))} total)"
+        )
+        lines.extend(
+            [
+                "",
+                "| Campaign | Status | Title | Impact | Blast Radius | Milestones | North Star |",
+                "|---|---|---|---|---|---:|---|",
+            ]
+        )
+        for c in camp_items:
+            lines.append(
+                f"| `{c.get('campaign_id', '')}` | `{c.get('status', 'active')}` | {c.get('title', '')} "
+                f"| `{c.get('impact_tier', '')}` | `{c.get('blast_radius', '')}` "
+                f"| {c.get('completed_milestones', 0)}/{c.get('total_milestones', 0)} "
+                f"| {c.get('north_star', '')} |"
+            )
+
+    lines.extend(["", "## Per-Lens Coverage", ""])
 
     by_lens = audits.get("by_lens", {})
     if not by_lens:
@@ -188,6 +260,40 @@ def render_report_html(report: dict[str, Any]) -> str:
     issues = st["issues"]
     iq = report["issue_queue"]
     de = report["dead_ends"]
+
+    ap = report.get("ambition_policy") or {}
+    camp = report.get("campaigns") or {}
+    camp_items = camp.get("items", [])
+    policy_html = (
+        f"<p><strong>Ambition Policy:</strong> "
+        f"<span class='badge'>tier: {esc(str(ap.get('tier', 'standard')))}</span> "
+        f"<span class='badge'>strategy: {esc(str(ap.get('strategy', 'balanced')))}</span> "
+        f"<span class='badge'>min_impact: {esc(str(ap.get('min_impact', 'incremental')))}</span> "
+        f"<span class='badge'>min_blast_radius: {esc(str(ap.get('min_blast_radius', 'file')))}</span> "
+        f"<span class='badge'>path_policies: {esc(str(ap.get('path_policy_count', 0)))}</span></p>"
+    )
+    camp_rows = []
+    for c in camp_items:
+        pct = max(0.0, min(100.0, float(c.get("progress_pct", 0.0))))
+        camp_rows.append(
+            f"<tr>"
+            f"<td><code>{esc(str(c.get('campaign_id', '')))}</code></td>"
+            f"<td><span class='badge'>{esc(str(c.get('status', 'active')))}</span></td>"
+            f"<td>{esc(str(c.get('title', '')))}</td>"
+            f"<td><code>{esc(str(c.get('impact_tier', '')))}</code></td>"
+            f"<td><code>{esc(str(c.get('blast_radius', '')))}</code></td>"
+            f"<td><div class='bar'><div class='fill' style='width:{pct:.1f}%'></div></div> "
+            f"{c.get('completed_milestones', 0)}/{c.get('total_milestones', 0)}</td>"
+            f"<td>{esc(str(c.get('north_star', '')))}</td>"
+            f"</tr>"
+        )
+    camp_table = (
+        "<table><thead><tr><th>Campaign</th><th>Status</th><th>Title</th><th>Impact</th>"
+        "<th>Blast Radius</th><th>Milestones</th><th>North Star</th></tr></thead>"
+        f"<tbody>{''.join(camp_rows)}</tbody></table>"
+        if camp_rows
+        else "<p class='muted'>No campaigns recorded.</p>"
+    )
 
     lens_rows = []
     for lens, info in audits.get("by_lens", {}).items():
@@ -297,8 +403,10 @@ def render_report_html(report: dict[str, Any]) -> str:
     <div class="card"><div class="label">Open Issues</div><div class="kpi">{issues['open_count']}/{issues['max_open']}</div></div>
     <div class="card"><div class="label">Active Experiments</div><div class="kpi">{len(report['experiments'])}</div></div>
     <div class="card"><div class="label">Research Dead Ends</div><div class="kpi">{research['dead_ends_active']} ({de['stale_count']} stale)</div></div>
+    <div class="card"><div class="label">Active Campaigns</div><div class="kpi">{camp.get('active_count', 0)}/{camp.get('total_count', 0)}</div></div>
     <div class="card"><div class="label">Active Verifier Locks</div><div class="kpi">{locks['active_count']}</div></div>
   </div>
+  <div class="section"><h2>Control Plane &amp; Campaigns</h2>{policy_html}{camp_table}</div>
   <div class="section"><h2>Per-Lens Coverage</h2>{lens_table}</div>
   <div class="section"><h2>Experiment Leaderboards</h2>{exp_html}</div>
   <div class="section"><h2>Multiplayer Issue Queue</h2>{issue_table}</div>
@@ -334,3 +442,9 @@ def write_or_render_report(
     if output is not None:
         atomic_write_text(output.resolve(), rendered)
     return data, rendered
+
+
+# Backwards-compatible / descriptive aliases
+build_report = generate_report
+render_markdown_report = render_report_markdown
+render_html_report = render_report_html
