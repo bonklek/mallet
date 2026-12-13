@@ -113,7 +113,7 @@ for ((iter = 1; iter <= MAX_ITERATIONS; iter++)); do
     break
   fi
 
-  PROMPT_FILE="$(mktemp "${TMPDIR:-/tmp}/mallet-ralph-prompt.XXXXXX.json")"
+  PROMPT_FILE="$(mktemp "${TMPDIR:-/tmp}/mallet-ralph-prompt.XXXXXX")"
   printf '%s\n' "$NEXT_JSON" > "$PROMPT_FILE"
 
   if [ -n "$AGENT_CMD" ]; then

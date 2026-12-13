@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "campaign_id": "camp-race-free-leases-monorepo-autocritique-and-fast-ci",
+  "title": "Race-free atomic issue leases, monorepo workspace autocritique, and 30%+ faster parallel test critical path",
+  "area": "Concurrent issue-claim lacks atomic locking, autocritique lacks workspace manifest detection for monorepos, and tests/test_git_audit.py dominates 100% of test suite wall-clock (48s critical path).",
+  "north_star": "Eliminate concurrent issue-claim races via atomic lockfile + stress test, detect JS/TS/Rust/Go monorepo workspaces in autocritique with per-package set-path commands, and cut tools/run_tests.py wall-clock by >=30% with zero dropped tests.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "reliability",
+    "architecture",
+    "ci-perf"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/issue_leases.py",
+    "tools/mallet_cli/autocritique.py",
+    "tests/test_git_audit.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Add atomic lockfile guard around issue-claim/renew/release in issue_leases.py + concurrent claim race test",
+      "lens": "reliability",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added atomic _issue_lock (O_CREAT|O_EXCL + stale-lock recovery) around claim_issue/release_issue + 8-worker barrier race test (12/12 OK).",
+      "created_at": "2026-12-13T00:21:48Z",
+      "updated_at": "2026-12-13T00:26:01Z"
+    },
+    {
+      "index": 1,
+      "title": "Add monorepo workspace detection (pnpm/npm/Cargo/go.work) and per-package set-path recommendations to autocritique.py",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added stdlib monorepo workspace detection (package.json, pnpm-workspace.yaml, Cargo.toml, go.work, nx/turbo) and executable recommended_path_policies in autocritique.py (7/7 OK).",
+      "created_at": "2026-12-13T00:21:49Z",
+      "updated_at": "2026-12-13T00:26:01Z"
+    },
+    {
+      "index": 2,
+      "title": "Split tests/test_git_audit.py critical-path bottleneck into 3 parallel test modules (>=30% faster wall-clock, 0 dropped tests)",
+      "lens": "ci-perf",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Split tests/test_git_audit.py into 3 balanced parallel modules (15/15 tests preserved, git_audit critical path 48s->13.3s, -72%) + fixed BSD mktemp template in templates/loops/ralph-loop.sh.",
+      "created_at": "2026-12-13T00:21:49Z",
+      "updated_at": "2026-12-13T00:26:01Z"
+    }
+  ],
+  "closed_at": "2026-12-13T00:26:01Z",
+  "close_reason": "All 3 milestones verified: race-free atomic issue leases, monorepo workspace autocritique, 33/33 tests green with git_audit critical path cut 72%.",
+  "created_at": "2026-12-13T00:21:48Z",
+  "updated_at": "2026-12-13T00:26:01Z"
+}

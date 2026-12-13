@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import datetime as dt
 import json
+import os
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -645,6 +649,61 @@ class TestIssueCollab(unittest.TestCase):
                 "Legacy incremental nit",
             ],
         )
+
+    def test_concurrent_claim_race_exactly_one_winner_and_zero_leftover_locks(self) -> None:
+        from mallet_cli.issue_leases import _issue_lock, _issue_lock_path
+
+        for fmt_name, iss_path in (
+            (
+                "json",
+                _make_json_issue(
+                    self.issues_dir / "race-target.json",
+                    title="Race JSON target",
+                    fingerprint="fp-race-json-001",
+                ),
+            ),
+            (
+                "markdown",
+                _make_md_issue(
+                    self.issues_dir / "race-target.md",
+                    title="Race Markdown target",
+                    fingerprint="fp-race-md-001",
+                ),
+            ),
+        ):
+            with self.subTest(fmt=fmt_name):
+                n_workers = 8
+                barrier = threading.Barrier(n_workers)
+
+                def _race(idx: int) -> dict:
+                    barrier.wait()
+                    return claim_issue(iss_path, worker=f"worker-{idx}", lease_minutes=30, repo=self.repo)
+
+                with concurrent.futures.ThreadPoolExecutor(max_workers=n_workers) as pool:
+                    results = list(pool.map(_race, range(n_workers)))
+
+                winners = [r for r in results if r["ok"]]
+                losers = [r for r in results if not r["ok"]]
+                self.assertEqual(len(winners), 1, f"Expected exactly 1 winner, got {winners}")
+                self.assertEqual(len(losers), n_workers - 1)
+                for loser in losers:
+                    self.assertEqual(loser["status"], "LEASE_HELD")
+                    self.assertEqual(loser["claim"]["claimed_by"], winners[0]["worker"])
+
+                # Zero leftover .lock files in repo .mallet/ or issue lock path
+                self.assertEqual(list((self.repo / ".mallet").rglob("*.lock")), [])
+                self.assertFalse(_issue_lock_path(iss_path).exists())
+
+        # Verify stale-lock recovery unlinks expired lockfiles cleanly
+        stale_target = self.issues_dir / "race-target.json"
+        lock_file = _issue_lock_path(stale_target)
+        lock_file.write_text("999999\n", encoding="utf-8")
+        old_time = time.time() - 120.0
+        os.utime(lock_file, (old_time, old_time))
+
+        with _issue_lock(stale_target, timeout_s=2.0, stale_after_s=30.0):
+            self.assertTrue(lock_file.exists())
+        self.assertFalse(lock_file.exists())
 
 
 if __name__ == "__main__":
