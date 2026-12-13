@@ -4,16 +4,17 @@ A fat supervisor that reads raw source files, massive diffs, and verbose test lo
 
 ```mermaid
 flowchart LR
-    PULSE["mallet pulse (bounded snapshot)"] --> EVAL["Evaluate Portfolio & Roster Actions"]
-    EVAL -->|"Spawn / Route"| IMPL["Implementer Worker (isolated context)"]
+    GOAL["mallet goal set (Goal Contract)"] --> PULSE["mallet pulse (bounded snapshot)"]
+    PULSE --> EVAL["Evaluate Portfolio & Roster Actions"]
+    EVAL -->|"3-4 pipelined workers"| IMPL["Implementers + Scout (isolated contexts)"]
     IMPL -->|"Summary Envelope <= 10 lines"| REV["Verifier-Reviewer Subagent"]
-    REV -->|"Verified Win / Reject"| HB["mallet roster heartbeat"]
-    HB -->|"cycles_without_progress >= threshold"| RETIRE["mallet roster retire (hysteresis)"]
-    HB -->|"Progress"| PULSE
-    RETIRE --> PULSE
+    REV -->|"Verified Win / Reject"| HB["mallet roster heartbeat + hysteresis retire"]
+    HB --> CHECK["mallet goal check --advance-cycle"]
+    CHECK -->|"continue_loop == true"| PULSE
+    CHECK -->|"goal_satisfied / plateau_stopped / budget_exhausted"| STOP["stop_goal_loop + goal close"]
 ```
 
-Each turn compresses raw execution behind isolated subagents so the orchestrator consumes only bounded telemetry (`mallet pulse`) and 10-line Summary Envelopes.
+Each cycle evaluates machine-checked Goal Contract predicates (`mallet goal check`) and keeps 3–4 pipelined workers moving until `continue_loop` flips to `false`.
 
 ---
 
@@ -34,6 +35,14 @@ Each turn compresses raw execution behind isolated subagents so the orchestrator
 - **Principle**: Workers return a strict **Summary Envelope** (<= 10 lines): `status`, `modified_files`, `verify_cmd`, `verify_ok`, `metric_delta`, `blockers`, and `next_pointer`.
 - **Review Separation**: The orchestrator never reviews raw diffs itself. It routes verification and code review to a dedicated `verifier-reviewer` role so implementers never self-judge and orchestrator context stays thin.
 
+### 4. Machine-Checked Goal Contracts & `while continue_loop:` Termination
+- **Contract Intake**: Register an explicit objective, shell-verifiable `success_criteria[]` (`ID::DESC::CMD`), `max_cycles`, and `max_stalled_cycles` in `.mallet/orchestrator/goal.json` via `mallet goal set` before spawning workers.
+- **Deterministic Termination**: `mallet goal check --advance-cycle` runs every shell predicate and computes `continue_loop` deterministically:
+  - `goal_satisfied` (`status: "satisfied"`): Every criterion passed (`continue_loop: false`).
+  - `plateau_reached` (`status: "plateau_stopped"`): `stalled_cycles >= max_stalled_cycles` (`continue_loop: false`).
+  - `max_cycles_reached` (`status: "budget_exhausted"`): `cycles_completed >= max_cycles` (`continue_loop: false`).
+- **Continuous Pipelining**: While `continue_loop` is `true`, `mallet pulse` keeps routing work across 3–4 disjoint workers without pausing after a single PR. Once `continue_loop` flips to `false`, `mallet pulse` emits `stop_goal_loop` as action #1.
+
 ---
 
 ## Failure Modes & Guardrails
@@ -50,10 +59,12 @@ Each turn compresses raw execution behind isolated subagents so the orchestrator
 ## Mapping to Mallet CLI & MCP
 
 - **CLI Commands**:
+  - `mallet goal set --goal-id ID --objective TEXT --criterion "ID::DESC::CMD" [--max-cycles 20] [--max-stalled-cycles 3] [--repo PATH]`
+  - `mallet goal status|check|close [--advance-cycle] [--progress|--no-progress] [--reason TEXT] [--repo PATH]`
   - `mallet pulse [--ambition TIER] [--strategy STRATEGY] [--max-active-workers 4] [--repo PATH] [--state-dir PATH] [--format text|json]`
   - `mallet roster register --worker-id ID --role ROLE --objective-area TEXT [--assigned-path P ...] [--retirement-threshold 3] [--repo PATH]`
   - `mallet roster heartbeat --worker-id ID --progress|--no-progress [--metric-delta FLOAT] [--summary TEXT] [--repo PATH]`
   - `mallet roster list [--status active|retired] [--repo PATH]`
   - `mallet roster retire --worker-id ID [--reason TEXT] [--repo PATH]`
-- **Native MCP Tools**: `mallet_pulse` and `mallet_roster_manage` (`list|register|heartbeat|retire`).
+- **Native MCP Tools**: `mallet_goal_manage` (`status|set|check|close`), `mallet_pulse`, and `mallet_roster_manage` (`list|register|heartbeat|retire`).
 - **Companion Guides**: [multi-agent-coordination.md](./multi-agent-coordination.md), [ralph-mode.md](./ralph-mode.md), [compounding-and-meta-hillclimbing.md](./compounding-and-meta-hillclimbing.md), and [mallet-multiplayer](../../skills/mallet-multiplayer/SKILL.md).

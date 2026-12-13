@@ -18,15 +18,20 @@ for _p in (TOOLS_DIR, TESTS_DIR):
 from mallet_cli.campaign import add_milestone, init_campaign
 from mallet_cli.git_audit import init_repo
 from mallet_cli.orchestrator import (
+    check_goal,
+    close_goal,
     compute_pulse,
+    get_goal_status,
     heartbeat_worker,
     list_workers,
     register_worker,
     retire_worker,
+    set_goal,
 )
 from test_schemas import validate_against_schema
 
 ROSTER_SCHEMA_PATH = REPO_ROOT / "schemas" / "orchestrator-roster.schema.json"
+GOAL_SCHEMA_PATH = REPO_ROOT / "schemas" / "orchestrator-goal.schema.json"
 
 
 class TestOrchestratorEngine(unittest.TestCase):
@@ -201,7 +206,110 @@ class TestOrchestratorEngine(unittest.TestCase):
         self.assertLessEqual(len(serialized), 2500)
         self.assertIn("s_curve_phase", pulse)
         self.assertIn("portfolio", pulse)
+        self.assertIn("goal", pulse)
         self.assertIn("orchestrator_actions", pulse)
+
+    def test_goal_contract_lifecycle_schema_termination_and_pulse_integration(self) -> None:
+        goal_schema = json.loads(GOAL_SCHEMA_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(goal_schema.get("$schema"), "https://json-schema.org/draft/2020-12/schema")
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td) / "repo"
+            state_dir = Path(td) / "state"
+            repo.mkdir()
+            init_repo(repo, state_dir=state_dir)
+            self.assertIsNone(get_goal_status(repo, state_dir=state_dir))
+
+            marker = state_dir / "done.flag"
+            g = set_goal(
+                repo,
+                goal_id="goal-ship-v1",
+                objective="Create done.flag marker",
+                criteria=[
+                    {
+                        "id": "marker-exists",
+                        "description": "Marker file exists",
+                        "check_cmd": f"{sys.executable} -c \"import pathlib, sys; sys.exit(0 if pathlib.Path({str(marker)!r}).is_file() else 1)\"",
+                    }
+                ],
+                max_cycles=4,
+                max_stalled_cycles=2,
+                state_dir=state_dir,
+            )
+            goal_file = state_dir / "orchestrator" / "goal.json"
+            self.assertTrue(goal_file.is_file())
+            self.assertEqual(g["repo"], ".")
+            self.assertEqual(g["status"], "active")
+            self.assertTrue(g["continue_loop"])
+            self.assertEqual(validate_against_schema(g, goal_schema), [])
+
+            # Check before marker exists -> stays active
+            c1 = check_goal(repo, advance_cycle=True, made_progress=True, state_dir=state_dir)
+            self.assertEqual(c1["status"], "active")
+            self.assertTrue(c1["continue_loop"])
+            self.assertEqual(c1["cycles_completed"], 1)
+            self.assertEqual(c1["stalled_cycles"], 0)
+
+            pulse_active = compute_pulse(repo, state_dir=state_dir)
+            self.assertLessEqual(len(json.dumps(pulse_active)), 2500)
+            self.assertEqual(pulse_active["goal"]["goal_id"], "goal-ship-v1")
+            self.assertTrue(pulse_active["goal"]["continue_loop"])
+            self.assertNotEqual(pulse_active["orchestrator_actions"][0]["action"], "stop_goal_loop")
+
+            # Satisfy predicate -> status=satisfied, continue_loop=False, pulse emits stop_goal_loop #1
+            marker.write_text("ok\n", encoding="utf-8")
+            c2 = check_goal(repo, advance_cycle=True, made_progress=True, state_dir=state_dir)
+            self.assertEqual(c2["status"], "satisfied")
+            self.assertFalse(c2["continue_loop"])
+            self.assertEqual(c2["stop_reason"], "goal_satisfied")
+            self.assertEqual(validate_against_schema(c2, goal_schema), [])
+
+            pulse_done = compute_pulse(repo, state_dir=state_dir)
+            self.assertLessEqual(len(json.dumps(pulse_done)), 2500)
+            self.assertFalse(pulse_done["goal"]["continue_loop"])
+            self.assertEqual(pulse_done["orchestrator_actions"][0]["action"], "stop_goal_loop")
+            self.assertEqual(pulse_done["orchestrator_actions"][0]["reason"], "goal_satisfied")
+
+            # Plateau stop (2 stalled cycles)
+            set_goal(
+                repo,
+                goal_id="goal-plateau",
+                objective="Unreachable criterion",
+                criteria=[{"id": "always-fail", "description": "Fails", "check_cmd": f"{sys.executable} -c \"import sys; sys.exit(1)\""}],
+                max_cycles=10,
+                max_stalled_cycles=2,
+                state_dir=state_dir,
+            )
+            p1 = check_goal(repo, advance_cycle=True, made_progress=False, state_dir=state_dir)
+            self.assertEqual(p1["status"], "active")
+            p2 = check_goal(repo, advance_cycle=True, made_progress=False, state_dir=state_dir)
+            self.assertEqual(p2["status"], "plateau_stopped")
+            self.assertFalse(p2["continue_loop"])
+            self.assertEqual(p2["stop_reason"], "plateau_reached")
+
+            # Budget exhaustion (max_cycles=2 with progress=True)
+            set_goal(
+                repo,
+                goal_id="goal-budget",
+                objective="Budget test",
+                criteria=[{"id": "always-fail", "description": "Fails", "check_cmd": f"{sys.executable} -c \"import sys; sys.exit(1)\""}],
+                max_cycles=2,
+                max_stalled_cycles=5,
+                state_dir=state_dir,
+            )
+            check_goal(repo, advance_cycle=True, made_progress=True, state_dir=state_dir)
+            b2 = check_goal(repo, advance_cycle=True, made_progress=True, state_dir=state_dir)
+            self.assertEqual(b2["status"], "budget_exhausted")
+            self.assertFalse(b2["continue_loop"])
+            self.assertEqual(b2["stop_reason"], "max_cycles_reached")
+
+            # Close goal
+            closed = close_goal(repo, reason="operator halted", state_dir=state_dir)
+            self.assertEqual(closed["status"], "closed")
+            self.assertFalse(closed["continue_loop"])
+            self.assertEqual(closed["stop_reason"], "closed")
+            self.assertEqual(closed["close_reason"], "operator halted")
+            self.assertEqual(validate_against_schema(closed, goal_schema), [])
 
 
 if __name__ == "__main__":
