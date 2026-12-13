@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "run_id": "20261213-efficiency-91b4bc",
+  "lens": "efficiency",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T01:50:56Z",
+  "head_commit": "04f5f9a78d73365b8dc035d49e839652f9f1d870",
+  "files": {
+    "docs/architecture.md": "1e1d15971e3748d981162921e2219506a1f417b9",
+    "docs/learnings/self-dogfooding-report.md": "e0003e31cf133cb7309f70d8b0acc85a5344240c",
+    "examples/greenfield-and-mcp-demo/run_demo.sh": "c079f8ee4cbed095929f788b6dbf74a18e196443",
+    "tools/mallet_cli/report.py": "65f751c0e46d0a3fac4d632eb4312622030c7db5"
+  },
+  "findings_summary": "Added 9th runnable greenfield+MCP demo in CI, Campaign Velocity/ROI KPIs in mallet report, and updated architecture/self-dogfooding docs"
+}
