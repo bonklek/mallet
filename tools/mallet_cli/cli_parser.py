@@ -668,4 +668,64 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_common_state_args(p_meta_cmp)
 
+    p_meta_distill = meta_sub.add_parser(
+        "distill-failures",
+        help="Distill git reverts, failed experiments, and research dead ends into meta/episodic.jsonl.",
+    )
+    p_meta_distill.add_argument(
+        "--limit-commits",
+        type=int,
+        default=100,
+        help="Maximum recent commits to scan for revert/fixup episodes (default: 100).",
+    )
+    _add_common_state_args(p_meta_distill)
+
+    # mallet graph
+    p_graph = subparsers.add_parser(
+        "graph",
+        help="Build and query the repository symbol/import knowledge graph and CoALA context slices.",
+    )
+    graph_sub = p_graph.add_subparsers(dest="graph_cmd", required=True)
+
+    p_graph_build = graph_sub.add_parser(
+        "build",
+        help="Index tracked source/test files, imports, symbols, and reverse-dependency edges.",
+    )
+    _add_common_state_args(p_graph_build)
+
+    p_graph_impact = graph_sub.add_parser(
+        "impact",
+        help="Compute reverse-dependency impact, impacted tests, and suggested contract rules.",
+    )
+    p_graph_impact.add_argument(
+        "--files",
+        nargs="+",
+        required=True,
+        help="Seed repo-relative file path(s) to analyze impact for.",
+    )
+    p_graph_impact.add_argument(
+        "--max-depth",
+        type=int,
+        default=3,
+        help="Maximum reverse-dependency traversal depth (default: 3).",
+    )
+    _add_common_state_args(p_graph_impact)
+
+    p_graph_ctx = graph_sub.add_parser(
+        "context",
+        help="Pack a minimal CoALA working-memory slice (1-hop imports, importers, episodic warnings).",
+    )
+    p_graph_ctx.add_argument(
+        "--target",
+        required=True,
+        help="Target repo-relative file path to pack context for.",
+    )
+    p_graph_ctx.add_argument(
+        "--budget-lines",
+        type=int,
+        default=200,
+        help="Maximum line budget for packed context slices (default: 200).",
+    )
+    _add_common_state_args(p_graph_ctx)
+
     return parser

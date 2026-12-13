@@ -45,6 +45,28 @@ from .research_dedup import check_stale_dead_ends
 VALID_NEXT_MODES = ("hybrid", "pr", "issue-only")
 
 
+def _attach_episodic_warnings(
+    payload: dict[str, Any],
+    *,
+    root: Path,
+    state_dir: Path,
+    target_paths: list[str],
+) -> dict[str, Any]:
+    """Attach up to 5 CoALA episodic failure warnings overlapping `target_paths` (best-effort)."""
+    clean_paths = [p for p in target_paths if isinstance(p, str) and p.strip()]
+    if not clean_paths:
+        return payload
+    try:
+        from .episodic_memory import query_episodic_warnings
+
+        matches = query_episodic_warnings(repo=root, paths=clean_paths, state_dir=state_dir)
+    except Exception:
+        matches = []
+    if matches:
+        payload["episodic_warnings"] = list(matches[:5])
+    return payload
+
+
 def _find_claimable_issues(
     root: Path,
     state_dir: Path,
@@ -488,27 +510,32 @@ def compute_next_action(
             ms = camp.get("next_milestone")
             if isinstance(ms, dict):
                 cid = camp["campaign_id"]
-                return {
-                    "action": "advance_campaign",
-                    "lens": ms.get("lens") or primary_lens,
-                    "mode": mode,
-                    "ambition": resolved_ambition,
-                    "ambition_policy": policy,
-                    "reason": (
-                        f"Active campaign '{cid}' ({camp['impact_tier']}/{camp['blast_radius']}) has pending milestone "
-                        f"#{ms['index']}: {ms['title']}."
-                    ),
-                    "targets": [cid],
-                    "recommended_command": f"mallet campaign status --campaign-id {cid}",
-                    "warnings": warnings,
-                    "details": _scope_meta(
-                        campaign_id=cid,
-                        title=camp["title"],
-                        area=camp["area"],
-                        north_star=camp["north_star"],
-                        milestone=ms,
-                    ),
-                }
+                return _attach_episodic_warnings(
+                    {
+                        "action": "advance_campaign",
+                        "lens": ms.get("lens") or primary_lens,
+                        "mode": mode,
+                        "ambition": resolved_ambition,
+                        "ambition_policy": policy,
+                        "reason": (
+                            f"Active campaign '{cid}' ({camp['impact_tier']}/{camp['blast_radius']}) has pending milestone "
+                            f"#{ms['index']}: {ms['title']}."
+                        ),
+                        "targets": [cid],
+                        "recommended_command": f"mallet campaign status --campaign-id {cid}",
+                        "warnings": warnings,
+                        "details": _scope_meta(
+                            campaign_id=cid,
+                            title=camp["title"],
+                            area=camp["area"],
+                            north_star=camp["north_star"],
+                            milestone=ms,
+                        ),
+                    },
+                    root=root,
+                    state_dir=resolved_state,
+                    target_paths=camp_targets,
+                )
 
     open_pr_files: set[str] = set()
     if prs_json is not None:
@@ -542,18 +569,26 @@ def compute_next_action(
                 selected_claimable = claimable
             if selected_claimable:
                 top = selected_claimable[0]
-                return {
-                    "action": "claim_issue",
-                    "lens": top["lens"] or primary_lens,
-                    "mode": mode,
-                    "ambition": resolved_ambition,
-                    "ambition_policy": policy,
-                    "reason": f"{len(selected_claimable)} open claimable issue(s) available; execute before generating new work.",
-                    "targets": [item["target"] for item in selected_claimable[:5]],
-                    "recommended_command": top["command"],
-                    "warnings": warnings,
-                    "details": {"claimable_count": len(selected_claimable), "top_issue": top},
-                }
+                issue_paths = list(top.get("scope_files") or []) + [
+                    item["target"] for item in selected_claimable[:5]
+                ]
+                return _attach_episodic_warnings(
+                    {
+                        "action": "claim_issue",
+                        "lens": top["lens"] or primary_lens,
+                        "mode": mode,
+                        "ambition": resolved_ambition,
+                        "ambition_policy": policy,
+                        "reason": f"{len(selected_claimable)} open claimable issue(s) available; execute before generating new work.",
+                        "targets": [item["target"] for item in selected_claimable[:5]],
+                        "recommended_command": top["command"],
+                        "warnings": warnings,
+                        "details": {"claimable_count": len(selected_claimable), "top_issue": top},
+                    },
+                    root=root,
+                    state_dir=resolved_state,
+                    target_paths=issue_paths,
+                )
 
     # 3a. Exploration Dial: route to greenfield discovery when cadence is met and no active campaign exists
     raw_exp_ratio = policy.get("exploration_ratio", 0.0)
@@ -785,26 +820,31 @@ def compute_next_action(
             lv_flag = f" --min-lens-version {resolved_min_lv}" if resolved_min_lv > 1 else ""
             extra_flags = " ".join(f for f in (path_flags, owner_flags) if f)
             cmd = f"mallet scan --lens {candidate_lens}{lv_flag}{snap_flag}" + (f" {extra_flags}" if extra_flags else "")
-            return {
-                "action": "audit_files",
-                "lens": candidate_lens,
-                "mode": mode if (budget["ok"] or mode == "pr") else "pr",
-                "ambition": resolved_ambition,
-                "ambition_policy": policy,
-                "reason": (
-                    f"{len(candidates)} actionable file(s) for lens '{candidate_lens}' "
-                    f"(top: {candidates[0]['path']} [{candidates[0]['status']}])."
-                ),
-                "targets": top_targets,
-                "recommended_command": cmd,
-                "warnings": warnings,
-                "details": _scope_meta(
-                    summary=scan["summary"],
-                    checked_lenses=checked_lenses,
-                    filtered_by_open_prs=len(scan["files"]) - len(candidates) - filtered_by_churn,
-                    filtered_by_min_churn=filtered_by_churn,
-                ),
-            }
+            return _attach_episodic_warnings(
+                {
+                    "action": "audit_files",
+                    "lens": candidate_lens,
+                    "mode": mode if (budget["ok"] or mode == "pr") else "pr",
+                    "ambition": resolved_ambition,
+                    "ambition_policy": policy,
+                    "reason": (
+                        f"{len(candidates)} actionable file(s) for lens '{candidate_lens}' "
+                        f"(top: {candidates[0]['path']} [{candidates[0]['status']}])."
+                    ),
+                    "targets": top_targets,
+                    "recommended_command": cmd,
+                    "warnings": warnings,
+                    "details": _scope_meta(
+                        summary=scan["summary"],
+                        checked_lenses=checked_lenses,
+                        filtered_by_open_prs=len(scan["files"]) - len(candidates) - filtered_by_churn,
+                        filtered_by_min_churn=filtered_by_churn,
+                    ),
+                },
+                root=root,
+                state_dir=resolved_state,
+                target_paths=top_targets,
+            )
 
     status_cmd = f"mallet status{snap_flag}"
     no_files_matched = bool(scoped_paths) and last_summary.get("total_tracked", 0) == 0
