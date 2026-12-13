@@ -778,3 +778,39 @@ def _render_evolve_text(data: dict[str, Any]) -> str:
         f"Initialized evolve archive {data.get('run_id')} "
         f"(target={data.get('target_artifact')}, lock={data.get('evaluator_lock') or 'none'})"
     )
+
+
+def _render_resources_text(data: dict[str, Any]) -> str:
+    if "matched_packs" in data:
+        matched = data.get("matched_packs", [])
+        lines = [
+            (
+                f"Mallet Resource Match ({len(matched)}/{data.get('total_catalog_packs', len(matched))} packs matched, "
+                f"features={len(data.get('detected_features', []))})"
+            )
+        ]
+        for mp in matched:
+            sigs = ", ".join(str(s) for s in mp.get("matched_signals", [])[:4])
+            lines.append(
+                f"  - {mp.get('pack_id')} [{mp.get('domain')}] score={mp.get('score')} — {mp.get('title', '')}"
+                + (f" (signals: {sigs})" if sigs else "")
+            )
+        return "\n".join(lines)
+    if "packs" in data and isinstance(data["packs"], list):
+        packs = data["packs"]
+        lines = [f"Mallet Resource Packs ({len(packs)}):"]
+        for p in packs:
+            lines.append(f"  - {p.get('pack_id')} [{p.get('domain')}] — {p.get('title', '')}")
+        return "\n".join(lines)
+    lines = [
+        f"Mallet Resource Pack: {data.get('pack_id')} [{data.get('domain')}] — {data.get('title', '')}",
+        f"  Exemplars ({len(data.get('exemplars', []))}):",
+    ]
+    for ex in data.get("exemplars", []):
+        lines.append(f"    - {ex.get('name')}: {ex.get('why_gold_standard', '')} ({ex.get('url', '')})")
+    rubric = data.get("critique_rubric", [])
+    if rubric:
+        lines.append(f"  Critique Rubric ({len(rubric)} criteria):")
+        for r in rubric:
+            lines.append(f"    - {r.get('criterion')}: PASS={r.get('pass_anchor')} | FAIL={r.get('fail_anchor')}")
+    return "\n".join(lines)

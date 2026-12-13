@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "id": "exemplars/visual-first-pedagogy-and-dual-coding",
+  "domain": "exemplars",
+  "slug": "visual-first-pedagogy-and-dual-coding",
+  "title": "Visual-First Technical Pedagogy, Dual Coding & Explorable Explanations",
+  "status": "active",
+  "summary": "3Blue1Brown visual intuition before formalism, Distill.pub interactive explanations, Bret Victor's Ladder of Abstraction, Paivio's Dual Coding Theory, Mayer's Multimedia Learning principles (Spatial Contiguity, Coherence, Signaling), and C4+ADR diagrams build accurate mental models before introducing dense notation.",
+  "applicability_tags": [
+    "exemplars",
+    "pedagogy",
+    "visual-first",
+    "dual-coding",
+    "distill",
+    "c4-model"
+  ],
+  "aliases": [
+    "exemplars/visual-pedagogy",
+    "exemplars/dual-coding"
+  ],
+  "sources": [
+    "3Blue1Brown; Distill.pub; Bret Victor Explorable Explanations (2011); Paivio Dual Coding (1971); Mayer Multimedia Learning; Brown C4 Model"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-13T03:11:26Z",
+      "summary": "Pairing concise architecture/dataflow diagrams adjacent to prose (Spatial Contiguity) and progressing from concrete visual examples to formal definitions (Ladder of Abstraction) accelerates comprehension of complex algorithms and systems.",
+      "source": "3Blue1Brown; Distill.pub; Bret Victor Explorable Explanations (2011); Paivio Dual Coding (1971); Mayer Multimedia Learning; Brown C4 Model",
+      "commit_sha": "9329658"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-13T03:11:26Z",
+      "approach": "Dump dense equations, raw JSON schemas, or 400-word prose walls before establishing a visual mental model",
+      "reason": "Unanchored formalism overloads working memory and forces readers and agents to reconstruct system topology from scattered text.",
+      "tested_at_commit": "9329658",
+      "invalidated_when": {
+        "files_changed": [
+          "docs/architecture.md",
+          "docs/learnings/exemplar-driven-critique.md"
+        ],
+        "condition": "Visual documentation standards move to automated interactive diagram generation"
+      },
+      "status": "active",
+      "watched_file_hashes": {
+        "docs/architecture.md": "9f0ec2f12479f37c77cfdf1801474a5704f89fe75d1b491d0f1b63f471facfe0",
+        "docs/learnings/exemplar-driven-critique.md": "missing"
+      },
+      "commit_sha": "9329658",
+      "lens": "prose-audit"
+    }
+  ],
+  "supersedes": null,
+  "linked_issues": [],
+  "created_at": "2026-12-13T03:11:26Z",
+  "updated_at": "2026-12-13T03:11:26Z"
+}

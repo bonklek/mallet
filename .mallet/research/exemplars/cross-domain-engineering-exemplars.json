@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "id": "exemplars/cross-domain-engineering-exemplars",
+  "domain": "exemplars",
+  "slug": "cross-domain-engineering-exemplars",
+  "title": "Cross-Domain Gold-Standard Engineering Exemplars Mapped by Codebase Features",
+  "status": "active",
+  "summary": "Mapping detected codebase features to domain-specific gold standards\u2014clig.dev (CLIs), OpenAPI/Stripe/Google API Design Guide (APIs/SDKs), 12-Factor & C4+ADR (services), OWASP ASVS (security), Refactoring UI & WCAG (web UIs), and Crafting Interpreters/LLVM diagnostics (compilers/parsers)\u2014grounds agent critique in proven craft.",
+  "applicability_tags": [
+    "exemplars",
+    "cross-domain",
+    "clig",
+    "openapi",
+    "owasp",
+    "wcag",
+    "compilers"
+  ],
+  "aliases": [
+    "exemplars/domain-catalog",
+    "exemplars/engineering-standards"
+  ],
+  "sources": [
+    "clig.dev; Google API Design Guide; Stripe API Reference; 12-Factor App; OWASP ASVS; Refactoring UI; WCAG 2.2; Crafting Interpreters"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-13T03:11:26Z",
+      "summary": "Feature-detected resource matching routes each repository to relevant external standards and pass/fail rubrics instead of applying a single generic checklist across heterogeneous stacks.",
+      "source": "clig.dev; Google API Design Guide; Stripe API Reference; 12-Factor App; OWASP ASVS; Refactoring UI; WCAG 2.2; Crafting Interpreters",
+      "commit_sha": "9329658"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-13T03:11:26Z",
+      "approach": "Apply one generic lint or style rubric uniformly across CLI tools, web UIs, math libraries, and backend services",
+      "reason": "Generic rubrics miss domain-critical quality bars (such as CLI stdout/stderr hygiene, WCAG contrast, or compiler diagnostic spans) and generate noisy false positives.",
+      "tested_at_commit": "9329658",
+      "invalidated_when": {
+        "files_changed": [
+          "resources/catalog.json",
+          "tools/mallet_cli/resources.py"
+        ],
+        "condition": "Resource catalog is superseded by a dynamically updated external standards registry"
+      },
+      "status": "active",
+      "watched_file_hashes": {
+        "resources/catalog.json": "missing",
+        "tools/mallet_cli/resources.py": "missing"
+      },
+      "commit_sha": "9329658",
+      "lens": "prior-art"
+    }
+  ],
+  "supersedes": null,
+  "linked_issues": [],
+  "created_at": "2026-12-13T03:11:26Z",
+  "updated_at": "2026-12-13T03:11:26Z"
+}

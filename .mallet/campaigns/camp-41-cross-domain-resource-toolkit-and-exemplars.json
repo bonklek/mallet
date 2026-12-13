@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "campaign_id": "camp-41-cross-domain-resource-toolkit-and-exemplars",
+  "title": "Cross-Domain Exemplar Resource Toolkit, Feature Auto-Matcher & Research Learnings (Campaign 41)",
+  "area": "Mallet lacks a curated cross-domain resource toolkit that maps detected codebase features (README/docs, math/algorithms, CLI, API/SDK, web UI, services, security, compilers) to gold-standard exemplars, pedagogy frameworks, and anchored self-critique rubrics.",
+  "north_star": "Persist 4 exemplar-critique research lineages in .mallet/research/exemplars/, publish docs/learnings/exemplar-driven-critique.md, and ship resources/catalog.json + tools/mallet_cli/resources.py (mallet resources list|match|show + 21st MCP tool mallet_resources_match).",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "prior-art",
+    "architecture",
+    "prose-audit"
+  ],
+  "target_paths": [
+    "resources/catalog.json",
+    "tools/mallet_cli/resources.py",
+    "docs/learnings/exemplar-driven-critique.md",
+    "tools/mallet_cli/mcp_server.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Persist 4 exemplar-critique & visual-pedagogy research lineages into .mallet/research/exemplars/",
+      "lens": "prior-art",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Persisted 4 exemplar-critique & visual-pedagogy research lineages into .mallet/research/exemplars/ (15 total entries)",
+      "created_at": "2026-12-13T03:10:38Z",
+      "updated_at": "2026-12-13T03:13:56Z"
+    },
+    {
+      "index": 1,
+      "title": "Publish docs/learnings/exemplar-driven-critique.md codifying the 4 general learnings & 8-domain exemplar matrix (0 prose issues)",
+      "lens": "prose-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Published docs/learnings/exemplar-driven-critique.md codifying 4 general learnings & 8-domain exemplar matrix + linked in AGENTS.md (0 prose issues)",
+      "created_at": "2026-12-13T03:10:38Z",
+      "updated_at": "2026-12-13T03:13:56Z"
+    },
+    {
+      "index": 2,
+      "title": "Build resources/catalog.json (8 codebase feature packs), schemas/resource-pack.schema.json, tools/mallet_cli/resources.py (list/match/show) + tests",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Built resources/catalog.json (8 domain packs), schemas/resource-pack.schema.json, tools/mallet_cli/resources.py (list/match/show) + 7/7 tests",
+      "created_at": "2026-12-13T03:10:38Z",
+      "updated_at": "2026-12-13T03:13:56Z"
+    },
+    {
+      "index": 3,
+      "title": "Wire mallet resources list|match|show CLI + 21st MCP tool mallet_resources_match + README, demo & tests",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Wired mallet resources list|match|show CLI + 21st MCP tool mallet_resources_match + README, demo & 7/7 tests",
+      "created_at": "2026-12-13T03:10:38Z",
+      "updated_at": "2026-12-13T03:13:56Z"
+    }
+  ],
+  "closed_at": "2026-12-13T03:13:56Z",
+  "close_reason": "All 4 milestones verified (47/47 test modules, 3/3 live playbooks, strict locks, 57-doc prose gate, 21-tool MCP demo)",
+  "created_at": "2026-12-13T03:10:38Z",
+  "updated_at": "2026-12-13T03:13:56Z"
+}
