@@ -288,6 +288,44 @@ class TestReport(unittest.TestCase):
         self.assertNotIn("<trace>", html_out)
         self.assertNotIn("/Users/alice", html_out)
 
+    def test_html_report_interactive_mission_control_a11y_and_zero_cdn(self) -> None:
+        import re
+
+        common = ["--repo", str(self.repo), "--state-dir", str(self.state)]
+        run_mallet(
+            "campaign", "init", "--campaign-id", "camp-ux-1",
+            "--title", "Harden <img onerror=alert(1)> UX",
+            "--area", "Dashboard UX",
+            "--north-star", "Reach 100% WCAG contrast",
+            "--impact-tier", "major", "--blast-radius", "subsystem", *common,
+        )
+        html_out = run_mallet("report", "--format", "html", *common).stdout
+
+        # Accessible interactive controls
+        self.assertIn('type="search"', html_out)
+        self.assertIn('id="mallet-search"', html_out)
+        self.assertIn('aria-label="Filter report tables"', html_out)
+        self.assertIn('data-campaign-filter="all"', html_out)
+        self.assertIn('data-campaign-filter="active"', html_out)
+        self.assertIn('data-campaign-filter="completed"', html_out)
+        self.assertIn('aria-pressed="true"', html_out)
+        self.assertIn("data-table='campaigns'", html_out)
+        self.assertIn("data-status='active'", html_out)
+
+        # Dark/light theme toggle & prefers-color-scheme support
+        self.assertIn('id="mallet-theme-toggle"', html_out)
+        self.assertIn('aria-label="Toggle dark or light theme"', html_out)
+        self.assertIn("prefers-color-scheme: dark", html_out)
+        self.assertIn('data-theme="dark"', html_out)
+
+        # Zero external CDN scripts or stylesheets
+        self.assertIsNone(re.search(r"<script[^>]+src\s*=\s*['\"]https?://", html_out, re.IGNORECASE))
+        self.assertIsNone(re.search(r"<link[^>]+href\s*=\s*['\"]https?://", html_out, re.IGNORECASE))
+
+        # Strict HTML escaping preserved
+        self.assertIn("Harden &lt;img onerror=alert(1)&gt; UX", html_out)
+        self.assertNotIn("<img onerror=alert(1)>", html_out)
+
 
 if __name__ == "__main__":
     unittest.main()

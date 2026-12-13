@@ -18,6 +18,108 @@ from .research_dedup import check_stale_dead_ends, lookup_research
 from .status import collect_status
 
 
+_HTML_STYLES = """
+  :root {
+    --bg: #f9fafb; --surface: #ffffff; --text: #1f2937; --heading: #111827;
+    --muted: #6b7280; --border: #e5e7eb; --sub-border: #f3f4f6; --th-bg: #f3f4f6;
+    --code-bg: #f3f4f6; --badge-bg: #e0f2fe; --badge-fg: #0369a1;
+    --warn-bg: #fef3c7; --warn-fg: #92400e; --bar-bg: #e5e7eb; --fill: #10b981;
+    --accent: #2563eb; --btn-bg: #ffffff; --btn-fg: #1f2937;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f172a; --surface: #1e293b; --text: #e2e8f0; --heading: #f8fafc;
+      --muted: #94a3b8; --border: #334155; --sub-border: #334155; --th-bg: #0f172a;
+      --code-bg: #0f172a; --badge-bg: #1e3a5f; --badge-fg: #7dd3fc;
+      --warn-bg: #451a03; --warn-fg: #fcd34d; --bar-bg: #334155; --fill: #34d399;
+      --accent: #60a5fa; --btn-bg: #1e293b; --btn-fg: #e2e8f0;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f172a; --surface: #1e293b; --text: #e2e8f0; --heading: #f8fafc;
+    --muted: #94a3b8; --border: #334155; --sub-border: #334155; --th-bg: #0f172a;
+    --code-bg: #0f172a; --badge-bg: #1e3a5f; --badge-fg: #7dd3fc;
+    --warn-bg: #451a03; --warn-fg: #fcd34d; --bar-bg: #334155; --fill: #34d399;
+    --accent: #60a5fa; --btn-bg: #1e293b; --btn-fg: #e2e8f0;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 24px auto; max-width: 980px; padding: 0 16px; color: var(--text); background: var(--bg); }
+  h1, h2, h3 { color: var(--heading); }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0 18px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+  .toolbar input[type="search"] { flex: 1 1 220px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font-size: 0.92rem; }
+  .pill-group { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  .pill, .theme-btn { padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--btn-bg); color: var(--btn-fg); font-size: 0.85rem; cursor: pointer; font-weight: 500; }
+  .pill[aria-pressed="true"] { background: var(--accent); color: #ffffff; border-color: var(--accent); }
+  .pill:focus-visible, .theme-btn:focus-visible, .toolbar input[type="search"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 16px 0 24px; }
+  .card, .section { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; box-shadow: 0 1px 2px rgba(0,0,0,0.03); }
+  .section { margin-bottom: 18px; }
+  .subcard { border-top: 1px solid var(--sub-border); padding-top: 10px; margin-top: 10px; }
+  .kpi { font-size: 1.45rem; font-weight: 700; margin-top: 4px; }
+  .label { font-size: 0.8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.92rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { background: var(--th-bg); font-weight: 600; }
+  .bar { display: inline-block; width: 110px; height: 10px; background: var(--bar-bg); border-radius: 999px; overflow: hidden; vertical-align: middle; margin-right: 6px; }
+  .fill { height: 100%; background: var(--fill); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.78rem; background: var(--badge-bg); color: var(--badge-fg); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn-fg); }
+  .muted { color: var(--muted); }
+  code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 0.88em; }
+"""
+
+_HTML_SCRIPT = """
+(function () {
+  var searchEl = document.getElementById("mallet-search");
+  var pills = Array.prototype.slice.call(document.querySelectorAll("[data-campaign-filter]"));
+  var themeBtn = document.getElementById("mallet-theme-toggle");
+  var activeStatus = "all";
+
+  function applyFilters() {
+    var q = (searchEl && searchEl.value ? searchEl.value : "").trim().toLowerCase();
+    var tables = document.querySelectorAll("table");
+    for (var i = 0; i < tables.length; i++) {
+      var tbl = tables[i];
+      var isCampaign = tbl.getAttribute("data-table") === "campaigns";
+      var rows = tbl.querySelectorAll("tbody tr");
+      for (var j = 0; j < rows.length; j++) {
+        var row = rows[j];
+        var txt = (row.textContent || "").toLowerCase();
+        var matchText = !q || txt.indexOf(q) !== -1;
+        var rowStatus = (row.getAttribute("data-status") || "").toLowerCase();
+        var matchStatus = !isCampaign || activeStatus === "all" || rowStatus === activeStatus;
+        row.style.display = (matchText && matchStatus) ? "" : "none";
+      }
+    }
+  }
+
+  if (searchEl) {
+    searchEl.addEventListener("input", applyFilters);
+  }
+  pills.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      activeStatus = btn.getAttribute("data-campaign-filter") || "all";
+      pills.forEach(function (p) {
+        p.setAttribute("aria-pressed", p === btn ? "true" : "false");
+      });
+      applyFilters();
+    });
+  });
+
+  if (themeBtn) {
+    themeBtn.addEventListener("click", function () {
+      var root = document.documentElement;
+      var cur = root.getAttribute("data-theme");
+      if (!cur) {
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        cur = prefersDark ? "dark" : "light";
+      }
+      root.setAttribute("data-theme", cur === "dark" ? "light" : "dark");
+    });
+  }
+})();
+"""
+
+
 def _sanitize_shareable_text(text: str) -> str:
     """Redact secrets, PII, and machine-local home paths (rendering home prefixes as '~')."""
     redacted, _ = redact_text(text)
@@ -332,10 +434,11 @@ def render_report_html(report: dict[str, Any]) -> str:
     camp_rows = []
     for c in camp_items:
         pct = max(0.0, min(100.0, float(c.get("progress_pct", 0.0))))
+        status_val = str(c.get("status", "active"))
         camp_rows.append(
-            f"<tr>"
+            f"<tr data-status='{esc(status_val.lower())}'>"
             f"<td><code>{esc(str(c.get('campaign_id', '')))}</code></td>"
-            f"<td><span class='badge'>{esc(str(c.get('status', 'active')))}</span></td>"
+            f"<td><span class='badge'>{esc(status_val)}</span></td>"
             f"<td>{esc(str(c.get('title', '')))}</td>"
             f"<td><code>{esc(str(c.get('impact_tier', '')))}</code></td>"
             f"<td><code>{esc(str(c.get('blast_radius', '')))}</code></td>"
@@ -345,7 +448,7 @@ def render_report_html(report: dict[str, Any]) -> str:
             f"</tr>"
         )
     camp_table = (
-        "<table><thead><tr><th>Campaign</th><th>Status</th><th>Title</th><th>Impact</th>"
+        "<table data-table='campaigns'><thead><tr><th>Campaign</th><th>Status</th><th>Title</th><th>Impact</th>"
         "<th>Blast Radius</th><th>Milestones</th><th>North Star</th></tr></thead>"
         f"<tbody>{''.join(camp_rows)}</tbody></table>"
         if camp_rows
@@ -457,29 +560,20 @@ def render_report_html(report: dict[str, Any]) -> str:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mallet Report — {esc(Path(report['repo']).name)}</title>
-<style>
-  body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 24px auto; max-width: 980px; padding: 0 16px; color: #1f2937; background: #f9fafb; }}
-  h1, h2, h3 {{ color: #111827; }}
-  .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 16px 0 24px; }}
-  .card, .section {{ background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px 16px; box-shadow: 0 1px 2px rgba(0,0,0,0.03); }}
-  .section {{ margin-bottom: 18px; }}
-  .subcard {{ border-top: 1px solid #f3f4f6; padding-top: 10px; margin-top: 10px; }}
-  .kpi {{ font-size: 1.45rem; font-weight: 700; margin-top: 4px; }}
-  .label {{ font-size: 0.8rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; }}
-  table {{ width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.92rem; }}
-  th, td {{ text-align: left; padding: 8px 10px; border-bottom: 1px solid #e5e7eb; }}
-  th {{ background: #f3f4f6; font-weight: 600; }}
-  .bar {{ display: inline-block; width: 110px; height: 10px; background: #e5e7eb; border-radius: 999px; overflow: hidden; vertical-align: middle; margin-right: 6px; }}
-  .fill {{ height: 100%; background: #10b981; }}
-  .badge {{ display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.78rem; background: #e0f2fe; color: #0369a1; }}
-  .badge.warn {{ background: #fef3c7; color: #92400e; }}
-  .muted {{ color: #6b7280; }}
-  code {{ background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 0.88em; }}
-</style>
+<style>{_HTML_STYLES}</style>
 </head>
 <body>
   <h1>Mallet Repository Health Report</h1>
   <p class="muted">Repo: <code>{esc(report['repo'])}</code> &middot; Generated: <code>{esc(report['generated_at'])}</code></p>
+  <div class="toolbar" role="region" aria-label="Mission Control filters">
+    <input type="search" id="mallet-search" placeholder="Filter tables..." aria-label="Filter report tables">
+    <div class="pill-group" role="group" aria-label="Filter campaigns by status">
+      <button type="button" class="pill" data-campaign-filter="all" aria-pressed="true">All</button>
+      <button type="button" class="pill" data-campaign-filter="active" aria-pressed="false">Active</button>
+      <button type="button" class="pill" data-campaign-filter="completed" aria-pressed="false">Completed</button>
+    </div>
+    <button type="button" id="mallet-theme-toggle" class="theme-btn" aria-label="Toggle dark or light theme">Toggle Theme</button>
+  </div>
   <div class="grid">
     <div class="card"><div class="label">Live Audited Files</div><div class="kpi">{audits['unique_covered_files']}/{audits['total_tracked_files']}</div></div>
     <div class="card"><div class="label">Open Issues</div><div class="kpi">{issues['open_count']}/{issues['max_open']}</div></div>
@@ -495,6 +589,7 @@ def render_report_html(report: dict[str, Any]) -> str:
   <div class="section"><h2>Experiment Leaderboards</h2>{exp_html}</div>
   <div class="section"><h2>Multiplayer Issue Queue</h2>{issue_table}</div>
   <div class="section"><h2>Research Dead Ends</h2>{stale_items_html}</div>
+  <script>{_HTML_SCRIPT}</script>
 </body>
 </html>
 """

@@ -137,6 +137,7 @@ def main(argv: list[str] | None = None) -> int:
                 max_areas=args.max_areas,
                 ambition=args.ambition,
                 strategy=args.strategy,
+                separate_test_coupling=args.separate_test_coupling,
             )
             _emit(res, args.format, _render_autocritique_text)
             return 0

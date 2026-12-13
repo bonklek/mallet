@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "opportunity_id": "gf-interactive-dashboard",
+  "title": "Zero-dependency interactive Mission Control HTML dashboard for mallet report",
+  "archetype": "interactive-surface",
+  "status": "promoted_to_campaign",
+  "why_absent": "mallet report --format html currently emits a static unfilterable table; no existing lens checks for interactive exploration of lenses, campaigns, greenfield proposals, and dead ends.",
+  "orthogonal_to": "Orthogonal to backend CLI/audit/bug lenses \u2014 upgrades the human-facing visual inspection surface without adding any runtime dependencies.",
+  "user_value_hypothesis": "Cuts maintainer triage time on large repos by >=50% via instant client-side filtering, campaign status toggles, and dark/light theme in a single self-contained HTML file.",
+  "validation_spike": "Add zero-dep inline JS/CSS filter bar, status tabs, and theme toggle to render_report_html in tools/mallet_cli/report.py while keeping strict HTML escaping and home-path redaction.",
+  "kill_criteria": "Reject if rendered HTML requires external CDN assets, breaks existing test_report.py assertions, or fails strict XSS escaping.",
+  "target_lenses": [
+    "a11y-ux",
+    "architecture"
+  ],
+  "promoted_campaign_id": "camp-interactive-report-and-source-test-coupling",
+  "rejection_reason": null,
+  "dead_end_research_id": null,
+  "created_at": "2026-12-13T01:39:35Z",
+  "updated_at": "2026-12-13T01:39:35Z"
+}
