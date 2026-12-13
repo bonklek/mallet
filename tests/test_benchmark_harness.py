@@ -233,6 +233,102 @@ class TestBenchmarkHarness(unittest.TestCase):
         cmp_legacy = compare_benchmarks(b_legacy, c_legacy, min_runs=5, min_effect_pct=2.0, direction="minimize")
         self.assertNotIn("hw_compatibility", cmp_legacy)
 
+    def test_bug_audit_bounds_bool_guards_and_non_finite_stdout(self) -> None:
+        # 1. Bool, float, and <= 0 bounds rejected in run_interleaved_bench
+        noop = f"{sys.executable} -c 'pass'"
+        for bad_kwargs in (
+            {"runs": 0},
+            {"runs": -3},
+            {"runs": True},
+            {"runs": 5.5},
+            {"timeout": 0},
+            {"timeout": True},
+            {"warmup": -1},
+            {"warmup": False},
+            {"min_effect_pct": -1.0},
+            {"min_effect_pct": float("inf")},
+            {"min_effect_pct": True},
+        ):
+            with self.subTest(bad_kwargs=bad_kwargs):
+                with self.assertRaises(ValueError):
+                    run_interleaved_bench(noop, noop, repo=self.repo, **bad_kwargs)  # type: ignore[arg-type]
+
+        # None command must raise ValueError (not stringify to "None")
+        with self.assertRaises(ValueError):
+            run_interleaved_bench(None, noop, runs=5, repo=self.repo)  # type: ignore[arg-type]
+
+        # Non-finite stdout (NaN / inf) rejected cleanly
+        for bad_val in ("nan", "inf", "-inf"):
+            with self.subTest(bad_stdout=bad_val):
+                with self.assertRaises(ValueError):
+                    run_interleaved_bench(
+                        f'{sys.executable} -c "print({bad_val!r})"',
+                        f'{sys.executable} -c "print(1.0)"',
+                        runs=1,
+                        parse_stdout=True,
+                        repo=self.repo,
+                    )
+
+    def test_bug_audit_stats_compare_bounds_nan_empty_and_zero_variance(self) -> None:
+        b_file = self.repo / "b.json"
+        c_file = self.repo / "c.json"
+
+        # 1. Empty arrays with min_runs <= 0 / bool / non-finite min_effect_pct raise ValueError (no StatisticsError!)
+        b_file.write_text("[]", encoding="utf-8")
+        c_file.write_text("[]", encoding="utf-8")
+        for bad_kwargs in (
+            {"min_runs": 0},
+            {"min_runs": -1},
+            {"min_runs": True},
+            {"min_effect_pct": float("nan")},
+            {"min_effect_pct": float("inf")},
+            {"min_effect_pct": -2.0},
+            {"min_effect_pct": False},
+        ):
+            with self.subTest(bad_kwargs=bad_kwargs):
+                with self.assertRaises(ValueError):
+                    compare_benchmarks(b_file, c_file, **bad_kwargs)  # type: ignore[arg-type]
+
+        # Valid min_runs=5 on empty arrays returns INCONCLUSIVE_NOISE cleanly
+        empty_res = compare_benchmarks(b_file, c_file, min_runs=5, min_effect_pct=2.0)
+        self.assertFalse(empty_res["ok"])
+        self.assertEqual(empty_res["verdict"], "INCONCLUSIVE_NOISE")
+
+        # 2. Non-finite JSON sample values (NaN / Infinity) rejected by _load_samples
+        b_file.write_text("[1.0, 2.0, NaN, 4.0, 5.0]", encoding="utf-8")
+        c_file.write_text("[1.0, 1.0, 1.0, 1.0, 1.0]", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            compare_benchmarks(b_file, c_file)
+
+        # 3. Zero-variance constant samples (both unpaired and paired interleaved, plus zero baseline median)
+        for interleaved in (False, True):
+            # Constant identical -> INCONCLUSIVE_NOISE (no ZeroDivisionError or NaN)
+            b_file.write_text(json.dumps({"interleaved": interleaved, "samples": [100.0] * 5}), encoding="utf-8")
+            c_file.write_text(json.dumps({"interleaved": interleaved, "samples": [100.0] * 5}), encoding="utf-8")
+            same = compare_benchmarks(b_file, c_file, min_runs=5, min_effect_pct=2.0, direction="minimize")
+            self.assertFalse(same["ok"])
+            self.assertEqual(same["verdict"], "INCONCLUSIVE_NOISE")
+
+            # Constant improved -> IMPROVED
+            c_file.write_text(json.dumps({"interleaved": interleaved, "samples": [80.0] * 5}), encoding="utf-8")
+            imp = compare_benchmarks(b_file, c_file, min_runs=5, min_effect_pct=2.0, direction="minimize")
+            self.assertTrue(imp["ok"])
+            self.assertEqual(imp["verdict"], "IMPROVED")
+
+            # Constant regressed -> REGRESSED
+            c_file.write_text(json.dumps({"interleaved": interleaved, "samples": [120.0] * 5}), encoding="utf-8")
+            reg = compare_benchmarks(b_file, c_file, min_runs=5, min_effect_pct=2.0, direction="minimize")
+            self.assertFalse(reg["ok"])
+            self.assertEqual(reg["verdict"], "REGRESSED")
+
+        # Zero baseline median with noise_floor consistent with denom=1.0
+        b_file.write_text(json.dumps({"interleaved": True, "samples": [0.0] * 5}), encoding="utf-8")
+        c_file.write_text(json.dumps({"interleaved": True, "samples": [0.01] * 5}), encoding="utf-8")
+        zero_base = compare_benchmarks(b_file, c_file, min_runs=5, min_effect_pct=5.0, direction="maximize")
+        self.assertFalse(zero_base["ok"])
+        self.assertEqual(zero_base["verdict"], "INCONCLUSIVE_NOISE")
+        self.assertAlmostEqual(zero_base["noise_floor"], 0.05, places=6)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -42,7 +42,8 @@ def _campaign_path(repo: Path, campaign_id: str, state_dir: Path | None = None) 
 
 
 def _summarize_campaign(doc: dict[str, Any]) -> dict[str, Any]:
-    milestones = doc.get("milestones", [])
+    raw_milestones = doc.get("milestones", [])
+    milestones = raw_milestones if isinstance(raw_milestones, list) else []
     total = len(milestones)
     completed = sum(1 for m in milestones if isinstance(m, dict) and m.get("status") in ("done", "skipped"))
     next_ms = next(
@@ -83,11 +84,11 @@ def init_campaign(
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
     clean_id = validate_run_id(campaign_id)
-    if not title.strip():
+    if not isinstance(title, str) or not title.strip():
         raise ValueError("Campaign --title must be non-empty.")
-    if not area.strip():
+    if not isinstance(area, str) or not area.strip():
         raise ValueError("Campaign --area must be non-empty.")
-    if not north_star.strip():
+    if not isinstance(north_star, str) or not north_star.strip():
         raise ValueError("Campaign --north-star must be non-empty.")
     if impact_tier not in VALID_IMPACT_TIERS:
         raise ValueError(f"impact_tier must be one of {VALID_IMPACT_TIERS}, got {impact_tier!r}")
@@ -131,8 +132,8 @@ def init_campaign(
             "impact_tier": impact_tier,
             "blast_radius": blast_radius,
             "status": "active",
-            "lenses": [x.strip() for x in (lenses or []) if x.strip()],
-            "target_paths": [x.strip() for x in (target_paths or []) if x.strip()],
+            "lenses": list(dict.fromkeys(x.strip() for x in (lenses or []) if isinstance(x, str) and x.strip())),
+            "target_paths": list(dict.fromkeys(x.strip() for x in (target_paths or []) if isinstance(x, str) and x.strip())),
             "milestones": [],
             "closed_at": None,
             "close_reason": None,
@@ -164,7 +165,13 @@ def _resolve_campaign_target(
 def _load_existing_campaign(path: Path, clean_id: str) -> dict[str, Any]:
     if not path.is_file():
         raise FileNotFoundError(f"Campaign not found: {clean_id}")
-    return json.loads(path.read_text(encoding="utf-8"))
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"Corrupted campaign file for '{clean_id}': expected JSON object.")
+    milestones = raw.get("milestones")
+    if milestones is not None and not isinstance(milestones, list):
+        raise ValueError(f"Corrupted campaign file for '{clean_id}': 'milestones' must be a list.")
+    return raw
 
 
 def _campaign_ok(clean_id: str, path: Path, root: Path, **extra: Any) -> dict[str, Any]:
@@ -227,12 +234,18 @@ def update_milestone(
     repo: Path | None = None,
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
+    if isinstance(index, bool) or not isinstance(index, int):
+        raise ValueError(f"Milestone index must be a non-negative integer, got {index!r}")
     if status not in VALID_MILESTONE_STATUSES:
         raise ValueError(f"Milestone status must be one of {VALID_MILESTONE_STATUSES}, got {status!r}")
 
     clean_id, root, resolved_state, path = _resolve_campaign_target(campaign_id, repo, state_dir)
     with state_lock(resolved_state, "campaigns"):
         doc = _load_existing_campaign(path, clean_id)
+        if doc.get("status", "active") != "active":
+            raise ValueError(
+                f"Cannot update milestones on closed campaign '{clean_id}' (status={doc.get('status')})."
+            )
         milestones = doc.get("milestones", [])
         if index < 0 or index >= len(milestones):
             raise ValueError(f"Milestone index {index} out of range for campaign '{clean_id}' (count={len(milestones)}).")
@@ -286,7 +299,10 @@ def list_campaigns(
             continue
         if status_filter is not None and doc.get("status", "active") != status_filter:
             continue
-        summary = _summarize_campaign(doc)
+        try:
+            summary = _summarize_campaign(doc)
+        except (KeyError, TypeError, ValueError):
+            continue
         summary["path"] = _display_path(path, root)
         results.append(summary)
     return results

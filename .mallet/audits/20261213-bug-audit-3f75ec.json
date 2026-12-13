@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "run_id": "20261213-bug-audit-3f75ec",
+  "lens": "bug-audit",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T00:59:49Z",
+  "head_commit": "095053331d773873bbd41c65184b4ae800bc97aa",
+  "files": {
+    "tools/mallet_cli/benchmark_harness.py": "75b074ef96867a2f7ef1a2ae898187aea84e15d7",
+    "tools/mallet_cli/campaign.py": "3b83872f4fb100da3faeaec5647872f3faaedd9e",
+    "tools/mallet_cli/forge_sync.py": "984a08532eb7462c5973cb86881175bf1abd1a99",
+    "tools/mallet_cli/stats_compare.py": "f363bbc3519baee411a25d0078bdcbc1b62cae46"
+  },
+  "findings_summary": "Fixed 13+ real bugs across campaign, benchmark_harness, stats_compare, and forge_sync with 7 new regression tests"
+}
