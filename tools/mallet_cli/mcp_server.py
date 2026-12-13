@@ -469,6 +469,28 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "mallet_meta_allocate",
+        "description": "Compute closed-loop 3-axis (exploit/explore/compound) portfolio allocation and S-curve jump protocol.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "repo": _REPO_PROP,
+                "state_dir": _STATE_DIR_PROP,
+                "ambition": {
+                    "type": "string",
+                    "enum": ["conservative", "standard", "high", "moonshot"],
+                    "description": "Optional ambition tier override.",
+                },
+                "strategy": {
+                    "type": "string",
+                    "enum": ["balanced", "speed", "hardening", "modernize", "cost"],
+                    "description": "Optional strategy profile override.",
+                },
+            },
+        },
+    },
 ]
 
 
@@ -771,6 +793,17 @@ def _dispatch_mallet_evolve_frontier(args: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def _dispatch_mallet_meta_allocate(args: dict[str, Any]) -> dict[str, Any]:
+    from .portfolio import allocate_portfolio
+
+    return allocate_portfolio(
+        repo=_opt_path(args, "repo"),
+        ambition=_opt_str(args, "ambition"),
+        strategy=_opt_str(args, "strategy"),
+        state_dir=_opt_path(args, "state_dir"),
+    )
+
+
 _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_next": _dispatch_mallet_next,
     "mallet_autocritique": _dispatch_mallet_autocritique,
@@ -791,6 +824,7 @@ _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_playbook_verify": _dispatch_mallet_playbook_verify,
     "mallet_verify_changed": _dispatch_mallet_verify_changed,
     "mallet_evolve_frontier": _dispatch_mallet_evolve_frontier,
+    "mallet_meta_allocate": _dispatch_mallet_meta_allocate,
 }
 
 _TOOL_ALLOWED_KEYS: dict[str, frozenset[str]] = {

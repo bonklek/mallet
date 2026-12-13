@@ -157,6 +157,7 @@ python3 <mallet>/tools/mallet.py meta measure [--window-commits 20] [--rework-wi
 python3 <mallet>/tools/mallet.py meta record --campaign-id ID --lens LENS [--verified-win|--no-verified-win] [--first-pass|--no-first-pass] [--wall-clock-sec N] [--verify-sec N] [--attempts N] [--rework] [--tokens-used N] [--substrate-hit ID...] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py meta compare --before REF [--after HEAD] [--window-commits 20] [--rework-window-hours 48] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py meta distill-failures [--limit-commits 100] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py meta allocate [--ambition TIER] [--strategy STRATEGY] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py graph build [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py graph impact --files <paths...> [--max-depth 3] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py graph context --target PATH [--budget-lines 200] [--repo PATH] [--state-dir PATH] [--format text|json]

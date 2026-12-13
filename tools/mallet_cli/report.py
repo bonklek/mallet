@@ -254,6 +254,11 @@ def generate_report(
         "recent_rework_rate_pct": 0.0,
         "rework_delta_pct": None,
         "knowledge_density_per_campaign": 0.0,
+        "wrights_law_slope_b": None,
+        "s_curve_phase": "insufficient_history",
+        "fpar_pct": None,
+        "substrate_leverage_ratio": None,
+        "portfolio_allocation": None,
         "top_opportunity": None,
     }
     try:
@@ -262,6 +267,9 @@ def generate_report(
         rec = meta_raw.get("recent") or {}
         pri = meta_raw.get("prior") or {}
         sub = meta_raw.get("knowledge_substrate") or {}
+        tel = meta_raw.get("telemetry") or {}
+        wl = meta_raw.get("wrights_law") or {}
+        sc = meta_raw.get("s_curve") or {}
         opps = meta_raw.get("meta_leverage_opportunities") or []
         top_opp = opps[0] if opps and isinstance(opps[0], dict) else None
         meta_summary = {
@@ -272,6 +280,11 @@ def generate_report(
             "recent_rework_rate_pct": float(rec.get("rework_rate_pct", 0.0)),
             "rework_delta_pct": acc.get("rework_delta_pct"),
             "knowledge_density_per_campaign": float(sub.get("knowledge_density_per_campaign", 0.0)),
+            "wrights_law_slope_b": wl.get("slope_b"),
+            "s_curve_phase": str(sc.get("phase", "insufficient_history")),
+            "fpar_pct": tel.get("fpar_pct"),
+            "substrate_leverage_ratio": tel.get("substrate_leverage_ratio"),
+            "portfolio_allocation": None,
             "top_opportunity": (
                 {
                     "category": str(top_opp.get("category", "")),
@@ -281,6 +294,22 @@ def generate_report(
                 if top_opp is not None
                 else None
             ),
+        }
+    except Exception:
+        pass
+
+    try:
+        from .portfolio import allocate_portfolio
+
+        alloc_raw = allocate_portfolio(root, state_dir=resolved_state)
+        alloc = alloc_raw.get("allocation") or {}
+        jump = alloc_raw.get("s_curve_jump") or {}
+        meta_summary["portfolio_allocation"] = {
+            "exploit_pct": float(alloc.get("exploit_pct", 0.0)),
+            "explore_pct": float(alloc.get("explore_pct", 0.0)),
+            "compound_pct": float(alloc.get("compound_pct", 0.0)),
+            "recommended_axis": str(alloc_raw.get("recommended_axis", "exploit")),
+            "s_curve_jump_needed": bool(jump.get("needed", False)),
         }
     except Exception:
         pass
@@ -419,6 +448,28 @@ def render_report_markdown(report: dict[str, Any]) -> str:
         f"**48h Rework Rate:** {float(mc.get('recent_rework_rate_pct', 0.0)):.1f}% (delta {rw_str}) | "
         f"**Knowledge Density:** {float(mc.get('knowledge_density_per_campaign', 0.0)):.2f}/campaign"
     )
+    sc_phase = str(mc.get("s_curve_phase", "insufficient_history"))
+    wl_slope = mc.get("wrights_law_slope_b")
+    wl_str = f"{float(wl_slope):.3f}" if isinstance(wl_slope, (int, float)) else "n/a"
+    fpar_val = mc.get("fpar_pct")
+    fpar_str = f"{float(fpar_val):.1f}%" if isinstance(fpar_val, (int, float)) else "n/a"
+    slr_val = mc.get("substrate_leverage_ratio")
+    slr_str = f"{float(slr_val):.2f}" if isinstance(slr_val, (int, float)) else "n/a"
+    lines.append(
+        f"- **Learning Curve:** S-curve=`{sc_phase}` | "
+        f"Wright's Law slope b=`{wl_str}` | "
+        f"FPAR=`{fpar_str}` | "
+        f"Substrate Leverage=`{slr_str}`"
+    )
+    pa = mc.get("portfolio_allocation")
+    if isinstance(pa, dict):
+        jump_lbl = "yes" if pa.get("s_curve_jump_needed") else "no"
+        lines.append(
+            f"- **Portfolio Allocation:** exploit={float(pa.get('exploit_pct', 0.0)):.1f}%, "
+            f"explore={float(pa.get('explore_pct', 0.0)):.1f}%, "
+            f"compound={float(pa.get('compound_pct', 0.0)):.1f}% "
+            f"(recommended=`{pa.get('recommended_axis', 'exploit')}`, s_curve_jump=`{jump_lbl}`)"
+        )
     top_opp = mc.get("top_opportunity")
     if isinstance(top_opp, dict) and top_opp.get("category"):
         mult = str(top_opp.get("expected_multiplier", "")).strip()
@@ -574,6 +625,29 @@ def render_report_html(report: dict[str, Any]) -> str:
     mc_tp_str = f"{float(mc_tp):+.1f}%" if isinstance(mc_tp, (int, float)) else "n/a"
     mc_rw = mc.get("rework_delta_pct")
     mc_rw_str = f"{float(mc_rw):+.1f}%" if isinstance(mc_rw, (int, float)) else "n/a"
+    mc_sc_phase = str(mc.get("s_curve_phase", "insufficient_history"))
+    mc_wl = mc.get("wrights_law_slope_b")
+    mc_wl_str = f"{float(mc_wl):.3f}" if isinstance(mc_wl, (int, float)) else "n/a"
+    mc_fpar = mc.get("fpar_pct")
+    mc_fpar_str = f"{float(mc_fpar):.1f}%" if isinstance(mc_fpar, (int, float)) else "n/a"
+    mc_slr = mc.get("substrate_leverage_ratio")
+    mc_slr_str = f"{float(mc_slr):.2f}" if isinstance(mc_slr, (int, float)) else "n/a"
+    mc_pa = mc.get("portfolio_allocation")
+    mc_pa_html = ""
+    if isinstance(mc_pa, dict):
+        jump_badge = (
+            "<span class='badge warn'>s_curve_jump: yes</span>"
+            if mc_pa.get("s_curve_jump_needed")
+            else "<span class='badge'>s_curve_jump: no</span>"
+        )
+        mc_pa_html = (
+            f"<p><strong>Portfolio Allocation:</strong> "
+            f"<span class='badge'>exploit: {float(mc_pa.get('exploit_pct', 0.0)):.1f}%</span> "
+            f"<span class='badge'>explore: {float(mc_pa.get('explore_pct', 0.0)):.1f}%</span> "
+            f"<span class='badge'>compound: {float(mc_pa.get('compound_pct', 0.0)):.1f}%</span> "
+            f"<span class='badge'>recommended: {esc(str(mc_pa.get('recommended_axis', 'exploit')))}</span> "
+            f"{jump_badge}</p>"
+        )
     mc_opp = mc.get("top_opportunity")
     mc_opp_cell = (
         f"<code>{esc(str(mc_opp.get('category', '')))}</code> — {esc(str(mc_opp.get('recommended_action', '')))}"
@@ -581,6 +655,12 @@ def render_report_html(report: dict[str, Any]) -> str:
         else "<span class='muted'>None</span>"
     )
     meta_table = (
+        f"<p><strong>Learning Curve:</strong> "
+        f"<span class='badge'>s_curve: {esc(mc_sc_phase)}</span> "
+        f"<span class='badge'>wrights_b: {esc(mc_wl_str)}</span> "
+        f"<span class='badge'>fpar: {esc(mc_fpar_str)}</span> "
+        f"<span class='badge'>substrate_leverage: {esc(mc_slr_str)}</span></p>"
+        f"{mc_pa_html}"
         "<table><thead><tr><th>Trajectory</th><th>Verified Wins (Recent/Prior)</th>"
         "<th>48h Rework Rate</th><th>Knowledge Density</th><th>Top Opportunity</th></tr></thead>"
         f"<tbody><tr>"

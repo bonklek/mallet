@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "campaign_id": "camp-40-portfolio-controller-and-s-curve-jump-protocol",
+  "title": "Closed-Loop 3-Axis Portfolio Controller, S-Curve Jump Protocol & End-to-End Compounding Demo (Campaign 40)",
+  "area": "Exploit (dQ/dt), Explore (greenfield), and Compound (d^2Q/dt^2 + evolve) are not yet unified into an adaptive 3-axis portfolio controller with explicit S-curve jump protocols, report visualizations, and an end-to-end CI demo.",
+  "north_star": "Ship tools/mallet_cli/portfolio.py (mallet meta allocate + 20th MCP tool mallet_meta_allocate), surface Wright's Law + S-curve + 3-axis allocation in mallet report, ship 10th CI demo examples/compounding-engine-demo/run_demo.sh, and publish Campaigns 35-40 longitudinal dogfooding results.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "observability-feedback",
+    "ci-perf"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/portfolio.py",
+    "tools/mallet_cli/report.py",
+    "examples/compounding-engine-demo/run_demo.sh",
+    "docs/learnings/self-dogfooding-report.md"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Build tools/mallet_cli/portfolio.py (allocate_portfolio + S-curve jump protocol) + tests/test_portfolio.py",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Built tools/mallet_cli/portfolio.py (allocate_portfolio + S-curve jump protocol) + tests/test_portfolio.py (4/4 OK)",
+      "created_at": "2026-12-13T02:43:55Z",
+      "updated_at": "2026-12-13T02:46:14Z"
+    },
+    {
+      "index": 1,
+      "title": "Wire mallet meta allocate CLI + 20th MCP tool mallet_meta_allocate + README, demo & tests",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Wired mallet meta allocate CLI + 20th MCP tool mallet_meta_allocate + README, demo & 7/7 tests",
+      "created_at": "2026-12-13T02:43:55Z",
+      "updated_at": "2026-12-13T02:46:14Z"
+    },
+    {
+      "index": 2,
+      "title": "Surface Wright's Law slope, S-curve phase, FPAR & 3-axis portfolio allocation in mallet report (JSON/MD/HTML) + tests",
+      "lens": "observability-feedback",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Surfaced Wright's Law slope, S-curve phase, FPAR & 3-axis portfolio allocation in mallet report JSON/MD/HTML (7/7 tests)",
+      "created_at": "2026-12-13T02:43:55Z",
+      "updated_at": "2026-12-13T02:46:14Z"
+    },
+    {
+      "index": 3,
+      "title": "Build 10th CI demo examples/compounding-engine-demo/run_demo.sh, wire into ci.yml, and publish Campaigns 35-40 dogfooding report (0 prose issues)",
+      "lens": "ci-perf",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Built 10th CI demo examples/compounding-engine-demo/run_demo.sh, wired into ci.yml, and published Campaigns 35-40 dogfooding results (0 prose issues)",
+      "created_at": "2026-12-13T02:43:55Z",
+      "updated_at": "2026-12-13T02:46:14Z"
+    }
+  ],
+  "closed_at": "2026-12-13T02:46:14Z",
+  "close_reason": "All 4 milestones verified (46/46 test modules in 17.06s, 10 CI demos, 20 MCP tools, 3/3 live playbooks, 56-doc prose gate, strict locks)",
+  "created_at": "2026-12-13T02:43:54Z",
+  "updated_at": "2026-12-13T02:46:14Z"
+}

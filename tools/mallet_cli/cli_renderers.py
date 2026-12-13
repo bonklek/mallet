@@ -599,6 +599,36 @@ def _render_meta_distill_failures_text(data: dict[str, Any]) -> str:
     )
 
 
+def _render_meta_allocate_text(data: dict[str, Any]) -> str:
+    alloc = data.get("allocation", {})
+    sub = data.get("substrate_readiness", {})
+    jump = data.get("s_curve_jump", {})
+    lines = [
+        (
+            f"Mallet Portfolio Allocation (s_curve={data.get('s_curve_phase', 'insufficient_history')}, "
+            f"recommended_axis={data.get('recommended_axis', 'exploit')})"
+        ),
+        (
+            f"  Budget split: exploit={alloc.get('exploit_pct', 0.0)}%, "
+            f"explore={alloc.get('explore_pct', 0.0)}%, "
+            f"compound={alloc.get('compound_pct', 0.0)}%"
+        ),
+        (
+            f"  Substrate readiness: playbooks={sub.get('active_playbooks', 0)}, "
+            f"repo_graph={sub.get('has_repo_graph', False)}, "
+            f"episodic={sub.get('episodic_count', 0)}, "
+            f"evolve_archives={sub.get('evolve_archives', 0)}"
+        ),
+        f"  Recommended command: {data.get('recommended_command', '')}",
+        f"  Rationale: {data.get('rationale', '')}",
+    ]
+    if jump.get("needed"):
+        lines.append(f"  S-Curve Jump Protocol (trigger={jump.get('trigger_phase')}):")
+        for idx, step in enumerate(jump.get("protocol", []), 1):
+            lines.append(f"    {idx}. {step}")
+    return "\n".join(lines)
+
+
 def _render_graph_text(data: dict[str, Any]) -> str:
     if "impacted_files" in data:
         lines = [
