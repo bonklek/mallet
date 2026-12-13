@@ -672,4 +672,9 @@ def dispatch_compounding_command(
         _emit(res, args.format, _render_dashboard_text)
         return 0
 
+    if args.command == "plan":
+        from .ticket_planner import handle_plan_cli
+
+        return handle_plan_cli(args, sd, _emit)
+
     return None

@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mallet.local/schemas/ticket-plan.schema.json",
+  "title": "Mallet Pure-Planning Ticket Plan",
+  "description": "Persisted pure-planning ticket bundle under <state_dir>/plans/<plan_id>.json with tracker-formatted payloads, deduplication counts, and idempotent publish state.",
+  "type": "object",
+  "required": [
+    "plan_id",
+    "repo",
+    "execution_mode",
+    "tracker",
+    "created_at",
+    "tickets",
+    "skipped_duplicates",
+    "budget_capped"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "plan_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "repo": {
+      "type": "string",
+      "minLength": 1
+    },
+    "execution_mode": {
+      "type": "string",
+      "const": "plan_only"
+    },
+    "tracker": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "github",
+        "linear",
+        "papertiger",
+        "jira",
+        "local-json",
+        "custom"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "skipped_duplicates": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "budget_capped": {
+      "type": "boolean"
+    },
+    "tickets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "ticket_id",
+          "fingerprint",
+          "title",
+          "lens",
+          "priority",
+          "impact_tier",
+          "blast_radius",
+          "affected_paths",
+          "problem_statement",
+          "acceptance_criteria",
+          "verification_command",
+          "non_goals",
+          "status"
+        ],
+        "additionalProperties": true,
+        "properties": {
+          "ticket_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fingerprint": {
+            "type": "string",
+            "minLength": 8
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lens": {
+            "type": "string",
+            "minLength": 1
+          },
+          "priority": {
+            "type": "string",
+            "enum": ["P0", "P1", "P2", "P3"]
+          },
+          "impact_tier": {
+            "type": "string",
+            "enum": ["breakthrough", "major", "incremental"]
+          },
+          "blast_radius": {
+            "type": "string",
+            "enum": ["repo", "subsystem", "file"]
+          },
+          "affected_paths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "problem_statement": {
+            "type": "string",
+            "minLength": 1
+          },
+          "acceptance_criteria": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "verification_command": {
+            "type": "string",
+            "minLength": 1
+          },
+          "non_goals": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "published", "ready_for_mcp", "skipped"]
+          },
+          "published_at": {
+            "type": ["string", "null"]
+          },
+          "external_ref": {
+            "type": ["string", "null"]
+          },
+          "tracker_payload": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}

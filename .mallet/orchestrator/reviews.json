@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repo": ".",
-  "updated_at": "2026-12-13T17:27:55Z",
+  "updated_at": "2026-12-13T22:50:06Z",
   "reviews": [
     {
       "review_id": "rev-fix-terminal-pulse-and-p-6114ad3b",
@@ -168,6 +168,82 @@
       "execution_receipt": null,
       "created_at": "2026-12-13T17:27:55Z",
       "updated_at": "2026-12-13T17:27:55Z"
+    },
+    {
+      "review_id": "rev-impl-planner-demo-ci-6f309e59",
+      "status": "pending",
+      "worker_id": "impl-planner-demo-ci",
+      "assigned_paths": [
+        "examples/ticket-planner-demo/run_demo.sh"
+      ],
+      "artifact_digest": "",
+      "campaign_id": "",
+      "milestone_index": null,
+      "reviewer_id": null,
+      "verdict": null,
+      "notes": "",
+      "execution_scope": "",
+      "static_verdict": "",
+      "execution_receipt": null,
+      "created_at": "2026-12-13T22:48:33Z",
+      "updated_at": "2026-12-13T22:48:33Z"
+    },
+    {
+      "review_id": "rev-impl-tracker-adapters-28c91b9e",
+      "status": "pending",
+      "worker_id": "impl-tracker-adapters",
+      "assigned_paths": [
+        "tools/mallet_cli/trackers.py"
+      ],
+      "artifact_digest": "",
+      "campaign_id": "",
+      "milestone_index": null,
+      "reviewer_id": null,
+      "verdict": null,
+      "notes": "",
+      "execution_scope": "",
+      "static_verdict": "",
+      "execution_receipt": null,
+      "created_at": "2026-12-13T22:49:13Z",
+      "updated_at": "2026-12-13T22:49:13Z"
+    },
+    {
+      "review_id": "rev-impl-planner-skill-docs-cfe4f823",
+      "status": "pending",
+      "worker_id": "impl-planner-skill-docs",
+      "assigned_paths": [
+        "skills/mallet-ticket-planner/SKILL.md"
+      ],
+      "artifact_digest": "",
+      "campaign_id": "",
+      "milestone_index": null,
+      "reviewer_id": null,
+      "verdict": null,
+      "notes": "",
+      "execution_scope": "",
+      "static_verdict": "",
+      "execution_receipt": null,
+      "created_at": "2026-12-13T22:49:29Z",
+      "updated_at": "2026-12-13T22:49:29Z"
+    },
+    {
+      "review_id": "rev-impl-ticket-planner-e66d6548",
+      "status": "pending",
+      "worker_id": "impl-ticket-planner",
+      "assigned_paths": [
+        "tools/mallet_cli/ticket_planner.py"
+      ],
+      "artifact_digest": "",
+      "campaign_id": "",
+      "milestone_index": null,
+      "reviewer_id": null,
+      "verdict": null,
+      "notes": "",
+      "execution_scope": "",
+      "static_verdict": "",
+      "execution_receipt": null,
+      "created_at": "2026-12-13T22:50:06Z",
+      "updated_at": "2026-12-13T22:50:06Z"
     }
   ]
 }

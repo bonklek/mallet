@@ -21,6 +21,7 @@ Use this file as a **routing table**. Do not load every skill or doc upfront; re
 | Discover orthogonal negative-space capabilities (`mallet greenfield`) | [`skills/mallet-greenfield/SKILL.md`](skills/mallet-greenfield/SKILL.md) |
 | Accelerate second-order velocity and cut rework (`mallet meta measure`) | [`skills/mallet-compounding/SKILL.md`](skills/mallet-compounding/SKILL.md) |
 | Turn an AREA into a tracked multi-milestone campaign (`mallet campaign`) | [`skills/mallet-campaign/SKILL.md`](skills/mallet-campaign/SKILL.md) |
+| Generate deduplicated backlog tickets without editing code (`mallet plan`) | [`skills/mallet-ticket-planner/SKILL.md`](skills/mallet-ticket-planner/SKILL.md) |
 | Coordinate a swarm between Issues and PRs | [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md) |
 | Find and fix real bugs with repro tests | [`skills/mallet-bug-audit/SKILL.md`](skills/mallet-bug-audit/SKILL.md) |
 | Cut user-facing latency, startup time, or memory hotspots | [`skills/mallet-efficiency/SKILL.md`](skills/mallet-efficiency/SKILL.md) |

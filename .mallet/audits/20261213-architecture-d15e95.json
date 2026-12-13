@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "run_id": "20261213-architecture-d15e95",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T22:51:37Z",
+  "head_commit": "3ed1901e162e24b18c7262438d228d46a145c68b",
+  "files": {
+    ".github/workflows/ci.yml": "b04634446257a92a9d5f8b57dc16e3f0656e6bf2",
+    "AGENTS.md": "2d93d01d84e78d791153f1d2d2ebaa6e5af0badd",
+    "README.md": "3c51051dfb447e451f917c1fe38b48b8e8363a70",
+    "docs/config-reference.md": "73aa3e88daf32172d7ec82660ca171c9f7872a03",
+    "examples/README.md": "56cf24b2e098df7a71db27f2641d3f7bebfaca5b",
+    "examples/ticket-planner-demo/run_demo.sh": "74fc169c0c622988c0921d3e599b7821405a1f43",
+    "schemas/ticket-plan.schema.json": "5c828d5847b38028fe687f4d663a70b9bf0d8480",
+    "skills/mallet-ticket-planner/SKILL.md": "264095db08affa03499a06862eeda6c2f9cbbc21",
+    "tests/test_ticket_planner.py": "c31a09f54d0de3157d2f0336a6ead37748db6970",
+    "tests/test_trackers.py": "b12bd5158f6ec79242bbefa71cb15d718b814d92",
+    "tools/mallet_cli/cli_compounding.py": "a5066b033f5f0088b13591bdde8bd304f16d13fd",
+    "tools/mallet_cli/cli_parser_compounding.py": "446f4feceee37a9b5425a6cacb126bf718023dcf",
+    "tools/mallet_cli/ticket_planner.py": "d991664bd3a037063a0548759c4c66fa604103e4",
+    "tools/mallet_cli/trackers.py": "ac660904dddc32a1d39ebde24efdf9849eeecea3"
+  },
+  "contract_blobs": {
+    "tools/mallet_cli/ambition_policy.py": "6dbe0cd089f87f5f3a451bf251a7f39151ca0c85",
+    "tools/mallet_cli/cli.py": "07b2768378a084b5a5b4047d5e2da2b3fe1842e4",
+    "tools/mallet_cli/cli_parser.py": "13c1d10546b16a09fa21a027f7197eb1bc4217a9"
+  },
+  "findings_summary": "Shipped pure-planning ticket creation mode (mallet plan) with pluggable tracker adapters (GitHub, Linear, PaperTiger, Jira, local-json, custom CLI)"
+}

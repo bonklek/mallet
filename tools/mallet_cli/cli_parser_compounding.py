@@ -623,3 +623,34 @@ def register_compounding_subparsers(
         help="Optional output Markdown file path when --format markdown is used.",
     )
     add_common_state_args(p_dash, format_choices=("text", "json", "markdown"))
+
+    # mallet plan (pure-planning ticket creation mode)
+    p_plan = subparsers.add_parser(
+        "plan",
+        help="Pure-planning ticket mode: detect trackers, synthesize deduplicated ticket plans, and publish safely.",
+    )
+    plan_sub = p_plan.add_subparsers(dest="plan_cmd", required=True)
+    _tracker_choices = ("auto", "github", "linear", "papertiger", "jira", "local-json", "custom")
+
+    p_plan_det = plan_sub.add_parser("detect", help="Detect available issue trackers in the target repository.")
+    add_common_state_args(p_plan_det)
+
+    p_plan_gen = plan_sub.add_parser("generate", help="Generate a deduplicated, zero-edit ticket plan.")
+    p_plan_gen.add_argument("--lens", dest="lenses", action="append", default=[], help="Audit lens to plan for (repeatable).")
+    p_plan_gen.add_argument("--paths", dest="paths", action="append", default=[], help="Optional repo-relative path filter (repeatable).")
+    p_plan_gen.add_argument("--ambition", default="high", help="Ambition tier (default: high).")
+    p_plan_gen.add_argument("--max-tickets", type=int, default=5, help="Maximum tickets to synthesize (default: 5).")
+    p_plan_gen.add_argument("--tracker", choices=_tracker_choices, default="auto", help="Target tracker adapter (default: auto).")
+    p_plan_gen.add_argument("--snapshot", choices=("head", "worktree"), default="head", help="Git snapshot mode (default: head).")
+    add_common_state_args(p_plan_gen, format_choices=("text", "json", "markdown"))
+
+    p_plan_pub = plan_sub.add_parser("publish", help="Dry-run or apply-publish tickets from a saved plan.")
+    p_plan_pub.add_argument("--plan-id", required=True, help="Saved ticket plan ID to publish.")
+    p_plan_pub.add_argument("--tracker", choices=_tracker_choices, default=None, help="Optional tracker adapter override.")
+    pub_grp = p_plan_pub.add_mutually_exclusive_group()
+    pub_grp.add_argument("--dry-run", action="store_true", default=False, help="Preview formatted payloads without writing (default).")
+    pub_grp.add_argument("--apply", action="store_true", default=False, help="Publish draft tickets idempotently.")
+    add_common_state_args(p_plan_pub)
+
+    p_plan_lst = plan_sub.add_parser("list", help="List saved ticket plans.")
+    add_common_state_args(p_plan_lst)
