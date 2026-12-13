@@ -1,16 +1,16 @@
 # Learnings: Ralph Mode (Fresh-Context Iterative Loops)
 
-Ralph mode (popularized by Geoffrey Huntley's Ralph Wiggum loop) treats an autonomous coding agent as a **stateless pure function over repository state**: each iteration starts with a clean context window, reads state from the filesystem and git, executes one bounded task, verifies via hard backpressure, commits, and exits.
+Ralph mode (popularized by Geoffrey Huntley's Ralph Wiggum loop) treats an autonomous coding agent as a **stateless pure function over repository state**. Each iteration starts with a clean context window, reads filesystem and git state, executes one bounded task, verifies via hard backpressure, commits, and exits.
 
 ---
 
 ## Core Mechanism & Mental Model
 
-- **Fresh Context Per Iteration**: Long-running agent sessions suffer from context rot — stale tool outputs, abandoned hypotheses, and contradictory partial edits accumulate in the context window and degrade reasoning quality. Ralph mode eliminates context rot by killing the session after every single task and spawning a fresh process.
+- **Fresh Context Per Iteration**: Long-running sessions suffer from context rot as stale tool outputs, abandoned hypotheses, and partial edits accumulate and degrade reasoning. Ralph mode eliminates context rot by killing the session after every single task and spawning a fresh process.
 - **Filesystem & Git as Durable Memory**: Nothing important lives only in conversation history. All persistent state is externalized into git commits, trailers, `.mallet/research/` JSON files, issue trackers, and `AGENTS.md`.
-- **1-Task-Per-Loop Atomicity**: Each loop iteration selects exactly one atomic unit of work (one unaudited file/module, one failing invariant, one benchmark hypothesis), completes it end-to-end, verifies it, and lands or reverts it.
+- **1-Task-Per-Loop Atomicity**: Each loop iteration selects exactly one atomic unit of work: one unaudited file/module, one failing invariant, or one benchmark hypothesis. It completes that unit end-to-end, verifies it, and lands or reverts it.
 - **Backpressure Gates**: Automated, deterministic checks (compilers, typecheckers, unit tests, linters, locked verifiers) act as physical backpressure. An iteration cannot advance state unless every gate passes.
-- **"Putting Up a Sign"**: Whenever an agent hits a subtle codebase trap, undocumented invariant, or recurring failure mode, it leaves a durable "sign" in the repo (a concise rule in `AGENTS.md`, a regression test, a linter rule, or a `dead_ends[]` entry in `.mallet/research/`) so the *next* fresh-context iteration does not step on the same rake.
+- **"Putting Up a Sign"**: Whenever an agent hits a subtle codebase trap, undocumented invariant, or recurring failure mode, it leaves a durable "sign" in the repo. Signs take the form of a concise rule in `AGENTS.md`, a regression test, a linter rule, or a `dead_ends[]` entry in `.mallet/research/`. The *next* fresh-context iteration does not step on the same rake.
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -27,14 +27,14 @@ Ralph mode (popularized by Geoffrey Huntley's Ralph Wiggum loop) treats an auton
 
 ## Concrete Patterns Mallet Adopts
 
-1. **Deterministic Single-Command Router & Outer Loop (`mallet next` + `ralph-loop.sh`)**: Instead of burning tokens every fresh turn manually invoking `status`, `issue budget-check`, `scan`, `research check-stale`, and `experiment status`, fresh-context workers call `mallet next --format json` to receive the exact next action, target files, and command. Drop-in outer-loop orchestration is provided by [ralph-loop.sh](../../templates/loops/ralph-loop.sh) (`mallet next --format json` → single bounded `$AGENT_CMD` turn → `verify-lock check` → `mallet status`, stopping cleanly on `max_iterations` or `stop`).
-2. **Git-Trailer Incrementalism Instead of Session Memory**: Rather than relying on an agent remembering which files it audited 40 turns ago, `mallet scan --lens <lens>` reconstructs exact audit coverage from git history (`Mallet-*` trailers + `.mallet/audits/<run-id>.json` blob SHAs). A brand-new context immediately knows the exact delta of `never_audited` and `modified_since_audit` files.
-3. **Disk-Backed Experiment & Island Ledger for Continuous Grinders**: Exhaustible lenses reconstruct state from `.mallet/audits/`, while continuous metric grinders (`mallet-metric-grind`, `mallet-math-proof`) persist iteration state in `.mallet/experiments/<run-id>.json` (schema: [experiment-ledger.schema.json](../../schemas/experiment-ledger.schema.json)) via `mallet experiment init|record|status`. Every fresh Ralph iteration deterministically reads `best_score`, `best_commit`, `consecutive_non_improving`, `plateau_triggered`, `recommended_escalation` (`continue | tier1_prior_art | tier2_island_branch | tier3_stop_and_log`), and per-island bests (`islands{}`) — eliminating amnesia and premature or overdue pivots.
-4. **Scoped Single-Lens, Single-Target Iterations**: Every `mallet` skill (`mallet-bug-audit`, `mallet-security`, `mallet-efficiency`, etc.) enforces working on one bounded slice per iteration, committing a clean, self-contained PR/commit, and handing off cleanly.
+1. **Deterministic Single-Command Router & Outer Loop (`mallet next` + `ralph-loop.sh`)**: Instead of manually invoking `status`, `issue budget-check`, `scan`, `research check-stale`, and `experiment status`, call `mallet next --format json`. It returns the exact next action, target files, and command. Drop-in orchestration lives in [ralph-loop.sh](../../templates/loops/ralph-loop.sh): `mallet next --format json` → single bounded `$AGENT_CMD` turn → `verify-lock check` → `mallet status`, stopping on `max_iterations` or `stop`.
+2. **Git-Trailer Incrementalism Instead of Session Memory**: Rather than relying on session memory from 40 turns ago, run `mallet scan --lens <lens>`. It reconstructs exact coverage from git history (`Mallet-*` trailers + `.mallet/audits/<run-id>.json` blob SHAs). A brand-new context immediately knows the exact delta of `never_audited` and `modified_since_audit` files.
+3. **Disk-Backed Experiment & Island Ledger for Continuous Grinders**: Exhaustible lenses reconstruct state from `.mallet/audits/`. Continuous metric grinders (`mallet-metric-grind`, `mallet-math-proof`) persist iteration state in `.mallet/experiments/<run-id>.json` ([experiment-ledger.schema.json](../../schemas/experiment-ledger.schema.json)) via `mallet experiment init|record|status`. Every fresh Ralph iteration reads `best_score`, `best_commit`, `consecutive_non_improving`, `plateau_triggered`, `recommended_escalation`, and per-island bests (`islands{}`). Escalation values (`continue | tier1_prior_art | tier2_island_branch | tier3_stop_and_log`) eliminate amnesia and premature or overdue pivots.
+4. **Scoped Single-Lens, Single-Target Iterations**: Every `mallet` skill (`mallet-bug-audit`, `mallet-security`, `mallet-efficiency`, etc.) enforces working on one bounded slice per iteration. Workers commit a clean, self-contained PR/commit and hand off cleanly.
 5. **Structured "Signs" via Remispec Research**: Instead of bloating `AGENTS.md` into a 2,000-line dumping ground, `mallet` splits signs by scope:
    - Repo-wide invariants → concise line in `AGENTS.md` or automated linter/test.
    - Topic-specific failed approaches → `dead_ends[]` in `.mallet/research/<domain>/<slug>.json` (see [remispec-research-format.md](../remispec-research-format.md)).
-6. **Progressive Disclosure in `AGENTS.md`**: Because every fresh iteration loads `AGENTS.md`, `mallet` keeps `AGENTS.md` minimal — acting strictly as a router to domain-specific `skills/*/SKILL.md` files so context budget stays focused on the actual code under edit.
+6. **Progressive Disclosure in `AGENTS.md`**: Because every fresh iteration loads `AGENTS.md`, `mallet` keeps `AGENTS.md` minimal. It acts strictly as a router to domain-specific `skills/*/SKILL.md` files so context budget stays focused on the code under edit.
 
 ---
 
@@ -53,10 +53,10 @@ Ralph mode (popularized by Geoffrey Huntley's Ralph Wiggum loop) treats an auton
 
 ## Mapping to Mallet Skills/CLI
 
-- **Single-Command Outer-Loop Router**: `python3 <mallet>/tools/mallet.py next --format json` (and drop-in runner [templates/loops/ralph-loop.sh](../../templates/loops/ralph-loop.sh)) deterministically selects the next bounded action, target, and CLI command for each fresh-context iteration.
-- **State Reconstruction**: `python3 <mallet>/tools/mallet.py status --repo .` (live `HEAD`-intersected coverage + active experiments) and `scan --lens <lens> --limit 1` pick the single highest-priority unaudited/modified target for the current loop.
+- **Single-Command Outer-Loop Router**: `python3 <mallet>/tools/mallet.py next --format json` selects the next bounded action, target, and CLI command for each fresh iteration. Drop-in runner: [templates/loops/ralph-loop.sh](../../templates/loops/ralph-loop.sh).
+- **State Reconstruction**: `python3 <mallet>/tools/mallet.py status --repo .` reports live `HEAD`-intersected coverage and active experiments. `scan --lens <lens> --limit 1` picks the single highest-priority unaudited/modified target.
 - **Continuous Grinder State**: `python3 <mallet>/tools/mallet.py experiment init|record|status --run-id <id>` persists `.mallet/experiments/<run-id>.json` (`best_score`, `consecutive_non_improving`, `recommended_escalation`, `islands{}`) across fresh-context iterations.
 - **Pre-Flight Memory Recall**: `python3 <mallet>/tools/mallet.py research lookup <topic>` loads prior `evidence[]` and `dead_ends[]` into the fresh context.
 - **Backpressure Locking**: `python3 <mallet>/tools/mallet.py verify-lock check <lockfile>` ensures the backpressure harness was not tampered with during the iteration.
-- **Durable Checkpoint**: `python3 <mallet>/tools/mallet.py record-audit --lens <lens> --files <paths...> --mode pr` writes `.mallet/audits/<run-id>.json` and emits `Mallet-*` git trailers so the next fresh iteration skips unchanged files.
+- **Durable Checkpoint**: `python3 <mallet>/tools/mallet.py record-audit --lens <lens> --files <paths...> --mode pr` writes `.mallet/audits/<run-id>.json`. It emits `Mallet-*` git trailers so the next fresh iteration skips unchanged files.
 - **Skills**: Enforced across all skills, anchored by [mallet-bootstrap](../../skills/mallet-bootstrap/SKILL.md) and [mallet-multiplayer](../../skills/mallet-multiplayer/SKILL.md).

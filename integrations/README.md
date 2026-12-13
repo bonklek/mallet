@@ -1,6 +1,6 @@
 # Mallet Agent Harness Integrations
 
-Drop-in outer-loop adapters, prompt templates, GitHub Actions workflows, and parallel swarm dispatchers connecting **Mallet** (`tools/mallet.py`) to coding agent CLIs (Claude Code, Gemini CLI, Codex, or any custom CLI) with Zero-Pollution `--state-dir` support and fail-closed `verify-lock check` enforcement.
+Drop-in outer-loop adapters, prompt templates, GitHub Actions workflows, and swarm dispatchers connect **Mallet** (`tools/mallet.py`) to coding agent CLIs (Claude Code, Gemini CLI, Codex, or custom CLIs). Every adapter supports Zero-Pollution `--state-dir` mode and fail-closed `verify-lock check` enforcement.
 
 ## Components
 
@@ -134,7 +134,7 @@ To use a custom worker harness instead of Claude Code, pass `--worker-cmd /path/
 
 ### 5. Nightly GitHub Actions Triage (`github-actions/mallet-nightly-swarm.yml`)
 
-Copy [`github-actions/mallet-nightly-swarm.yml`](github-actions/mallet-nightly-swarm.yml) into `.github/workflows/mallet-nightly-swarm.yml` in your target repository and configure the `MALLET_INSTALL_SPEC` (or `MALLET_PATH`) and optional `MALLET_STATE_DIR` Actions repository variables. On schedule (`03:00 UTC` daily) or manual `workflow_dispatch`, it exports `gh issue list` + `gh pr list` snapshots, runs `mallet doctor`, `mallet status --forge-json`, and `mallet next --mode issue-only --forge-json --prs-json`, verifies active locks, and publishes a JSON + Markdown step summary.
+Copy [`github-actions/mallet-nightly-swarm.yml`](github-actions/mallet-nightly-swarm.yml) into `.github/workflows/mallet-nightly-swarm.yml` in your target repository and configure the `MALLET_INSTALL_SPEC` (or `MALLET_PATH`) and optional `MALLET_STATE_DIR` Actions repository variables. On schedule (`03:00 UTC` daily) or manual `workflow_dispatch`, it exports `gh issue list` and `gh pr list` snapshots. It then runs `mallet doctor`, `mallet status --forge-json`, and `mallet next --mode issue-only --forge-json --prs-json`, verifies active locks, and publishes a JSON + Markdown step summary.
 
 ### 6. Customizing the Prompt Template (`prompts/iteration-prompt.md`)
 
@@ -152,8 +152,9 @@ All CLI adapters (`generic/run-mallet-loop.py`, `claude-code/run-mallet-ralph.sh
 
 - **Preflight Readiness (`mallet doctor`)**: Every adapter runs `mallet doctor` before dispatching any work to fail fast on broken tooling, invalid `.mallet/config.json`, or tampered locks.
 - **Multi-Lens Rotation & Version Upgrades**: All adapters accept `--lenses L1,L2,...` and `--min-lens-version N` (forwarded to `mallet next` / `mallet scan`), plus `--forge-json`, `--prs-json`, and repeatable `--path` filters.
+- **Control Plane v2 Flags**: All CLI adapters accept `--ambition` (`conservative|standard|high|moonshot`), `--strategy` (`balanced|speed|hardening|modernize|cost`), and repeatable `--owner` (`CODEOWNERS`). They also honor `MALLET_AMBITION`, `MALLET_STRATEGY`, and `MALLET_OWNER` environment fallbacks and forward them to `mallet next`.
 - **Transient Failure Isolation (`--max-consecutive-failures`)**: Ralph and Astra adapters isolate transient agent CLI errors up to `MAX_CONSECUTIVE_FAILURES` while keeping `mallet verify-lock check` strictly fail-closed on every iteration.
-- **Fail-Closed Verifier Locks**: `run-mallet-ralph.sh` (Claude Code & Gemini CLI), `run-mallet-astra.sh`, and `mallet-nightly-swarm.yml` run `mallet verify-lock check` on every `*.lock.json` under `<state-dir>/locks/` and exit non-zero if any locked file or environment guard was tampered with.
-- **Disjoint Partitioning & Claim Leases**: `dispatch-workers.sh` partitions subtrees so no two parallel workers overlap on `--path` prefixes, queries `mallet issue list --format json` (handling JSON, Markdown, `P0 > P1 > P2` ordering, and active-lease/PR-linked filtering), and acquires timed leases via `mallet issue claim --worker worker-$i` before dispatching work.
+- **Fail-Closed Verifier Locks**: The Ralph, Astra, and nightly adapters run `mallet verify-lock check` on every `*.lock.json` under `<state-dir>/locks/`. They exit non-zero if any locked file or environment guard was tampered with.
+- **Disjoint Partitioning & Claim Leases**: `dispatch-workers.sh` partitions subtrees so parallel workers never overlap on `--path` prefixes. It queries `mallet issue list --format json` (JSON/Markdown, `P0 > P1 > P2`, active-lease/PR-linked filtering) and acquires leases via `mallet issue claim --worker worker-$i`.
 - **Nightly Telemetry**: `github-actions/mallet-nightly-swarm.yml` exports `mallet doctor`, `mallet status`, `mallet issue list`, `mallet experiment list`, and `mallet next` JSON artifacts and summarizes them in `$GITHUB_STEP_SUMMARY`.
 - **Clean Stop Conditions**: Loops halt immediately on `mallet next` actions `stop` or `issue_cap_reached`.

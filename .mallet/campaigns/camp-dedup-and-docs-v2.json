@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "campaign_id": "camp-dedup-and-docs-v2",
+  "title": "Cut CLI duplicate block lines >=20%, tighten top 5 learning docs to 0 over-limit, and wire Control Plane v2 into all integration adapters",
+  "area": "tools/mallet_cli has 936 duplicate block lines, top 5 learning/spec docs have 55 over-limit sentences + 2 hedges, and 4 shell integration adapters lack Control Plane v2 flags (--ambition/--strategy/--owner).",
+  "north_star": "Cut tools/mallet_cli duplicate_block_lines from 936 by >=20% (<=740) with 30/30 tests green, cut top 5 docs from 55 to 0 over-limit sentences with 100% meaning retention, and wire --ambition/--strategy/--owner into all 4 remaining integration adapters.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "loc-reduction",
+    "prose-audit",
+    "architecture"
+  ],
+  "target_paths": [
+    "tools/mallet_cli",
+    "docs/learnings",
+    "docs/remispec-research-format.md",
+    "integrations"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Cut tools/mallet_cli duplicate_block_lines from 936 by >=20% (<=740) via shared helpers while keeping 30/30 tests green",
+      "lens": "loc-reduction",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Collapsed shared helpers across tools/mallet_cli: duplicate_block_lines 936->720 (-23.1%), source_loc 10708->10562 (-146), max_file_loc 771->755; 30/30 tests pass.",
+      "created_at": "2026-12-13T00:00:13Z",
+      "updated_at": "2026-12-13T00:05:27Z"
+    },
+    {
+      "index": 1,
+      "title": "Tighten top 5 learning/spec docs from 55 to 0 over-limit sentences and 0 hedges with 100% meaning retention",
+      "lens": "prose-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Dogfooded prose-audit on 5 learning/spec docs: 55->0 over-limit sentences, 2->0 hedges, 100% meaning/negation retention.",
+      "created_at": "2026-12-13T00:00:14Z",
+      "updated_at": "2026-12-13T00:05:28Z"
+    },
+    {
+      "index": 2,
+      "title": "Wire --ambition, --strategy, and repeatable --owner into all 4 remaining shell integration adapters + integrations/README.md",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Wired --ambition, --strategy, and repeatable --owner (with env fallbacks) into all 4 shell integration adapters + integrations/README.md.",
+      "created_at": "2026-12-13T00:00:14Z",
+      "updated_at": "2026-12-13T00:05:28Z"
+    }
+  ],
+  "closed_at": "2026-12-13T00:05:28Z",
+  "close_reason": "All 3 milestones verified: CLI duplication cut 23.1%, 6 docs at 0 prose issues, all 4 shell integration adapters wired for Control Plane v2.",
+  "created_at": "2026-12-13T00:00:13Z",
+  "updated_at": "2026-12-13T00:05:28Z"
+}

@@ -11,6 +11,9 @@ TARGET_REPO="${TARGET_REPO:-$(pwd)}"
 LENS="${LENS:-bug-audit}"
 LENSES="${LENSES:-}"
 MIN_LENS_VERSION="${MIN_LENS_VERSION:-}"
+AMBITION="${MALLET_AMBITION:-}"
+STRATEGY="${MALLET_STRATEGY:-}"
+OWNER_ENV="${MALLET_OWNER:-}"
 MODE="${MODE:-hybrid}"
 MAX_ITERATIONS="${MAX_ITERATIONS:-10}"
 MAX_CONSECUTIVE_FAILURES="${MAX_CONSECUTIVE_FAILURES:-3}"
@@ -24,6 +27,7 @@ GEMINI_FLAGS="${GEMINI_FLAGS:-}"
 MALLET_BIN="${MALLET_BIN:-}"
 DRY_RUN=0
 PATHS=()
+OWNERS=()
 
 usage() {
   cat <<EOF
@@ -37,6 +41,9 @@ Options:
   --lens LENS              Mallet audit lens (default: bug-audit or \$LENS)
   --lenses LENSES                Comma-separated lens rotation queue (forwarded to mallet next --lenses)
   --min-lens-version N           Minimum lens_version required (forwarded to mallet next)
+  --ambition TIER                Ambition tier: conservative | standard | high | moonshot (default: \$MALLET_AMBITION)
+  --strategy STRATEGY            Strategy profile: balanced | speed | hardening | modernize | cost (default: \$MALLET_STRATEGY)
+  --owner HANDLE                 CODEOWNERS handle to scope files (repeatable; fallback: \$MALLET_OWNER)
   --mode MODE                    Routing mode: hybrid | pr | issue-only (default: hybrid)
   --path PREFIX            Restrict scope to a subtree prefix or glob (repeatable)
   --state-dir PATH         External mallet state dir for Zero-Pollution mode (default: \$MALLET_STATE_DIR)
@@ -60,6 +67,9 @@ while [ $# -gt 0 ]; do
     --lens)            LENS="$2"; shift 2 ;;
     --lenses)                   LENSES="$2"; shift 2 ;;
     --min-lens-version)         MIN_LENS_VERSION="$2"; shift 2 ;;
+    --ambition)                 AMBITION="$2"; shift 2 ;;
+    --strategy)                 STRATEGY="$2"; shift 2 ;;
+    --owner)                    OWNERS+=("$2"); shift 2 ;;
     --mode)                     MODE="$2"; shift 2 ;;
     --path)            PATHS+=("$2"); shift 2 ;;
     --state-dir)       STATE_DIR="$2"; shift 2 ;;
@@ -89,6 +99,37 @@ case "$MODE" in
     exit 2
     ;;
 esac
+
+if [ -n "$AMBITION" ]; then
+  case "$AMBITION" in
+    conservative|standard|high|moonshot) ;;
+    *)
+      echo "[mallet-gemini] Invalid --ambition '$AMBITION' (expected: conservative | standard | high | moonshot)." >&2
+      exit 2
+      ;;
+  esac
+fi
+
+if [ -n "$STRATEGY" ]; then
+  case "$STRATEGY" in
+    balanced|speed|hardening|modernize|cost) ;;
+    *)
+      echo "[mallet-gemini] Invalid --strategy '$STRATEGY' (expected: balanced | speed | hardening | modernize | cost)." >&2
+      exit 2
+      ;;
+  esac
+fi
+
+if [ "${#OWNERS[@]}" -eq 0 ] && [ -n "$OWNER_ENV" ]; then
+  IFS=',' read -r -a _ENV_OWNERS <<< "$OWNER_ENV"
+  for _o in "${_ENV_OWNERS[@]}"; do
+    _o="${_o#"${_o%%[![:space:]]*}"}"
+    _o="${_o%"${_o##*[![:space:]]}"}"
+    if [ -n "$_o" ]; then
+      OWNERS+=("$_o")
+    fi
+  done
+fi
 
 if ! [[ "$MAX_ITERATIONS" =~ ^[0-9]+$ ]] || [ "$MAX_ITERATIONS" -lt 1 ]; then
   echo "[mallet-gemini] --max-iterations must be a positive integer (got: $MAX_ITERATIONS)." >&2
@@ -142,9 +183,20 @@ fi
 if [ -n "$MIN_LENS_VERSION" ]; then
   NEXT_EXTRA_ARGS+=(--min-lens-version "$MIN_LENS_VERSION")
 fi
+if [ -n "$AMBITION" ]; then
+  NEXT_EXTRA_ARGS+=(--ambition "$AMBITION")
+fi
+if [ -n "$STRATEGY" ]; then
+  NEXT_EXTRA_ARGS+=(--strategy "$STRATEGY")
+fi
 if [ "${#PATHS[@]}" -gt 0 ]; then
   for p in "${PATHS[@]}"; do
     NEXT_EXTRA_ARGS+=(--path "$p")
+  done
+fi
+if [ "${#OWNERS[@]}" -gt 0 ]; then
+  for o in "${OWNERS[@]}"; do
+    NEXT_EXTRA_ARGS+=(--owner "$o")
   done
 fi
 if [ -n "$FORGE_JSON" ]; then
@@ -270,6 +322,11 @@ for ((iter = 1; iter <= MAX_ITERATIONS; iter++)); do
 
   if [ "$DRY_RUN" -eq 1 ]; then
     echo "[mallet-gemini] --dry-run enabled; skipping live Gemini CLI invocation."
+    OWNERS_DISPLAY="all"
+    if [ "${#OWNERS[@]}" -gt 0 ]; then
+      OWNERS_DISPLAY="$(IFS=','; echo "${OWNERS[*]}")"
+    fi
+    echo "[mallet-gemini] Control Plane v2 settings: ambition=${AMBITION:-default}, strategy=${STRATEGY:-default}, owners=$OWNERS_DISPLAY"
     echo "[mallet-gemini] Would execute:"
     echo "  (cd \"$TARGET_REPO\" && $GEMINI_BIN -p \"\$(cat \"$PROMPT_FILE\")\" $GEMINI_FLAGS)"
     echo "[mallet-gemini] Rendered prompt preview (first 30 lines):"

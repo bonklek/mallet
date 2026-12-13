@@ -1,6 +1,6 @@
 # Learnings: Prose Clarity & LOC-Reduction Hillclimbing (`prose-audit` & `loc-reduction`)
 
-Documentation and codebase size both suffer from silent entropy: specs accumulate hedging and run-on sentences that confuse humans and agents alike, while source trees accumulate dead wrappers, copy-pasted helpers, and sprawling monoliths. Yet naive hillclimbing on either domain is notoriously easy to **Goodhart** — an agent can "improve readability" by deleting safety caveats, or "reduce LOC" by deleting tests and error handling.
+Documentation and codebase size both suffer from silent entropy. Specs accumulate hedging and run-on sentences that confuse humans and agents, while source trees accumulate dead wrappers, copy-pasted helpers, and sprawling monoliths. Naive hillclimbing on either domain is easy to **Goodhart**. An agent can "improve readability" by deleting safety caveats, or "reduce LOC" by deleting tests and error handling.
 
 This guide distills 5 general engineering principles that make **Prose Auditing (`mallet-prose-audit`)** and **LOC Reduction (`mallet-loc-reduction`)** deterministic, token-efficient, and anti-gaming.
 
@@ -9,14 +9,14 @@ This guide distills 5 general engineering principles that make **Prose Auditing 
 ## Core Mechanism & Mental Model
 
 ### 1. One-Shot Upfront Contracts vs. Lint-Then-Redo
-- **Problem**: Generating prose or refactoring code first and then running a linter in a reactive loop burns 2x–4x tokens on avoidable rewrite cycles (and invites local patch-ups that degrade overall coherence).
+- **Problem**: Generating prose or refactoring code first and then running a linter reactively burns 2x–4x tokens on avoidable rewrite cycles. Reactive patching also invites local edits that degrade overall coherence.
 - **Principle**: Declare the exact target profile constraints **before** editing:
   - *Prose*: target audience, max sentence word limit (e.g., `<= 28` words), banned hedge/weasel phrases (`might possibly`, `basically`, `simply`, `obviously`, `just`), normative modal rules (`MUST`/`NEVER`/`REQUIRED` vs. ambiguous `should probably`), and required technical tokens to preserve.
   - *LOC reduction*: locked test files, target modules, acceptable public-API stability rules, and target metrics (`source_loc`, `max_file_loc`, `duplicate_block_lines`).
 - Writing directly against the upfront contract satisfies deterministic checks in a single pass and keeps diffs clean.
 
 ### 2. Unweighted Multi-Metric Scoring (Anti-Goodharting)
-- **Problem**: Collapsing quality into a single weighted composite score (e.g., `clarity_grade = 0.4 * avg_len + 0.3 * passive + 0.3 * hedges` or `health = 100 - 0.01 * loc`) lets an optimizer game one term to mask a severe regression in another (hiding a 65-word ambiguous requirement behind twenty 4-word filler sentences, or hiding a 1,500-LOC god-file by compressing helper whitespace).
+- **Problem**: Collapsing quality into one weighted score invites gaming (e.g., `clarity_grade = 0.4 * avg_len + 0.3 * passive + 0.3 * hedges` or `health = 100 - 0.01 * loc`). An optimizer can hide a 65-word ambiguous requirement behind twenty 4-word filler sentences, or hide a 1,500-LOC god-file by compressing helper whitespace.
 - **Principle**: Emit and gate **independent, unweighted named metrics**:
   - *Prose (`prose_audit_oracle.py`)*: `sentence_count`, `mean_sentence_words`, `over_limit_sentences` (with exact line/span hints), `hedge_hits`, `ambiguous_modal_hits`, `unbalanced_code_fences`.
   - *Code (`loc_reduction_oracle.py`)*: `source_loc` (non-blank, non-comment lines), `max_file_loc`, `file_count`, `duplicate_block_lines` (normalized 4-line window duplicates), `test_case_count`.
@@ -32,27 +32,27 @@ Not every heuristic deserves to block a PR. Calibrate every rule by its measured
 | **`< 60%` precision** | **Off by default** | Overly aggressive vocabulary bans, arbitrary function-length caps that force unnatural fragmentation, or noisy readability formulas (e.g., Flesch-Kincaid on API references). |
 
 ### 4. Meaning- & Behavior-Preservation Anti-Gaming Verifiers
-- **Prose Anti-Gaming (`check_meaning_preservation`)**: Before/after prose edits are checked for technical token retention across backticked identifiers (`` `mallet verify-lock` ``), numbers and units (`28 words`, `90%`, `300s`), uppercase normative keywords (`MUST`, `NEVER`, `REQUIRED`), and URLs. Silently dropping constraints or examples fails the gate (`preserved: false`, reporting `retention_ratio` and `dropped_tokens[]`).
-  - *Synthetic example*: Turning `"Workers MUST call verify-lock check within 30s before pushing."` into `"Workers should check locks before pushing."` cuts 2 words but drops `MUST`, `verify-lock`, and `30s` — rejected immediately.
+- **Prose Anti-Gaming (`check_meaning_preservation`)**: Before/after edits verify token retention across backticked identifiers (`` `mallet verify-lock` ``), numbers and units (`28 words`, `90%`, `300s`), and URLs. Uppercase normative keywords (`MUST`, `NEVER`, `REQUIRED`) are checked too. Silently dropping constraints or examples fails the gate (`preserved: false`, reporting `retention_ratio` and `dropped_tokens[]`).
+  - *Synthetic example*: Rewriting `"Workers MUST call verify-lock check within 30s before pushing."` to `"Workers should check locks before pushing."` cuts 2 words. It drops `MUST`, `verify-lock`, and `30s`, so the gate rejects it immediately.
 - **LOC Anti-Gaming (`mallet verify-lock` + `compare_loc_snapshots`)**:
   - Lock test suites and contract harnesses via `mallet verify-lock create --allow-mutable "src/**"` **before** editing so tests cannot be weakened or deleted.
   - `compare_loc_snapshots(before, after)` fails closed with **`TEST_COUNT_DROPPED`** whenever `after.test_case_count < before.test_case_count`.
-  - Reject code-golf obfuscation (packed one-liners, cryptic single-letter identifiers, removed error handling) — net LOC reduction must come from deleting dead code, collapsing duplicated logic, or simplifying abstractions while keeping readability equal or better.
+  - Reject code-golf obfuscation such as packed one-liners, cryptic single-letter identifiers, or removed error handling. Net LOC reduction must come from deleting dead code, collapsing duplicated logic, or simplifying abstractions while preserving readability.
 
 ### 5. Monotonic Single-Inheritance Profile Tightening
 - **Problem**: Arbitrary per-directory config overrides (`override: true`, disabling base rules) create an unmaintainable tangle of exceptions where critical safety checks silently vanish.
 - **Principle**: Use **monotonic single inheritance** from a single `base` house profile:
   - `base` → `api-docs` / `runbook` / `agent-instructions` (or `base` → `core-runtime` / `cli-tools`).
-  - Child profiles may **only tighten** thresholds (e.g., `base` max sentence length `32` → `agent-instructions` max `24`; adding domain-specific banned ambiguities) or enable additional rules — never loosen a blocking `base` invariant.
+  - Child profiles may **only tighten** thresholds or enable additional rules, never loosen a blocking `base` invariant. For example, tighten `base` max sentence length `32` → `agent-instructions` max `24` and add domain-specific banned ambiguities.
 
 ---
 
 ## Concrete Patterns Mallet Adopts
 
-1. **Deterministic Prose Oracle ([prose_audit_oracle.py](../../templates/lenses/prose_audit_oracle.py))**: Strips fenced code blocks before computing prose metrics while validating balanced fences, outputs unweighted JSON metrics (`--json`), and verifies before/after token retention via `--before <path>`.
+1. **Deterministic Prose Oracle ([prose_audit_oracle.py](../../templates/lenses/prose_audit_oracle.py))**: Strips fenced code blocks before computing prose metrics while validating balanced fences. It outputs unweighted JSON metrics (`--json`) and verifies before/after token retention via `--before <path>`.
 2. **Deterministic LOC Oracle ([loc_reduction_oracle.py](../../templates/lenses/loc_reduction_oracle.py))**: Computes `source_loc`, `max_file_loc`, `duplicate_block_lines`, and `test_case_count` across multi-language source trees and fails closed on `TEST_COUNT_DROPPED`.
 3. **Locked Test Invariants**: `mallet-loc-reduction` combines `mallet verify-lock` (locking `tests/**`) with `loc_reduction_oracle.py` and full test-suite execution so every deleted line is proven dead or safely consolidated.
-4. **Targeted High-Impact Scope**: Both lenses pair cleanly with `mallet scan --lens prose-audit|loc-reduction`, `--path` subtree scoping, and `mallet campaign` milestones (e.g., decomposing a 1,500-LOC monolith or tightening `AGENTS.md` + `README.md` across a repo).
+4. **Targeted High-Impact Scope**: Both lenses pair cleanly with `mallet scan --lens prose-audit|loc-reduction`, `--path` subtree scoping, and `mallet campaign` milestones. Use them to decompose a 1,500-LOC monolith or tighten `AGENTS.md` and `README.md` across a repo.
 
 ---
 

@@ -19,7 +19,7 @@ from .ambition_policy import (
     meets_blast_radius_floor,
     meets_impact_floor,
 )
-from .codeowners import discover_codeowners, resolve_owner_paths
+from .codeowners import resolve_owner_scope
 from .git_audit import (
     _extract_manifest_files,
     _matches_path_scope,
@@ -318,22 +318,10 @@ def generate_autocritique_dossier(
     unmatched_owners: list[str] = []
     owner_file_set: set[str] = set()
     if scoped_owners:
-        codeowners_path = discover_codeowners(root)
-        for owner in scoped_owners:
-            matched = resolve_owner_paths(root, owner, all_non_ignored)
-            if not matched:
-                unmatched_owners.append(owner)
-            else:
-                owner_file_set.update(matched)
-        if unmatched_owners:
-            if codeowners_path is None:
-                warnings.append(
-                    f"No CODEOWNERS file found; no files matched owner(s): {', '.join(unmatched_owners)}"
-                )
-            else:
-                warnings.append(
-                    f"No files matched owner(s): {', '.join(unmatched_owners)}"
-                )
+        owner_file_set, unmatched_owners, owner_warnings = resolve_owner_scope(
+            root, scoped_owners, all_non_ignored
+        )
+        warnings.extend(owner_warnings)
 
     # Filter out ignored files and out-of-scope tracked files (list_snapshot_blobs keeps all tracked
     # files for rename detection in scan_repo, so the profiler must narrow its own inventory).

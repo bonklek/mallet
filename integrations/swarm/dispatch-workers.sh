@@ -13,6 +13,9 @@ TARGET_REPO="${TARGET_REPO:-$(pwd)}"
 LENS="${LENS:-bug-audit}"
 LENSES="${LENSES:-}"
 MIN_LENS_VERSION="${MIN_LENS_VERSION:-}"
+AMBITION="${MALLET_AMBITION:-}"
+STRATEGY="${MALLET_STRATEGY:-}"
+OWNER_ENV="${MALLET_OWNER:-}"
 MODE="${MODE:-hybrid}"
 WORKERS="${WORKERS:-3}"
 LEASE_MINUTES="${LEASE_MINUTES:-60}"
@@ -25,6 +28,7 @@ LOG_DIR="${LOG_DIR:-}"
 MALLET_BIN="${MALLET_BIN:-}"
 DRY_RUN=0
 EXPLICIT_PATHS=()
+OWNERS=()
 
 usage() {
   cat <<EOF
@@ -41,6 +45,9 @@ Options:
   --lens LENS            Mallet audit lens (default: bug-audit or \$LENS)
   --lenses LENSES        Comma-separated lens rotation queue (first lens partitions scan; forwarded to workers)
   --min-lens-version N   Minimum lens_version required (forwarded to mallet scan, next, and workers)
+  --ambition TIER        Ambition tier: conservative | standard | high | moonshot (default: \$MALLET_AMBITION)
+  --strategy STRATEGY    Strategy profile: balanced | speed | hardening | modernize | cost (default: \$MALLET_STRATEGY)
+  --owner HANDLE         CODEOWNERS handle to scope files (repeatable; fallback: \$MALLET_OWNER)
   --mode MODE            Routing mode: hybrid | pr | issue-only (default: hybrid)
   --workers N            Number of parallel workers (default: 3)
   --path PREFIX          Explicit disjoint subtree prefix (repeatable; auto-partitioned if omitted)
@@ -63,6 +70,9 @@ while [ $# -gt 0 ]; do
     --lens)           LENS="$2"; shift 2 ;;
     --lenses)           LENSES="$2"; shift 2 ;;
     --min-lens-version) MIN_LENS_VERSION="$2"; shift 2 ;;
+    --ambition)         AMBITION="$2"; shift 2 ;;
+    --strategy)         STRATEGY="$2"; shift 2 ;;
+    --owner)            OWNERS+=("$2"); shift 2 ;;
     --mode)             MODE="$2"; shift 2 ;;
     --workers)        WORKERS="$2"; shift 2 ;;
     --path)           EXPLICIT_PATHS+=("$2"); shift 2 ;;
@@ -91,6 +101,37 @@ case "$MODE" in
     exit 2
     ;;
 esac
+
+if [ -n "$AMBITION" ]; then
+  case "$AMBITION" in
+    conservative|standard|high|moonshot) ;;
+    *)
+      echo "[mallet-swarm] Invalid --ambition '$AMBITION' (expected: conservative | standard | high | moonshot)." >&2
+      exit 2
+      ;;
+  esac
+fi
+
+if [ -n "$STRATEGY" ]; then
+  case "$STRATEGY" in
+    balanced|speed|hardening|modernize|cost) ;;
+    *)
+      echo "[mallet-swarm] Invalid --strategy '$STRATEGY' (expected: balanced | speed | hardening | modernize | cost)." >&2
+      exit 2
+      ;;
+  esac
+fi
+
+if [ "${#OWNERS[@]}" -eq 0 ] && [ -n "$OWNER_ENV" ]; then
+  IFS=',' read -r -a _ENV_OWNERS <<< "$OWNER_ENV"
+  for _o in "${_ENV_OWNERS[@]}"; do
+    _o="${_o#"${_o%%[![:space:]]*}"}"
+    _o="${_o%"${_o##*[![:space:]]}"}"
+    if [ -n "$_o" ]; then
+      OWNERS+=("$_o")
+    fi
+  done
+fi
 
 if ! [[ "$WORKERS" =~ ^[0-9]+$ ]] || [ "$WORKERS" -lt 1 ]; then
   echo "[mallet-swarm] --workers must be a positive integer (got: $WORKERS)." >&2
@@ -349,10 +390,21 @@ for it in json.load(open(sys.argv[1]))["buckets"][int(sys.argv[2])]["issues"]:
   if [ -n "$MIN_LENS_VERSION" ]; then
     NEXT_ARGS+=(--min-lens-version "$MIN_LENS_VERSION")
   fi
+  if [ -n "$AMBITION" ]; then
+    NEXT_ARGS+=(--ambition "$AMBITION")
+  fi
+  if [ -n "$STRATEGY" ]; then
+    NEXT_ARGS+=(--strategy "$STRATEGY")
+  fi
   if [ "${#STATE_ARGS[@]}" -gt 0 ]; then
     NEXT_ARGS+=("${STATE_ARGS[@]}")
   fi
-  NEXT_ARGS+=("${PATH_ARGS[@]}")
+  NEXT_ARGS+=(${PATH_ARGS[@]+"${PATH_ARGS[@]}"})
+  if [ "${#OWNERS[@]}" -gt 0 ]; then
+    for o in "${OWNERS[@]}"; do
+      NEXT_ARGS+=(--owner "$o")
+    done
+  fi
   if [ -n "$FORGE_JSON" ]; then
     NEXT_ARGS+=(--forge-json "$FORGE_JSON")
   fi
@@ -388,6 +440,12 @@ for it in json.load(open(sys.argv[1]))["buckets"][int(sys.argv[2])]["issues"]:
   if [ -n "$MIN_LENS_VERSION" ]; then
     LAUNCH_ARGS+=(--min-lens-version "$MIN_LENS_VERSION")
   fi
+  if [ -n "$AMBITION" ]; then
+    LAUNCH_ARGS+=(--ambition "$AMBITION")
+  fi
+  if [ -n "$STRATEGY" ]; then
+    LAUNCH_ARGS+=(--strategy "$STRATEGY")
+  fi
   if [ -n "$STATE_DIR" ]; then
     LAUNCH_ARGS+=(--state-dir "$STATE_DIR")
   fi
@@ -400,7 +458,12 @@ for it in json.load(open(sys.argv[1]))["buckets"][int(sys.argv[2])]["issues"]:
   if [ -n "$MALLET_BIN" ]; then
     LAUNCH_ARGS+=(--mallet-bin "$MALLET_BIN")
   fi
-  LAUNCH_ARGS+=("${PATH_ARGS[@]}")
+  LAUNCH_ARGS+=(${PATH_ARGS[@]+"${PATH_ARGS[@]}"})
+  if [ "${#OWNERS[@]}" -gt 0 ]; then
+    for o in "${OWNERS[@]}"; do
+      LAUNCH_ARGS+=(--owner "$o")
+    done
+  fi
 
   if [ "$DRY_RUN" -eq 1 ]; then
     echo "[mallet-swarm] ($WORKER_NAME dry-run) Would launch parallel worker:"

@@ -289,7 +289,7 @@ def main(argv: list[str] | None = None) -> int:
                 dict.fromkeys(o.strip() for o in (args.owners or []) if o and o.strip())
             )
             if scoped_owners:
-                from .codeowners import discover_codeowners, resolve_owner_paths
+                from .codeowners import resolve_owner_scope
                 from .git_audit import (
                     _all_contract_patterns,
                     _matches_path_scope,
@@ -317,25 +317,9 @@ def main(argv: list[str] | None = None) -> int:
                 non_ignored_tracked = sorted(
                     rel for rel in all_blobs.keys() if not is_ignored(rel, ignore_patterns)
                 )
-                codeowners_path = discover_codeowners(root)
-                owner_file_set: set[str] = set()
-                unmatched_owners: list[str] = []
-                owner_warnings: list[str] = []
-                for owner in scoped_owners:
-                    matched = resolve_owner_paths(root, owner, non_ignored_tracked)
-                    if not matched:
-                        unmatched_owners.append(owner)
-                    else:
-                        owner_file_set.update(matched)
-                if unmatched_owners:
-                    if codeowners_path is None:
-                        owner_warnings.append(
-                            f"No CODEOWNERS file found; no files matched owner(s): {', '.join(unmatched_owners)}"
-                        )
-                    else:
-                        owner_warnings.append(
-                            f"No files matched owner(s): {', '.join(unmatched_owners)}"
-                        )
+                owner_file_set, unmatched_owners, owner_warnings = resolve_owner_scope(
+                    root, scoped_owners, non_ignored_tracked
+                )
                 scoped_paths = [p for p in (args.paths or []) if p.strip()]
                 if scoped_paths:
                     effective_owner_set = {
