@@ -63,6 +63,32 @@
         "prose-audit",
         "architecture"
       ]
+    },
+    {
+      "name": "mcp-server-to-docs",
+      "contracts": [
+        "tools/mallet_cli/mcp_server.py"
+      ],
+      "dependents": [
+        "integrations/mcp/README.md"
+      ],
+      "lenses": [
+        "prose-audit",
+        "architecture"
+      ]
+    },
+    {
+      "name": "report-to-tests",
+      "contracts": [
+        "tools/mallet_cli/report.py"
+      ],
+      "dependents": [
+        "tests/test_report.py"
+      ],
+      "lenses": [
+        "architecture",
+        "bug-audit"
+      ]
     }
   ]
 }

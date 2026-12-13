@@ -214,6 +214,40 @@ class TestMetaCompounding(unittest.TestCase):
             self.assertEqual(sub["greenfield_proposals"], 1)
             self.assertEqual(sub["knowledge_density_per_campaign"], 4.0)
 
+    def test_squash_merged_commits_touching_mallet_artifacts_count_as_verified_wins(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = _init_git_repo(Path(td))
+            init_repo(repo)
+            base_ts = 1700000000
+
+            # Prior window (2 commits): plain commits without trailers or mallet artifacts
+            for idx in range(2):
+                p = repo / f"plain_{idx}.py"
+                p.write_text(f"x = {idx}\n", encoding="utf-8")
+                _git(repo, "add", p.name)
+                _git(repo, "commit", "-m", f"chore: plain {idx}", ts=base_ts + idx * 72 * 3600)
+
+            # Recent window (2 squash-merged commits): no Mallet-* trailers in body,
+            # but touching .mallet/audits/*.json and .mallet/campaigns/*.json
+            audit_file = repo / ".mallet" / "audits" / "run-squash-1.json"
+            audit_file.parent.mkdir(parents=True, exist_ok=True)
+            audit_file.write_text('{"version": 1, "lens": "bug-audit"}\n', encoding="utf-8")
+            (repo / "src_win_1.py").write_text("ok = True\n", encoding="utf-8")
+            _git(repo, "add", "-f", ".mallet/audits/run-squash-1.json", "src_win_1.py")
+            _git(repo, "commit", "-m", "feat: squash-merged audit PR (#42)", ts=base_ts + 2 * 72 * 3600)
+
+            camp_file = repo / ".mallet" / "campaigns" / "camp-squash-2.json"
+            camp_file.parent.mkdir(parents=True, exist_ok=True)
+            camp_file.write_text('{"version": 1, "campaign_id": "camp-squash-2"}\n', encoding="utf-8")
+            (repo / "src_win_2.py").write_text("ok = True\n", encoding="utf-8")
+            _git(repo, "add", "-f", ".mallet/campaigns/camp-squash-2.json", "src_win_2.py")
+            _git(repo, "commit", "-m", "feat: squash-merged campaign PR (#43)", ts=base_ts + 3 * 72 * 3600)
+
+            res = measure_compounding(repo=repo, window_commits=2, rework_window_hours=48)
+            self.assertEqual(res["prior"]["verified_wins"], 0)
+            self.assertEqual(res["recent"]["verified_wins"], 2)
+            self.assertEqual(res["acceleration"]["trajectory"], "superlinear_compounding")
+
 
 if __name__ == "__main__":
     unittest.main()

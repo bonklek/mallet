@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "campaign_id": "camp-meta-compounding-dogfood-and-mcp-parity",
+  "title": "Fix squash-merge verified_wins in meta_compounding, add separate_test_coupling + mallet_meta_measure to MCP, and raise knowledge density",
+  "area": "mallet meta measure showed verified_wins=0 on squash-merged PRs lacking body trailers and low knowledge_density (0.35/campaign); MCP mallet_autocritique lacks separate_test_coupling ([P2]) and mallet_meta_measure.",
+  "north_star": "Detect squash-merged audit/campaign commits in meta_compounding.py, expose separate_test_coupling + mallet_meta_measure (13th tool) in mallet-mcp, and double Mallet's own knowledge substrate (research 3->6, contract_dependencies 2->4).",
+  "impact_tier": "major",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "prior-art",
+    "reliability"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/meta_compounding.py",
+    "tools/mallet_cli/mcp_server.py",
+    ".mallet/research",
+    ".mallet/config.json"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Detect squash-merged .mallet/audits & .mallet/campaigns artifacts as verified_wins in meta_compounding.py + tests",
+      "lens": "reliability",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Detected squash-merged .mallet/audits & .mallet/campaigns artifacts as verified_wins in meta_compounding.py + tests (6/6 OK); live scorecard now reports trajectory=superlinear_compounding (+66.7% throughput, -10.0% rework).",
+      "created_at": "2026-12-13T02:02:39Z",
+      "updated_at": "2026-12-13T02:05:14Z"
+    },
+    {
+      "index": 1,
+      "title": "Add separate_test_coupling to MCP mallet_autocritique ([P2]) and expose mallet_meta_measure as 13th MCP tool + tests/docs/demo",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added separate_test_coupling to MCP mallet_autocritique ([P2]) and exposed mallet_meta_measure as 13th MCP tool + stdio tests (3/3 OK), docs, and demo.",
+      "created_at": "2026-12-13T02:02:39Z",
+      "updated_at": "2026-12-13T02:05:14Z"
+    },
+    {
+      "index": 2,
+      "title": "Double Mallet knowledge substrate (3 new .mallet/research entries + 2 new contract_dependencies rules in .mallet/config.json)",
+      "lens": "prior-art",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Doubled Mallet knowledge substrate (6 research entries / 6 active dead_ends + 4 contract_dependencies rules; density 0.35->0.59/campaign).",
+      "created_at": "2026-12-13T02:02:39Z",
+      "updated_at": "2026-12-13T02:05:14Z"
+    }
+  ],
+  "closed_at": "2026-12-13T02:05:14Z",
+  "close_reason": "All 3 milestones verified: squash-merge meta scorecard, 13-tool MCP server with [P2] separate_test_coupling, and doubled knowledge substrate; 39/39 modules in 21.77s.",
+  "created_at": "2026-12-13T02:02:39Z",
+  "updated_at": "2026-12-13T02:05:14Z"
+}

@@ -35,6 +35,7 @@ VALID_LEVERAGE_CATEGORIES: tuple[str, ...] = (
 _COMMIT_MARKER = "---MALLET-META-COMMIT---"
 _FILES_MARKER = "---MALLET-META-FILES---"
 _MALLET_TRAILER_RE = re.compile(r"(?im)^Mallet-[A-Za-z0-9-]+:\s*\S+")
+_MALLET_ARTIFACT_RE = re.compile(r"(?:^|/)\.mallet/(?:audits|campaigns)/[^/]+\.json$")
 _REWORK_SUBJECT_RE = re.compile(r"^(fix|revert)(\([^)]*\))?[:!\s]|^revert\b", re.IGNORECASE)
 _REVERT_SUBJECT_RE = re.compile(r"^revert(\([^)]*\))?[:!\s]|^revert\b", re.IGNORECASE)
 
@@ -133,8 +134,9 @@ def _summarize_window(commits: list[dict[str, Any]], rework_shas: set[str]) -> d
         body = commit["body"]
         is_revert = bool(_REVERT_SUBJECT_RE.match(subject))
         has_mallet_trailer = bool(_MALLET_TRAILER_RE.search(body))
+        has_mallet_artifact = any(_MALLET_ARTIFACT_RE.search(rel) for rel in commit["files"])
 
-        if has_mallet_trailer and not is_revert:
+        if (has_mallet_trailer or has_mallet_artifact) and not is_revert:
             verified_wins += 1
         if sha in rework_shas:
             rework_commits += 1

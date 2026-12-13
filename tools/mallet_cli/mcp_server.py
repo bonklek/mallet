@@ -13,6 +13,7 @@ from .campaign import VALID_MILESTONE_STATUSES, get_campaign_status, update_mile
 from .doctor import run_doctor
 from .git_audit import record_audit, scan_repo
 from .greenfield import GREENFIELD_ARCHETYPES, propose_greenfield, scan_greenfield
+from .meta_compounding import measure_compounding
 from .next_action import compute_next_action
 from .research_dedup import lookup_research
 from .status import collect_status
@@ -64,6 +65,10 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "snapshot": _SNAPSHOT_PROP,
                 "paths": _PATHS_PROP,
                 "owners": _OWNERS_PROP,
+                "separate_test_coupling": {
+                    "type": "boolean",
+                    "description": "Separate source+test co-change pairs from production-to-production coupling.",
+                },
             },
         },
     },
@@ -85,6 +90,10 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "snapshot": _SNAPSHOT_PROP,
                 "paths": _PATHS_PROP,
                 "owners": _OWNERS_PROP,
+                "separate_test_coupling": {
+                    "type": "boolean",
+                    "description": "Separate source+test co-change pairs from production-to-production coupling.",
+                },
             },
         },
     },
@@ -292,6 +301,28 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "mallet_meta_measure",
+        "description": "Measure second-order compounding acceleration, rework rate, knowledge substrate, and meta-leverage opportunities.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "repo": _REPO_PROP,
+                "state_dir": _STATE_DIR_PROP,
+                "window_commits": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "description": "Commits per comparison window (recent vs. prior, default 20).",
+                },
+                "rework_window_hours": {
+                    "type": "number",
+                    "minimum": 1,
+                    "description": "Rework detection lookback window in hours (default 48).",
+                },
+            },
+        },
+    },
 ]
 
 
@@ -336,6 +367,15 @@ def _opt_int(args: dict[str, Any], key: str) -> int | None:
     if isinstance(val, bool) or not isinstance(val, int) or val < 1:
         raise ValueError(f"Parameter '{key}' must be a positive integer.")
     return val
+
+
+def _opt_number(args: dict[str, Any], key: str) -> float | None:
+    val = args.get(key)
+    if val is None:
+        return None
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        raise ValueError(f"Parameter '{key}' must be a number.")
+    return float(val)
 
 
 def _opt_str_list(args: dict[str, Any], key: str) -> list[str] | None:
@@ -383,6 +423,7 @@ def _dispatch_mallet_autocritique(args: dict[str, Any]) -> dict[str, Any]:
         snapshot=_opt_str(args, "snapshot", "head") or "head",
         paths=_opt_str_list(args, "paths"),
         owners=_opt_str_list(args, "owners"),
+        separate_test_coupling=_opt_bool(args, "separate_test_coupling", False),
     )
 
 
@@ -488,6 +529,20 @@ def _dispatch_mallet_greenfield_propose(args: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def _dispatch_mallet_meta_measure(args: dict[str, Any]) -> dict[str, Any]:
+    kwargs: dict[str, Any] = {
+        "repo": _opt_path(args, "repo"),
+        "state_dir": _opt_path(args, "state_dir"),
+    }
+    window_commits = _opt_int(args, "window_commits")
+    if window_commits is not None:
+        kwargs["window_commits"] = window_commits
+    rework_window_hours = _opt_number(args, "rework_window_hours")
+    if rework_window_hours is not None:
+        kwargs["rework_window_hours"] = rework_window_hours
+    return measure_compounding(**kwargs)
+
+
 _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_next": _dispatch_mallet_next,
     "mallet_autocritique": _dispatch_mallet_autocritique,
@@ -501,6 +556,7 @@ _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_campaign_status": _dispatch_mallet_campaign_status,
     "mallet_campaign_update_milestone": _dispatch_mallet_campaign_update_milestone,
     "mallet_greenfield_propose": _dispatch_mallet_greenfield_propose,
+    "mallet_meta_measure": _dispatch_mallet_meta_measure,
 }
 
 _TOOL_ALLOWED_KEYS: dict[str, frozenset[str]] = {

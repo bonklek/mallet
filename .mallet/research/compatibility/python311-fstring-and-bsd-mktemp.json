@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "compatibility/python311-fstring-and-bsd-mktemp",
+  "domain": "compatibility",
+  "slug": "python311-fstring-and-bsd-mktemp",
+  "title": "Python 3.11 f-String Backslash and macOS BSD mktemp Portability",
+  "status": "applied",
+  "summary": "Backslashes inside f-string expressions fail with SyntaxError on Python 3.11 CI despite working on Python 3.12+, and non-trailing XXXXXX.json templates collide on macOS BSD mktemp because BSD only substitutes trailing X sequences.",
+  "applicability_tags": [
+    "compatibility",
+    "python311",
+    "portability",
+    "mktemp",
+    "ci"
+  ],
+  "aliases": [
+    "compat/py311-fstrings",
+    "compat/bsd-mktemp"
+  ],
+  "sources": [
+    ".github/workflows/ci.yml"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-13T02:03:12Z",
+      "summary": "Eliminated f-string expression backslashes for Python 3.11/3.12 CI parity and standardized mktemp -d + named files inside temp dirs for cross-platform macOS BSD and GNU coreutils demos.",
+      "source": ".github/workflows/ci.yml",
+      "commit_sha": "4db9e82"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-13T02:03:12Z",
+      "approach": "Use backslashes inside f-string expressions or mktemp /tmp/foo.XXXXXX.json in shell demos",
+      "reason": "Python 3.11 raises SyntaxError on backslashes in f-string expressions (PEP 701 arrived in 3.12), and BSD mktemp treats non-trailing XXXXXX.json as a literal filename causing collisions.",
+      "tested_at_commit": "4db9e82",
+      "invalidated_when": {
+        "files_changed": [
+          ".github/workflows/ci.yml",
+          "pyproject.toml"
+        ],
+        "condition": "Minimum supported Python version in pyproject.toml is raised to >=3.12"
+      },
+      "status": "active",
+      "watched_file_hashes": {
+        ".github/workflows/ci.yml": "271d57d6f4e501d5b54a928218008d93f9d3990710bfef786eb9bb3042744b9f",
+        "pyproject.toml": "689c05e500c764634c682f147149e0e1ae3f0ef8ed7bfac33a23f53d56215707"
+      },
+      "commit_sha": "4db9e82",
+      "lens": "compat-audit"
+    }
+  ],
+  "supersedes": null,
+  "linked_issues": [],
+  "created_at": "2026-12-13T02:03:12Z",
+  "updated_at": "2026-12-13T02:03:12Z"
+}
