@@ -147,6 +147,11 @@ python3 <mallet>/tools/mallet.py campaign update-milestone ...
 python3 <mallet>/tools/mallet.py campaign status ...
 python3 <mallet>/tools/mallet.py campaign list [--status active|completed|archived] [--format text|json] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py campaign close ...
+python3 <mallet>/tools/mallet.py greenfield scan [--snapshot head|worktree] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py greenfield propose --opportunity-id ID --title TEXT --archetype ARCHETYPE --why-absent TEXT --orthogonal-to TEXT --value-hypothesis TEXT --validation-spike TEXT --kill-criteria TEXT [--lenses L...] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py greenfield list [--status proposed|promoted_to_campaign|rejected_dead_end] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py greenfield promote --opportunity-id ID [--campaign-id ID] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py greenfield reject --opportunity-id ID --reason TEXT [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue list [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue create --lens <lens> --title <text> --scope <file...> --evidence <text> --acceptance <text> --verify-cmd <cmd> [--priority P0|P1|P2] [--impact-tier breakthrough|major|incremental] [--blast-radius repo|subsystem|file] [--expected-reward TEXT] [--campaign-id ID] [--min-impact breakthrough|major|incremental] [--evidence-type TYPE] [--out-of-scope TEXT] [--ignore-budget] [--output PATH] [--format json|markdown] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue validate <issue-file> [--min-impact breakthrough|major|incremental] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]

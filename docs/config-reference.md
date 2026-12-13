@@ -27,7 +27,9 @@ This file lives at `<state-dir>/config.json` (by default `<repo>/.mallet/config.
     "min_churn_90d": 2,
     "min_file_loc": 100,
     "plateau_escalation_after": 2,
-    "max_consecutive_incremental": 3
+    "max_consecutive_incremental": 3,
+    "allow_greenfield": true,
+    "exploration_ratio": 0.15
   },
   "path_policies": {
     "packages/billing/**": {
@@ -86,6 +88,8 @@ This file lives at `<state-dir>/config.json` (by default `<repo>/.mallet/config.
 | `min_file_loc` | `0` | `0` | `100` | `300` |
 | `plateau_escalation_after` | `3` | `3` | `2` | `1` |
 | `max_consecutive_incremental` | `null` | `null` | `3` | `0` |
+| `allow_greenfield` | `false` | `false` | `true` | `true` |
+| `exploration_ratio` | `0.0` | `0.05` | `0.15` | `0.35` |
 
 ## Orthogonal Strategy Profiles (`--strategy`)
 
@@ -105,3 +109,4 @@ When `--strategy` (or `MALLET_STRATEGY`) is set on `mallet next` or any of the 6
 - **Workspace & Local CI Detection**: `mallet autocritique` inspects `package.json`, `pnpm-workspace.yaml`, `Cargo.toml`, and `go.work` to list `workspace_packages` and scans repo scripts for `local_ci_entrypoints`.
 - **Preflight & Reporting (`doctor` / `report`)**: `mallet doctor` validates Control Plane v2 `ambition_policy`, `contract_dependencies`, and `CODEOWNERS` rules. `mallet report` renders Control Plane v2 policy and Campaigns while redacting local home paths in Markdown and HTML outputs.
 - **Strict Lock Enforcement**: `mallet verify-lock check-all --strict` fails closed with `EMPTY_LOCK_CONTRACT` whenever zero lockfiles exist in the target state directory.
+- **Exploration Dial & Greenfield Discovery (`mallet greenfield`)**: `allow_greenfield` (strict `bool`) and `exploration_ratio` (float in `[0.0, 1.0]`) control periodic negative-space exploration in `mallet next`. When `allow_greenfield` is `true` and completed exploitation campaigns reach the cadence threshold, `mallet next` routes to `run_greenfield_discovery`. Use `mallet greenfield scan|propose|list|promote|reject` (guided by [`skills/mallet-greenfield/SKILL.md`](../skills/mallet-greenfield/SKILL.md)) to validate orthogonal 1-PR spikes or log rejected ideas as dead ends.
