@@ -44,17 +44,19 @@
         ],
         "condition": "Evolutionary harness evaluation is replaced by formally verified end-to-end proof-carrying harnesses"
       },
-      "status": "active",
+      "status": "revisited",
       "watched_file_hashes": {
         "tools/mallet_cli/verifier_guard.py": "9ba3197b3ace7328358941649786e9993793d97f499b1f94b15f05f2a6786a9c",
         "tools/mallet_cli/experiment_ledger.py": "2b2de41b002ccdaebe097de7cb9d2af01306d85464ee76b4203e338bb6c87fb3"
       },
       "commit_sha": "9aa68d9",
-      "lens": "compounding"
+      "lens": "compounding",
+      "updated_at": "2026-12-13T05:45:16Z",
+      "note": "Re-verified after decomposition wave; dead-end invariant still holds."
     }
   ],
   "supersedes": null,
   "linked_issues": [],
   "created_at": "2026-12-13T02:14:25Z",
-  "updated_at": "2026-12-13T02:14:25Z"
+  "updated_at": "2026-12-13T05:45:16Z"
 }

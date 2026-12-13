@@ -18,6 +18,7 @@ from .git_audit import (
     utc_now_iso,
 )
 from .meta_compounding import measure_compounding
+from .orchestrator_templates import append_goal_history
 from .playbooks import _exec_shell_cmd
 from .portfolio import allocate_portfolio
 
@@ -62,31 +63,20 @@ def _roster_path(resolved_state: Path) -> Path:
     return resolved_state / "orchestrator" / "roster.json"
 
 
+def _empty_roster_doc() -> dict[str, Any]:
+    return {"version": MALLET_VERSION, "repo": ".", "updated_at": utc_now_iso(), "workers": {}}
+
+
 def _load_roster_doc(resolved_state: Path) -> dict[str, Any]:
     path = _roster_path(resolved_state)
     if not path.is_file():
-        return {
-            "version": MALLET_VERSION,
-            "repo": ".",
-            "updated_at": utc_now_iso(),
-            "workers": {},
-        }
+        return _empty_roster_doc()
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError, OSError):
-        return {
-            "version": MALLET_VERSION,
-            "repo": ".",
-            "updated_at": utc_now_iso(),
-            "workers": {},
-        }
+        return _empty_roster_doc()
     if not isinstance(raw, dict) or not isinstance(raw.get("workers"), dict):
-        return {
-            "version": MALLET_VERSION,
-            "repo": ".",
-            "updated_at": utc_now_iso(),
-            "workers": {},
-        }
+        return _empty_roster_doc()
     return raw
 
 
@@ -109,17 +99,11 @@ def register_worker(
         raise ValueError("objective_area must be a non-empty string.")
     if not isinstance(metric_watch, str) or not metric_watch.strip():
         raise ValueError("metric_watch must be a non-empty string.")
-    if (
-        isinstance(retirement_threshold, bool)
-        or not isinstance(retirement_threshold, int)
-        or retirement_threshold < 1
-    ):
+    if isinstance(retirement_threshold, bool) or not isinstance(retirement_threshold, int) or retirement_threshold < 1:
         raise ValueError(f"retirement_threshold must be an integer >= 1, got {retirement_threshold!r}")
     if assigned_paths is not None and not isinstance(assigned_paths, list):
         raise ValueError("assigned_paths must be a list of path strings or None.")
-    clean_paths = list(
-        dict.fromkeys(p.strip() for p in (assigned_paths or []) if isinstance(p, str) and p.strip())
-    )
+    clean_paths = list(dict.fromkeys(p.strip() for p in (assigned_paths or []) if isinstance(p, str) and p.strip()))
 
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
@@ -171,11 +155,7 @@ def heartbeat_worker(
     if not isinstance(made_progress, bool):
         raise ValueError(f"made_progress must be a boolean, got {made_progress!r}")
     if metric_delta is not None:
-        if (
-            isinstance(metric_delta, bool)
-            or not isinstance(metric_delta, (int, float))
-            or not math.isfinite(metric_delta)
-        ):
+        if isinstance(metric_delta, bool) or not isinstance(metric_delta, (int, float)) or not math.isfinite(metric_delta):
             raise ValueError(f"metric_delta must be a finite number or None, got {metric_delta!r}")
         clean_delta: float | None = round(float(metric_delta), 6)
     else:
@@ -294,11 +274,7 @@ def set_goal(
         raise ValueError("objective must be a non-empty string.")
     if isinstance(max_cycles, bool) or not isinstance(max_cycles, int) or max_cycles < 1:
         raise ValueError(f"max_cycles must be an integer >= 1, got {max_cycles!r}")
-    if (
-        isinstance(max_stalled_cycles, bool)
-        or not isinstance(max_stalled_cycles, int)
-        or max_stalled_cycles < 1
-    ):
+    if isinstance(max_stalled_cycles, bool) or not isinstance(max_stalled_cycles, int) or max_stalled_cycles < 1:
         raise ValueError(f"max_stalled_cycles must be an integer >= 1, got {max_stalled_cycles!r}")
     if not isinstance(criteria, list) or not criteria:
         raise ValueError("criteria must be a non-empty list of criterion dicts.")
@@ -348,8 +324,12 @@ def set_goal(
         "closed_at": None,
         "close_reason": None,
     }
+    prior_goal: dict[str, Any] | None = None
     with state_lock(resolved_state, "orchestrator-goal"):
+        prior_goal = get_goal_status(root, state_dir=resolved_state)
         atomic_write_json(_goal_path(resolved_state), doc)
+    if prior_goal is not None:
+        append_goal_history(root, prior_goal, "replaced", state_dir=resolved_state)
     return doc
 
 
@@ -412,10 +392,12 @@ def check_goal(
             }
         )
 
+    terminal_event: str | None = None
     with state_lock(resolved_state, "orchestrator-goal"):
         doc = get_goal_status(root, state_dir=resolved_state)
         if doc is None:
             raise FileNotFoundError(f"No active goal contract found at {path}")
+        prev_status = str(doc.get("status", "active"))
         doc = dict(doc)
         doc["success_criteria"] = checked_criteria
 
@@ -435,14 +417,20 @@ def check_goal(
             doc["status"] = "satisfied"
             doc["continue_loop"] = False
             doc["stop_reason"] = "goal_satisfied"
+            if prev_status != "satisfied":
+                terminal_event = "satisfied"
         elif stalled >= max_stalled:
             doc["status"] = "plateau_stopped"
             doc["continue_loop"] = False
             doc["stop_reason"] = "plateau_reached"
+            if prev_status != "plateau_stopped":
+                terminal_event = "stalled"
         elif cycles >= max_cycles:
             doc["status"] = "budget_exhausted"
             doc["continue_loop"] = False
             doc["stop_reason"] = "max_cycles_reached"
+            if prev_status != "budget_exhausted":
+                terminal_event = "max_cycles"
         else:
             doc["status"] = "active"
             doc["continue_loop"] = True
@@ -452,6 +440,8 @@ def check_goal(
         doc["updated_at"] = now
         atomic_write_json(path, doc)
 
+    if terminal_event is not None:
+        append_goal_history(root, doc, terminal_event, state_dir=resolved_state)
     return doc
 
 
@@ -482,6 +472,7 @@ def close_goal(
         doc["repo"] = "."
         doc["updated_at"] = now
         atomic_write_json(path, doc)
+    append_goal_history(root, doc, "closed", state_dir=resolved_state)
     return doc
 
 
@@ -494,11 +485,7 @@ def compute_pulse(
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Compute one ultra-compact, strictly bounded context-hygiene snapshot for a thin orchestrator."""
-    if (
-        isinstance(max_active_workers, bool)
-        or not isinstance(max_active_workers, int)
-        or max_active_workers < 1
-    ):
+    if isinstance(max_active_workers, bool) or not isinstance(max_active_workers, int) or max_active_workers < 1:
         raise ValueError(f"max_active_workers must be an integer >= 1, got {max_active_workers!r}")
 
     root = resolve_repo_root(repo, require_git=False)

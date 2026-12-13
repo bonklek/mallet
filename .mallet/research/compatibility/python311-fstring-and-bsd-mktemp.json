@@ -41,17 +41,19 @@
         ],
         "condition": "Minimum supported Python version in pyproject.toml is raised to >=3.12"
       },
-      "status": "active",
+      "status": "revisited",
       "watched_file_hashes": {
         ".github/workflows/ci.yml": "271d57d6f4e501d5b54a928218008d93f9d3990710bfef786eb9bb3042744b9f",
         "pyproject.toml": "689c05e500c764634c682f147149e0e1ae3f0ef8ed7bfac33a23f53d56215707"
       },
       "commit_sha": "4db9e82",
-      "lens": "compat-audit"
+      "lens": "compat-audit",
+      "updated_at": "2026-12-13T05:45:16Z",
+      "note": "Re-verified after decomposition wave; dead-end invariant still holds."
     }
   ],
   "supersedes": null,
   "linked_issues": [],
   "created_at": "2026-12-13T02:03:12Z",
-  "updated_at": "2026-12-13T02:03:12Z"
+  "updated_at": "2026-12-13T05:45:16Z"
 }

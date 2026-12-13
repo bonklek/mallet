@@ -41,17 +41,19 @@
         ],
         "condition": "Long-context attention eliminates lost-in-the-middle degradation across 1M+ token multi-turn logs"
       },
-      "status": "active",
+      "status": "revisited",
       "watched_file_hashes": {
         "tools/mallet_cli/orchestrator.py": "missing",
         "docs/learnings/orchestrator-goal-loop.md": "missing"
       },
       "commit_sha": "3c36da5",
-      "lens": "architecture"
+      "lens": "architecture",
+      "updated_at": "2026-12-13T05:45:18Z",
+      "note": "Re-verified after decomposition wave; dead-end invariant still holds."
     }
   ],
   "supersedes": null,
   "linked_issues": [],
   "created_at": "2026-12-13T04:55:38Z",
-  "updated_at": "2026-12-13T04:55:38Z"
+  "updated_at": "2026-12-13T05:45:18Z"
 }

@@ -41,17 +41,19 @@
         ],
         "condition": "Documentation portal transitions to auto-generated interactive API reference outside Markdown"
       },
-      "status": "active",
+      "status": "revisited",
       "watched_file_hashes": {
         "README.md": "d1797208db04629401e45094d0e31a68242847237fdca9afdf6f3670e0413de3",
         "docs/learnings/exemplar-driven-critique.md": "missing"
       },
       "commit_sha": "9329658",
-      "lens": "prose-audit"
+      "lens": "prose-audit",
+      "updated_at": "2026-12-13T05:45:17Z",
+      "note": "Re-verified after decomposition wave; dead-end invariant still holds."
     }
   ],
   "supersedes": null,
   "linked_issues": [],
   "created_at": "2026-12-13T03:11:26Z",
-  "updated_at": "2026-12-13T03:11:26Z"
+  "updated_at": "2026-12-13T05:45:17Z"
 }
