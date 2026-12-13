@@ -325,6 +325,10 @@ ORCHESTRATOR_TOOLS: list[dict[str, Any]] = [
                     "type": "boolean",
                     "description": "Evaluate goal check_cmd predicates before planning turn (step, default false).",
                 },
+                "progress": {
+                    "type": "boolean",
+                    "description": "Explicitly mark this cycle as having verified progress (step, default false).",
+                },
                 "max_workers": {
                     "type": "integer",
                     "minimum": 1,
@@ -536,6 +540,7 @@ def _dispatch_mallet_goal_manage(args: dict[str, Any]) -> dict[str, Any]:
             repo=repo,
             check=_opt_bool(args, "check", False),
             advance_cycle=_opt_bool(args, "advance_cycle", False),
+            progress=_opt_bool(args, "progress", False),
             max_workers=max_workers_val if max_workers_val is not None else 4,
             state_dir=state_dir,
         )

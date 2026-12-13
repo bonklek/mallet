@@ -526,13 +526,25 @@ def dispatch_compounding_command(
             _emit(res, args.format, _render_roster_text)
             return 0
         if args.roster_cmd == "retire":
-            res = retire_worker(
-                repo=args.repo,
-                worker_id=args.worker_id,
-                reason=args.reason,
-                state_dir=sd,
-            )
+            res = retire_worker(repo=args.repo, worker_id=args.worker_id, reason=args.reason, state_dir=sd)
             _emit(res, args.format, _render_roster_text)
+            return 0
+        if args.roster_cmd in ("review-queue", "review-claim", "review-verdict"):
+            from .orchestrator_reviews import claim_review, list_reviews, record_review_verdict, render_reviews_text
+
+            if args.roster_cmd == "review-queue":
+                res = list_reviews(repo=args.repo, status=args.status, state_dir=sd)
+                _emit(res, args.format, render_reviews_text)
+                return 0
+            if args.roster_cmd == "review-claim":
+                res = claim_review(repo=args.repo, review_id=args.review_id, reviewer_id=args.reviewer_id, state_dir=sd)
+                _emit(res, args.format, lambda d: f"Claimed review {d['review_id']} -> in_review (reviewer={d['reviewer_id']})")
+                return 0
+            res = record_review_verdict(
+                repo=args.repo, review_id=args.review_id, reviewer_id=args.reviewer_id,
+                verdict=args.verdict, artifact_digest=args.artifact_digest, notes=args.notes, state_dir=sd,
+            )
+            _emit(res, args.format, lambda d: f"Recorded verdict {d['verdict']} on {d['review_id']} (reviewer={d['reviewer_id']})")
             return 0
 
     if args.command == "goal":
@@ -623,6 +635,7 @@ def dispatch_compounding_command(
                 repo=args.repo,
                 check=args.check,
                 advance_cycle=args.advance_cycle,
+                progress=args.progress,
                 max_workers=args.max_workers,
                 state_dir=sd,
             )
