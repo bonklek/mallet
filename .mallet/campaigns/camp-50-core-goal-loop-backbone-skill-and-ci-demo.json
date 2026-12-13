@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "campaign_id": "camp-50-core-goal-loop-backbone-skill-and-ci-demo",
+  "title": "Core Goal Loop Backbone Skill (mallet-goal-loop), Swarm Adapter Pulse & 11th CI Demo (Campaign 50)",
+  "area": "Mallet now has mallet pulse and mallet roster, but lacks the top-level skills/mallet-goal-loop/SKILL.md backbone skill, AGENTS.md/README.md promotion, swarm adapter integration, and an end-to-end orchestrator CI demo.",
+  "north_star": "Ship skills/mallet-goal-loop/SKILL.md as the #1 entrypoint skill in AGENTS.md & README.md, wire mallet pulse into integrations/swarm/run-mallet-swarm.sh, and add 11th CI demo examples/orchestrator-goal-loop-demo/run_demo.sh.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "prose-audit",
+    "ci-perf"
+  ],
+  "target_paths": [
+    "skills/mallet-goal-loop/SKILL.md",
+    "AGENTS.md",
+    "examples/orchestrator-goal-loop-demo/run_demo.sh",
+    "integrations/swarm/run-mallet-swarm.sh"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Author skills/mallet-goal-loop/SKILL.md and promote to #1 entrypoint in AGENTS.md, README.md & docs/architecture.md (0 visual & prose issues)",
+      "lens": "prose-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Authored skills/mallet-goal-loop/SKILL.md and promoted to Row #1 in AGENTS.md, README.md & docs/architecture.md (0 visual & prose issues)",
+      "created_at": "2026-12-13T05:02:40Z",
+      "updated_at": "2026-12-13T05:05:06Z"
+    },
+    {
+      "index": 1,
+      "title": "Build 11th CI demo examples/orchestrator-goal-loop-demo/run_demo.sh, wire into ci.yml & document in examples/README.md",
+      "lens": "ci-perf",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Built 11th CI demo examples/orchestrator-goal-loop-demo/run_demo.sh (hysteresis + MCP mallet_pulse), wired into ci.yml & documented in examples/README.md",
+      "created_at": "2026-12-13T05:02:40Z",
+      "updated_at": "2026-12-13T05:05:06Z"
+    },
+    {
+      "index": 2,
+      "title": "Wire mallet pulse into integrations/swarm/run-mallet-swarm.sh and publish Campaigns 49-50 outcomes in self-dogfooding-report.md",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Built integrations/swarm/run-mallet-swarm.sh with mallet pulse & goal-loop routing + Campaigns 49-50 outcomes in self-dogfooding-report.md (8/8 wrapper tests)",
+      "created_at": "2026-12-13T05:02:41Z",
+      "updated_at": "2026-12-13T05:05:06Z"
+    }
+  ],
+  "closed_at": "2026-12-13T05:05:06Z",
+  "close_reason": "All 3 milestones verified (52/52 test modules in 29.33s, 11 CI demos, 24 MCP tools, 2/2 strict locks, 4/4 playbooks, 61-doc prose gate)",
+  "created_at": "2026-12-13T05:02:40Z",
+  "updated_at": "2026-12-13T05:05:06Z"
+}
