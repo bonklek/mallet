@@ -334,10 +334,22 @@ class TestAutocritiqueDossier(unittest.TestCase):
             subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
             subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
             (repo / "package.json").write_text(
-                json.dumps({"name": "mono", "workspaces": ["apps/*", "libs/*", "!libs/deprecated"]}),
+                json.dumps(
+                    {
+                        "name": "mono",
+                        "workspaces": ["apps/*", "libs/*", "!libs/deprecated"],
+                        "scripts": {"check": "python3 tools/ci/check.py"},
+                    }
+                ),
                 encoding="utf-8",
             )
-            for rel in ("apps/web/index.ts", "apps/admin/index.ts", "libs/core/util.ts", "libs/deprecated/old.ts"):
+            for rel in (
+                "apps/web/index.ts",
+                "apps/admin/index.ts",
+                "libs/core/util.ts",
+                "libs/deprecated/old.ts",
+                "tools/ci/check.py",
+            ):
                 p = repo / rel
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text("export const x = 1;\n", encoding="utf-8")
@@ -360,6 +372,15 @@ class TestAutocritiqueDossier(unittest.TestCase):
                 self.assertEqual(tokens[:3], ["mallet", "ambition", "set-path"])
                 res = json.loads(run_mallet(*tokens[1:], *common).stdout)
                 self.assertTrue(res["ok"])
+
+            # Verify --format text renders workspace packages, local CI entrypoints, and path policy commands
+            txt = run_mallet(
+                "autocritique", "--repo", str(repo), "--state-dir", str(state), "--format", "text"
+            ).stdout
+            self.assertIn("Workspace packages (3): apps/admin, apps/web, libs/core", txt)
+            self.assertIn("Local CI entrypoints: tools/ci/check.py", txt)
+            self.assertIn("Recommended Path Policies (3):", txt)
+            self.assertIn("mallet ambition set-path", txt)
 
         # 2. pnpm-workspace.yaml
         with tempfile.TemporaryDirectory() as tmp2:
@@ -498,6 +519,51 @@ class TestAutocritiqueDossier(unittest.TestCase):
             )
             for area in dossier_scoped["candidate_areas"]:
                 self.assertNotIn("tools/ci/check.py", area["target_paths"])
+
+    def test_autocritique_manifest_reads_respect_head_vs_worktree_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo_snap"
+            state = Path(tmp) / "state_snap"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
+
+            (repo / "tools" / "ci").mkdir(parents=True)
+            (repo / "tools" / "ci" / "one.py").write_text("print('one')\n", encoding="utf-8")
+            (repo / "tools" / "ci" / "two.py").write_text("print('two')\n", encoding="utf-8")
+            (repo / "package.json").write_text(
+                json.dumps({"name": "snap", "scripts": {"check": "python3 tools/ci/one.py"}}),
+                encoding="utf-8",
+            )
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "init"], check=True)
+
+            common = ["--repo", str(repo), "--state-dir", str(state), "--format", "json"]
+            run_mallet("init", *common)
+
+            # Unstaged edit points package.json scripts.check to tools/ci/two.py
+            (repo / "package.json").write_text(
+                json.dumps({"name": "snap", "scripts": {"check": "python3 tools/ci/two.py"}}),
+                encoding="utf-8",
+            )
+            head_dossier = json.loads(run_mallet("autocritique", "--snapshot", "head", *common).stdout)
+            wt_dossier = json.loads(run_mallet("autocritique", "--snapshot", "worktree", *common).stdout)
+            self.assertEqual(head_dossier["stack"]["local_ci_entrypoints"], ["tools/ci/one.py"])
+            self.assertEqual(wt_dossier["stack"]["local_ci_entrypoints"], ["tools/ci/two.py"])
+            head_ci = {a["area_id"]: a for a in head_dossier["candidate_areas"]}["area-verification-and-ci-oracles"]
+            wt_ci = {a["area_id"]: a for a in wt_dossier["candidate_areas"]}["area-verification-and-ci-oracles"]
+            self.assertIn("tools/ci/one.py", head_ci["target_paths"])
+            self.assertNotIn("tools/ci/two.py", head_ci["target_paths"])
+            self.assertIn("tools/ci/two.py", wt_ci["target_paths"])
+            self.assertNotIn("tools/ci/one.py", wt_ci["target_paths"])
+
+            # Unstaged removal of scripts.check leaves HEAD intact while worktree drops it
+            (repo / "package.json").write_text(json.dumps({"name": "snap", "scripts": {}}), encoding="utf-8")
+            head_dossier2 = json.loads(run_mallet("autocritique", "--snapshot", "head", *common).stdout)
+            wt_dossier2 = json.loads(run_mallet("autocritique", "--snapshot", "worktree", *common).stdout)
+            self.assertEqual(head_dossier2["stack"]["local_ci_entrypoints"], ["tools/ci/one.py"])
+            self.assertEqual(wt_dossier2["stack"]["local_ci_entrypoints"], [])
 
 
 if __name__ == "__main__":

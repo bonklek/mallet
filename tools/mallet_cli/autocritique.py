@@ -199,9 +199,33 @@ def _parse_go_work(text: str) -> list[str]:
     return patterns
 
 
+def _read_manifest_text(
+    repo: Path,
+    rel_path: str,
+    tracked_set: set[str],
+    snapshot: str = "head",
+) -> str | None:
+    """Read a manifest file from HEAD (snapshot='head') or the working tree (snapshot='worktree')."""
+    if rel_path not in tracked_set:
+        return None
+    if snapshot == "head":
+        proc = run_git(repo, ["show", f"HEAD:{rel_path}"], check=False)
+        if proc.returncode == 0:
+            return proc.stdout
+        return None
+    full = repo / rel_path
+    if full.is_symlink() or not full.is_file():
+        return None
+    try:
+        return full.read_text(encoding="utf-8")
+    except OSError:
+        return None
+
+
 def _detect_monorepo_workspaces(
     repo: Path,
     tracked_files: list[str],
+    snapshot: str = "head",
 ) -> tuple[bool, list[str], list[str]]:
     """Detect monorepo workspace manifests and expand workspace globs against tracked_files."""
     tracked_set = set(tracked_files)
@@ -214,18 +238,7 @@ def _detect_monorepo_workspaces(
     manifests: list[str] = []
     raw_patterns: list[str] = []
 
-    def _read_safe(rel_name: str) -> str | None:
-        if rel_name not in tracked_set:
-            return None
-        full = repo / rel_name
-        if full.is_symlink() or not full.is_file():
-            return None
-        try:
-            return full.read_text(encoding="utf-8")
-        except OSError:
-            return None
-
-    pkg_text = _read_safe("package.json")
+    pkg_text = _read_manifest_text(repo, "package.json", tracked_set, snapshot=snapshot)
     if pkg_text is not None:
         try:
             pkg_data = json.loads(pkg_text)
@@ -241,12 +254,12 @@ def _detect_monorepo_workspaces(
             manifests.append("package.json")
             raw_patterns.extend(ws_list)
 
-    pnpm_text = _read_safe("pnpm-workspace.yaml")
+    pnpm_text = _read_manifest_text(repo, "pnpm-workspace.yaml", tracked_set, snapshot=snapshot)
     if pnpm_text is not None:
         manifests.append("pnpm-workspace.yaml")
         raw_patterns.extend(_parse_pnpm_workspace_yaml(pnpm_text))
 
-    cargo_text = _read_safe("Cargo.toml")
+    cargo_text = _read_manifest_text(repo, "Cargo.toml", tracked_set, snapshot=snapshot)
     if cargo_text is not None:
         try:
             cargo_data = tomllib.loads(cargo_text)
@@ -262,7 +275,7 @@ def _detect_monorepo_workspaces(
                 if isinstance(ex, str) and ex.strip():
                     raw_patterns.append("!" + ex.lstrip("!"))
 
-    gowork_text = _read_safe("go.work")
+    gowork_text = _read_manifest_text(repo, "go.work", tracked_set, snapshot=snapshot)
     if gowork_text is not None:
         manifests.append("go.work")
         raw_patterns.extend(_parse_go_work(gowork_text))
@@ -310,23 +323,16 @@ _LOCAL_CI_PREFIXES = ("tools/", "scripts/", "ci/", ".github/", "bin/", "hack/")
 _LOCAL_CI_TOKEN_SPLIT_RE = re.compile(r"[\s;&|()\"'=`]+")
 
 
-def _detect_local_ci_entrypoints(repo: Path, tracked_files: list[str]) -> list[str]:
+def _detect_local_ci_entrypoints(
+    repo: Path,
+    tracked_files: list[str],
+    snapshot: str = "head",
+) -> list[str]:
     """Detect tracked local CI/check scripts referenced by package.json scripts, Makefile, or pyproject.toml."""
     tracked_set = set(tracked_files)
     candidate_blobs: list[str] = []
 
-    def _read_safe(rel_name: str) -> str | None:
-        if rel_name not in tracked_set:
-            return None
-        full = repo / rel_name
-        if full.is_symlink() or not full.is_file():
-            return None
-        try:
-            return full.read_text(encoding="utf-8")
-        except OSError:
-            return None
-
-    pkg_text = _read_safe("package.json")
+    pkg_text = _read_manifest_text(repo, "package.json", tracked_set, snapshot=snapshot)
     if pkg_text is not None:
         try:
             pkg_data = json.loads(pkg_text)
@@ -339,11 +345,11 @@ def _detect_local_ci_entrypoints(repo: Path, tracked_files: list[str]) -> list[s
                     candidate_blobs.append(val)
 
     for mk in ("Makefile", "GNUmakefile"):
-        mk_text = _read_safe(mk)
+        mk_text = _read_manifest_text(repo, mk, tracked_set, snapshot=snapshot)
         if mk_text is not None:
             candidate_blobs.append(mk_text)
 
-    pyproj_text = _read_safe("pyproject.toml")
+    pyproj_text = _read_manifest_text(repo, "pyproject.toml", tracked_set, snapshot=snapshot)
     if pyproj_text is not None:
         try:
             pyproj_data = tomllib.loads(pyproj_text)
@@ -379,6 +385,7 @@ def _detect_stack_and_oracles(
     repo: Path,
     tracked_files: list[str],
     state_dir: Path,
+    snapshot: str = "head",
 ) -> dict[str, Any]:
     """Detect repository languages, monorepo layout, CI pipelines, and missing oracles."""
     ext_counts: Counter[str] = Counter()
@@ -421,8 +428,10 @@ def _detect_stack_and_oracles(
         Path(f).name.startswith("Dockerfile") or Path(f).name.startswith("docker-compose")
         for f in tracked_files
     )
-    has_monorepo, workspace_packages, workspace_manifests = _detect_monorepo_workspaces(repo, tracked_files)
-    local_ci_entrypoints = _detect_local_ci_entrypoints(repo, tracked_files)
+    has_monorepo, workspace_packages, workspace_manifests = _detect_monorepo_workspaces(
+        repo, tracked_files, snapshot=snapshot
+    )
+    local_ci_entrypoints = _detect_local_ci_entrypoints(repo, tracked_files, snapshot=snapshot)
     locks_dir = state_dir / "locks"
     locks = sorted(locks_dir.glob("*.json")) if locks_dir.is_dir() else []
 
@@ -608,7 +617,7 @@ def generate_autocritique_dossier(
     policy = explained["effective_policy"]
 
     churn_map, coupled_pairs = _compute_churn_and_cochange(root, set(tracked_files))
-    stack = _detect_stack_and_oracles(root, tracked_files, resolved_state)
+    stack = _detect_stack_and_oracles(root, tracked_files, resolved_state, snapshot=snapshot)
     active_strategy = str(policy.get("strategy") or "balanced")
     if active_strategy != "balanced" and policy.get("prioritize_lenses"):
         stack["recommended_lenses"] = list(
