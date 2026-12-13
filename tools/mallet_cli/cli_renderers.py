@@ -344,8 +344,28 @@ def _render_lock_check_all_text(data: dict[str, Any]) -> str:
     lines = [f"FAILED ({data.get('reason', 'lock_check_failed')}):"]
     for m in data.get("missing_locks", []):
         lines.append(f"  [missing_required_lock] {m}")
-    for f in data.get("failed_locks", []):
-        lines.append(f"  [failed_lock] {f.get('lockfile')}: {len(f.get('violations', []))} violation(s)")
+    results_by_lock: dict[str, dict[str, Any]] = {}
+    for res in data.get("results", []):
+        if isinstance(res, dict) and res.get("lockfile"):
+            results_by_lock[str(res["lockfile"])] = res
+    for entry in data.get("failed_locks", []):
+        if isinstance(entry, dict):
+            lockfile = str(entry.get("lockfile", "unknown"))
+            violations = entry.get("violations", [])
+        else:
+            lockfile = str(entry)
+            res_doc = results_by_lock.get(lockfile, {})
+            violations = res_doc.get("violations", []) if isinstance(res_doc, dict) else []
+        lines.append(f"  [failed_lock] {lockfile}: {len(violations)} violation(s)")
+        for v in violations:
+            if not isinstance(v, dict):
+                lines.append(f"    - {v}")
+                continue
+            reason = v.get("reason", "violation")
+            target = v.get("path") or v.get("env_var") or v.get("baseline_commit") or lockfile
+            err = v.get("error") or v.get("message")
+            suffix = f": {err}" if err else ""
+            lines.append(f"    - [{reason}] {target}{suffix}")
     return "\n".join(lines)
 
 

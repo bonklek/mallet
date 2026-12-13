@@ -16,7 +16,7 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 from mallet_cli.mcp_tools_orchestrator import _dispatch_mallet_goal_manage
-from mallet_cli.orchestrator import heartbeat_worker, register_worker, set_goal
+from mallet_cli.orchestrator import check_goal, close_goal, compute_pulse, heartbeat_worker, register_worker, set_goal
 from mallet_cli.orchestrator_step import build_orchestrator_step, render_orchestrator_step_text
 
 
@@ -254,6 +254,133 @@ class TestOrchestratorStepAndDashboardMarkdown(unittest.TestCase):
         }
         self.assertIn("...(truncated)", render_orchestrator_step_text(exact_step))
         self.assertIn("...(truncated)", render_orchestrator_step_text(base_step))
+
+    def test_four_marker_progression_resets_stalled_cycles_and_unchanged_control_stalls(self) -> None:
+        markers = [self.state / f"m{i}.txt" for i in range(1, 5)]
+        criteria = [
+            {"id": f"m{i}", "description": f"Marker {i}", "check_cmd": f"test -f {markers[i - 1]}"}
+            for i in range(1, 5)
+        ]
+        set_goal(
+            self.repo,
+            goal_id="goal-four-markers",
+            objective="Satisfy 4 markers sequentially",
+            criteria=criteria,
+            max_cycles=10,
+            max_stalled_cycles=2,
+            state_dir=self.state,
+        )
+
+        # Progress 0 -> 1 -> 2 -> 3 -> 4 via `mallet goal step --check --advance-cycle` (NO --progress flag!)
+        for idx, marker in enumerate(markers, 1):
+            marker.write_text("ok\n", encoding="utf-8")
+            proc = _run_mallet(
+                "goal", "step", "--check", "--advance-cycle",
+                "--repo", str(self.repo), "--state-dir", str(self.state), "--format", "json",
+            )
+            step = json.loads(proc.stdout)
+            self.assertEqual(step["stalled_cycles"], 0, msg=f"Marker {idx} falsely stalled: {step}")
+            self.assertEqual(step["max_stalled_cycles"], 2)
+            if idx < 4:
+                self.assertEqual(step["decision"], "dispatch")
+            else:
+                self.assertEqual(step["decision"], "stop")
+                self.assertEqual(step["stop_reason"], "goal_satisfied")
+
+        # Unchanged control: 0 -> 0 -> 0 hits plateau_stopped at stall limit (2)
+        set_goal(
+            self.repo,
+            goal_id="goal-stuck-control",
+            objective="Stuck control",
+            criteria=[{"id": "c-stuck", "description": "Always false", "check_cmd": "false"}],
+            max_cycles=10,
+            max_stalled_cycles=2,
+            state_dir=self.state,
+        )
+        s1 = build_orchestrator_step(self.repo, check=True, advance_cycle=True, state_dir=self.state)
+        self.assertEqual(s1["stalled_cycles"], 1)
+        self.assertEqual(s1["decision"], "dispatch")
+        s2 = build_orchestrator_step(self.repo, check=True, advance_cycle=True, state_dir=self.state)
+        self.assertEqual(s2["stalled_cycles"], 2)
+        self.assertEqual(s2["decision"], "stop")
+        self.assertEqual(s2["stop_reason"], "plateau_reached")
+        self.assertIn("stalled=2/2", render_orchestrator_step_text(s2))
+
+        # Explicit --progress flag prevents stalling even when criterion count did not increase
+        set_goal(
+            self.repo,
+            goal_id="goal-explicit-progress",
+            objective="Explicit progress",
+            criteria=[{"id": "c-wip", "description": "WIP", "check_cmd": "false"}],
+            max_cycles=5,
+            max_stalled_cycles=1,
+            state_dir=self.state,
+        )
+        sp = json.loads(
+            _run_mallet(
+                "goal", "step", "--check", "--advance-cycle", "--progress",
+                "--repo", str(self.repo), "--state-dir", str(self.state), "--format", "json",
+            ).stdout
+        )
+        self.assertEqual(sp["stalled_cycles"], 0)
+        self.assertEqual(sp["decision"], "dispatch")
+
+    def test_terminal_pulse_suppresses_spawn_and_close_preserves_terminal_reason(self) -> None:
+        forbidden_actions = {"spawn_worker", "s_curve_jump", "route_campaign", "delegate_review"}
+
+        # 1. satisfied
+        set_goal(
+            self.repo,
+            goal_id="goal-term-sat",
+            objective="Satisfied goal",
+            criteria=[{"id": "c1", "description": "True", "check_cmd": "true"}],
+            max_cycles=5,
+            max_stalled_cycles=2,
+            state_dir=self.state,
+        )
+        check_goal(self.repo, advance_cycle=True, made_progress=True, state_dir=self.state)
+        p_sat = compute_pulse(self.repo, max_active_workers=4, state_dir=self.state)
+        act_kinds = [a["action"] for a in p_sat["orchestrator_actions"]]
+        self.assertEqual(act_kinds, ["stop_goal_loop"])
+        self.assertFalse(forbidden_actions & set(act_kinds))
+
+        # Closing a satisfied goal preserves terminal_reason == 'goal_satisfied'
+        closed_sat = close_goal(self.repo, reason="done", state_dir=self.state)
+        self.assertEqual(closed_sat["status"], "closed")
+        self.assertEqual(closed_sat["stop_reason"], "closed")
+        self.assertEqual(closed_sat.get("terminal_reason"), "goal_satisfied")
+
+        # 2. closed (with empty roster / spare capacity)
+        p_closed = compute_pulse(self.repo, max_active_workers=4, state_dir=self.state)
+        self.assertEqual([a["action"] for a in p_closed["orchestrator_actions"]], ["stop_goal_loop"])
+
+        # 3. plateau_stopped
+        set_goal(
+            self.repo,
+            goal_id="goal-term-stall",
+            objective="Stalled goal",
+            criteria=[{"id": "c1", "description": "False", "check_cmd": "false"}],
+            max_cycles=5,
+            max_stalled_cycles=1,
+            state_dir=self.state,
+        )
+        check_goal(self.repo, advance_cycle=True, made_progress=False, state_dir=self.state)
+        p_stall = compute_pulse(self.repo, max_active_workers=4, state_dir=self.state)
+        self.assertEqual([a["action"] for a in p_stall["orchestrator_actions"]], ["stop_goal_loop"])
+
+        # 4. budget_exhausted (max_cycles)
+        set_goal(
+            self.repo,
+            goal_id="goal-term-budget",
+            objective="Budget exhausted goal",
+            criteria=[{"id": "c1", "description": "False", "check_cmd": "false"}],
+            max_cycles=1,
+            max_stalled_cycles=3,
+            state_dir=self.state,
+        )
+        check_goal(self.repo, advance_cycle=True, made_progress=True, state_dir=self.state)
+        p_budget = compute_pulse(self.repo, max_active_workers=4, state_dir=self.state)
+        self.assertEqual([a["action"] for a in p_budget["orchestrator_actions"]], ["stop_goal_loop"])
 
 
 if __name__ == "__main__":

@@ -18,6 +18,8 @@ from .git_audit import (
     utc_now_iso,
 )
 from .meta_compounding import measure_compounding
+from .orchestrator_paths import find_active_path_conflict, normalize_assigned_path
+from .orchestrator_reviews import enqueue_review, list_reviews
 from .orchestrator_templates import append_goal_history
 from .playbooks import _exec_shell_cmd
 from .portfolio import allocate_portfolio
@@ -45,9 +47,7 @@ def _validate_slug_id(raw_id: str, field_name: str = "worker_id") -> str:
         raise ValueError(f"{field_name} must be a non-empty string.")
     clean = raw_id.strip()
     if ".." in clean or "/" in clean or "\\" in clean or "\x00" in clean or not _WORKER_ID_RE.match(clean):
-        raise ValueError(
-            f"Invalid {field_name} {raw_id!r}: must match ^[a-z0-9][a-z0-9_-]{{1,63}}$."
-        )
+        raise ValueError(f"Invalid {field_name} {raw_id!r}: must match ^[a-z0-9][a-z0-9_-]{{1,63}}$.")
     return clean
 
 
@@ -103,7 +103,7 @@ def register_worker(
         raise ValueError(f"retirement_threshold must be an integer >= 1, got {retirement_threshold!r}")
     if assigned_paths is not None and not isinstance(assigned_paths, list):
         raise ValueError("assigned_paths must be a list of path strings or None.")
-    clean_paths = list(dict.fromkeys(p.strip() for p in (assigned_paths or []) if isinstance(p, str) and p.strip()))
+    clean_paths = list(dict.fromkeys(norm for p in (assigned_paths or []) if isinstance(p, str) and (norm := normalize_assigned_path(p))))
 
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
@@ -113,6 +113,12 @@ def register_worker(
         workers: dict[str, Any] = roster["workers"]
         if clean_id in workers and workers[clean_id].get("status") == "active":
             raise ValueError(f"Active worker already registered with worker_id '{clean_id}'.")
+        conflict = find_active_path_conflict(list(workers.values()), clean_id, role, clean_paths)
+        if conflict is not None:
+            raise ValueError(
+                f"Assigned path conflict: '{conflict['candidate_path']}' overlaps active worker "
+                f"'{conflict['conflict_worker_id']}' ({conflict['owner_path']})."
+            )
         now = utc_now_iso()
         entry: dict[str, Any] = {
             "worker_id": clean_id,
@@ -195,6 +201,9 @@ def heartbeat_worker(
         roster["repo"] = "."
         roster["updated_at"] = now
         atomic_write_json(_roster_path(resolved_state), roster)
+
+    if made_progress and entry.get("role") != "verifier-reviewer":
+        enqueue_review(root, worker_id=clean_id, assigned_paths=list(entry.get("assigned_paths") or []), state_dir=resolved_state)
 
     return entry
 
@@ -398,14 +407,19 @@ def check_goal(
         if doc is None:
             raise FileNotFoundError(f"No active goal contract found at {path}")
         prev_status = str(doc.get("status", "active"))
+        prev_passed_count = sum(
+            1 for c in (doc.get("success_criteria") or []) if isinstance(c, dict) and c.get("passed")
+        )
         doc = dict(doc)
         doc["success_criteria"] = checked_criteria
 
+        passed_count = sum(1 for c in checked_criteria if c["passed"])
         cycles = int(doc.get("cycles_completed", 0))
         stalled = int(doc.get("stalled_cycles", 0))
         if advance_cycle:
             cycles += 1
-            stalled = 0 if made_progress is True else stalled + 1
+            effective_progress = (made_progress is True) or (passed_count > prev_passed_count)
+            stalled = 0 if effective_progress else stalled + 1
         doc["cycles_completed"] = cycles
         doc["stalled_cycles"] = stalled
 
@@ -464,6 +478,19 @@ def close_goal(
             raise FileNotFoundError(f"No active goal contract found at {path}")
         doc = dict(doc)
         now = utc_now_iso()
+        prior_stop = doc.get("stop_reason")
+        prior_status = str(doc.get("status", ""))
+        existing_term = doc.get("terminal_reason")
+        if isinstance(existing_term, str) and existing_term.strip():
+            term_reason: str | None = existing_term.strip()
+        elif isinstance(prior_stop, str) and prior_stop.strip() and prior_stop != "closed":
+            term_reason = prior_stop.strip()
+        elif prior_status in ("satisfied", "plateau_stopped", "budget_exhausted", "max_cycles"):
+            term_reason = prior_status
+        else:
+            term_reason = None
+        if term_reason is not None:
+            doc["terminal_reason"] = term_reason
         doc["status"] = "closed"
         doc["continue_loop"] = False
         doc["stop_reason"] = "closed"
@@ -496,6 +523,9 @@ def compute_pulse(
     active_campaigns_raw = list_campaigns(repo=root, state_dir=resolved_state, status_filter="active")
     active_workers = list_workers(root, status="active", state_dir=resolved_state)
     goal_doc = get_goal_status(root, state_dir=resolved_state)
+    review_summary = list_reviews(root, state_dir=resolved_state)
+    pending_reviews = int(review_summary.get("pending_count", 0))
+    pending_rev = review_summary.get("next_pending")
 
     goal_summary: dict[str, Any] | None = None
     if goal_doc is not None:
@@ -540,83 +570,36 @@ def compute_pulse(
     phase = str(alloc.get("s_curve_phase", "insufficient_history"))
 
     actions: list[dict[str, str]] = []
-    # 0. Goal termination takes #1 priority when continue_loop is False
-    if goal_summary is not None and not goal_summary["continue_loop"]:
-        actions.append(
-            {
-                "action": "stop_goal_loop",
-                "target": goal_summary["goal_id"],
-                "role": "orchestrator",
-                "reason": str(goal_summary["stop_reason"] or goal_summary["status"]),
-            }
-        )
+    terminal_goal_statuses = {"satisfied", "plateau_stopped", "budget_exhausted", "max_cycles", "closed"}
+    goal_is_terminal = goal_summary is not None and (
+        not goal_summary["continue_loop"] or goal_summary["status"] in terminal_goal_statuses
+    )
 
-    # 1. Retire stalled workers hitting hysteresis threshold
-    for w in active_workers:
-        if w.get("retirement_recommended"):
-            actions.append(
-                {
-                    "action": "retire_worker",
-                    "target": w["worker_id"],
-                    "role": w["role"],
-                    "reason": f"{w['cycles_without_progress']} stalled cycles (>= {w['retirement_threshold']})",
-                }
-            )
-
-    # 2. Trigger S-curve jump protocol if plateau/regressing
-    if jump_needed:
-        actions.append(
-            {
-                "action": "s_curve_jump",
-                "target": "greenfield",
-                "role": "autocritique-scout",
-                "reason": f"S-curve phase '{phase}' requires regime jump",
-            }
-        )
-
-    # 3. Delegate review when an implementer made progress and no verifier-reviewer is active
-    has_reviewer = any(w.get("role") == "verifier-reviewer" for w in active_workers)
-    if not has_reviewer:
+    # 0. Terminal goal: emit ONLY stop_goal_loop + retire_worker cleanup for active workers
+    if goal_is_terminal and goal_summary is not None:
+        actions.append({"action": "stop_goal_loop", "target": goal_summary["goal_id"], "role": "orchestrator", "reason": str(goal_summary["stop_reason"] or goal_summary["status"])})
         for w in active_workers:
-            if w.get("role") == "implementer" and int(w.get("progress_events", 0)) > 0:
-                actions.append(
-                    {
-                        "action": "delegate_review",
-                        "target": w["worker_id"],
-                        "role": "verifier-reviewer",
-                        "reason": "Independent review needed for implementer progress",
-                    }
-                )
-                break
-
-    # 4. Route pending active campaign milestones
-    for camp in compact_campaigns:
-        if camp["pending_milestones"] > 0:
-            actions.append(
-                {
-                    "action": "route_campaign",
-                    "target": camp["id"],
-                    "role": "implementer",
-                    "reason": f"{camp['pending_milestones']} pending milestone(s)",
-                }
-            )
-
-    # 5. Spawn worker if headroom exists
-    effective_active = len(active_workers) - len(retire_candidates)
-    if effective_active < max_active_workers:
-        role_by_axis = {
-            "exploit": "implementer",
-            "explore": "autocritique-scout",
-            "compound": "compounding-eng",
-        }
-        actions.append(
-            {
-                "action": "spawn_worker",
-                "target": rec_axis,
-                "role": role_by_axis.get(rec_axis, "implementer"),
-                "reason": f"Headroom ({effective_active}/{max_active_workers}) for {rec_axis} axis",
-            }
-        )
+            actions.append({"action": "retire_worker", "target": w["worker_id"], "role": w["role"], "reason": f"Goal '{goal_summary['goal_id']}' is terminal ({goal_summary['status']})"})
+    else:
+        for w in active_workers:
+            if w.get("retirement_recommended"):
+                actions.append({"action": "retire_worker", "target": w["worker_id"], "role": w["role"], "reason": f"{w['cycles_without_progress']} stalled cycles (>= {w['retirement_threshold']})"})
+        if jump_needed:
+            actions.append({"action": "s_curve_jump", "target": "greenfield", "role": "autocritique-scout", "reason": f"S-curve phase '{phase}' requires regime jump"})
+        if isinstance(pending_rev, dict):
+            actions.append({"action": "delegate_review", "target": pending_rev["worker_id"], "review_id": pending_rev["review_id"], "role": "verifier-reviewer", "reason": f"Pending review {pending_rev['review_id']} for worker {pending_rev['worker_id']}"})
+        elif not any(w.get("role") == "verifier-reviewer" for w in active_workers):
+            for w in active_workers:
+                if w.get("role") == "implementer" and int(w.get("progress_events", 0)) > 0:
+                    actions.append({"action": "delegate_review", "target": w["worker_id"], "role": "verifier-reviewer", "reason": "Independent review needed for implementer progress"})
+                    break
+        for camp in compact_campaigns:
+            if camp["pending_milestones"] > 0:
+                actions.append({"action": "route_campaign", "target": camp["id"], "role": "implementer", "reason": f"{camp['pending_milestones']} pending milestone(s)"})
+        effective_active = len(active_workers) - len(retire_candidates)
+        if effective_active < max_active_workers:
+            role_by_axis = {"exploit": "implementer", "explore": "autocritique-scout", "compound": "compounding-eng"}
+            actions.append({"action": "spawn_worker", "target": rec_axis, "role": role_by_axis.get(rec_axis, "implementer"), "reason": f"Headroom ({effective_active}/{max_active_workers}) for {rec_axis} axis"})
 
     return {
         "repo": ".",
@@ -633,6 +616,7 @@ def compute_pulse(
         },
         "active_campaigns": compact_campaigns,
         "goal": goal_summary,
+        "pending_reviews": pending_reviews,
         "roster_summary": {
             "active_count": len(active_workers),
             "max_active_workers": max_active_workers,

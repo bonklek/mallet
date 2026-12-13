@@ -447,6 +447,28 @@ def register_compounding_subparsers(
     p_ros_ret.add_argument("--reason", default="", help="Retirement rationale.")
     add_common_state_args(p_ros_ret)
 
+    p_ros_rq = roster_sub.add_parser("review-queue", help="List persistent digest-bound reviews in the review queue.")
+    p_ros_rq.add_argument(
+        "--status",
+        choices=("pending", "in_review", "approved", "changes_requested"),
+        default=None,
+        help="Optional review status filter.",
+    )
+    add_common_state_args(p_ros_rq)
+
+    p_ros_rc = roster_sub.add_parser("review-claim", help="Claim a pending review for an independent verifier-reviewer.")
+    p_ros_rc.add_argument("--review-id", required=True, help="Review ID to claim.")
+    p_ros_rc.add_argument("--reviewer-id", required=True, help="Reviewer worker identifier.")
+    add_common_state_args(p_ros_rc)
+
+    p_ros_rv = roster_sub.add_parser("review-verdict", help="Record an approved or changes_requested verdict on a review.")
+    p_ros_rv.add_argument("--review-id", required=True, help="Review ID to record verdict for.")
+    p_ros_rv.add_argument("--reviewer-id", required=True, help="Reviewer worker identifier.")
+    p_ros_rv.add_argument("--verdict", choices=("approved", "changes_requested"), required=True)
+    p_ros_rv.add_argument("--artifact-digest", default="", help="Optional artifact SHA-256 digest to verify.")
+    p_ros_rv.add_argument("--notes", default="", help="Optional concise review notes.")
+    add_common_state_args(p_ros_rv)
+
     # mallet goal
     p_goal = subparsers.add_parser(
         "goal",
@@ -535,6 +557,12 @@ def register_compounding_subparsers(
         action="store_true",
         default=False,
         help="Advance goal cycle counter when --check is set.",
+    )
+    p_goal_step.add_argument(
+        "--progress",
+        action="store_true",
+        default=False,
+        help="Explicitly mark this cycle as having verified progress (resets stalled_cycles).",
     )
     p_goal_step.add_argument(
         "--max-workers",

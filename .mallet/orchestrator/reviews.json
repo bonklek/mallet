@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "repo": ".",
+  "updated_at": "2026-12-13T17:11:26Z",
+  "reviews": [
+    {
+      "review_id": "rev-fix-terminal-pulse-and-p-6114ad3b",
+      "status": "pending",
+      "worker_id": "fix-terminal-pulse-and-progress",
+      "assigned_paths": [
+        "tools/mallet_cli/orchestrator.py"
+      ],
+      "artifact_digest": "",
+      "campaign_id": "",
+      "milestone_index": null,
+      "reviewer_id": null,
+      "verdict": null,
+      "notes": "",
+      "created_at": "2026-12-13T17:11:26Z",
+      "updated_at": "2026-12-13T17:11:26Z"
+    }
+  ]
+}
