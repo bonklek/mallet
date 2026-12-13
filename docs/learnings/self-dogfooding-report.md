@@ -1,4 +1,4 @@
-# Learnings: Self-Dogfooding Report (Waves 1–11 Field Guide)
+# Learnings: Self-Dogfooding Report (Waves 1–11 & Campaigns 8–19)
 
 During Waves 1–11 of building `mallet`, we pointed our own adversarial `autocritique` → `specifier` → builder → `verifier` loop directly at `mallet`'s codebase. The loop audited `tools/mallet_cli/`, `schemas/`, `skills/`, `templates/`, `examples/`, and `integrations/`. Every wave surfaced real, non-obvious failure modes that would have silently bitten autonomous swarms in messy monorepos, low-level systems repos, or math research repos.
 
@@ -52,6 +52,21 @@ This report serves as a **field guide for future target-repo swarms**: recognize
 | **Wave 9** | **`audit-compact` temporal inversion across `lens_version` buckets** | Compacting manifests across mixed `lens_version` buckets could let an older higher-version entry mask a newer audit of a modified file. | `compact_audits` preserves chronological recency across `lens_version` buckets, while `mallet experiment summary` and `compare-islands` expose clean cross-island reporting. |
 | **Wave 10** | **UTF-8/space filename octal-quoting bugs & missing self-hosted CI** | Standard `git ls-tree`/`status`/`diff` output octal-quoted non-ASCII or space-containing paths, breaking audits/locks on internationalized repos; POSIX-only shell runners blocked Windows/cross-platform loops. | Switched all git parsers to NUL-delimited `-z` output (`git ls-tree -r -z`, `git status -z`, `git diff -z`, `git ls-files -z`), added self-hosted `.github/workflows/ci.yml` + `test_e2e_lifecycle.py` + `test_fv_math_helpers.py`, and shipped cross-platform `integrations/generic/run-mallet-loop.py`. |
 | **Wave 11** | **Unconstrained `verify-lock run` extra args, $O(N)$ `hash-object` spawns & ad-hoc doc parity** | Passing arbitrary trailing args into a locked verifier command risked shell/flag injection; `record-audit` spawned one `git hash-object` per file; doc links and skill frontmatter relied on manual verifier scripts. | Opt-in `--allow-extra-args` + `--allow-arg-prefix` with `shell=False` (`shlex.split`, rejecting compound shell operators), $O(1)$ batched `git hash-object --stdin-paths`, and permanent `tests/test_docs_and_cli_parity.py` CI gate enforcing 0 broken links and valid `SKILL.md` frontmatter. |
+
+---
+
+## Campaigns 8–19 Outcomes (Dogfooding Mallet on Itself)
+
+Running `mallet`'s own **Autocritique → Campaign → Milestone** engine against this repository delivered verified, measurable gains across code structure, documentation, CI speed, and security:
+
+- **Monolith & Duplication Reduction (`loc-reduction`)**: Cut maximum module size from `1,658` → `755` LOC (`-54%`) across `tools/mallet_cli/` while maintaining 100% backward-compatible exports. Collapsed `duplicate_block_lines` by `-23%` (`936` → `720` lines) with zero dropped tests (`test_case_count` strictly preserved).
+- **Zero Prose-Audit Debt (`prose-audit`)**: Eliminated all over-limit sentences and hedges across all 50 core docs and skills (`1,853` sentences, `0` over-limit, `0` hedges, `0` unbalanced fences). CI now enforces `prose_audit_oracle.py --fail-on-issues` on every PR.
+- **Parallel CI & Demo Throughput (`ci-perf`)**: Cut parallel test wall-clock time from `71.6s` → `36.6s` (`-49%`) across 35 test modules via LPT test sharding and balanced suite splits. All 8 zero-dependency runnable demos now execute in parallel in CI.
+- **Adversarial Black-Box Retesting Lessons**:
+  - *Worktree Snapshot & Symlink Parity*: Hashing valid and dangling symlinks with exact Git symlink blob semantics (`sha1("blob <len>\0" + readlink)`) achieved `head == worktree` parity without following external links.
+  - *Fail-Closed Lock Contracts*: Empty lock contracts now fail closed with `EMPTY_LOCK_CONTRACT` under `verify-lock check-all --strict`.
+  - *Cross-`TMPDIR` Colocated Locks*: Issue claim locks colocated cleanly across differing `TMPDIR` environments prevent silent concurrent claim races.
+  - *Strategy-Lens Parity*: Omitting `--lens` on loop/integration wrappers when `--strategy` is set routes to the strategy's preferred default lens, while explicit `--lens` remains authoritative.
 
 ---
 

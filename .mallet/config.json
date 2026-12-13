@@ -35,5 +35,34 @@
   "priority_paths": [],
   "max_open_issues": 15,
   "default_mode": "pr",
-  "notes_ref": "refs/notes/mallet"
+  "notes_ref": "refs/notes/mallet",
+  "contract_dependencies": [
+    {
+      "name": "cli-surface-to-docs",
+      "contracts": [
+        "tools/mallet_cli/cli_parser.py"
+      ],
+      "dependents": [
+        "README.md",
+        "docs/config-reference.md"
+      ],
+      "lenses": [
+        "prose-audit",
+        "architecture"
+      ]
+    },
+    {
+      "name": "ambition-policy-to-docs",
+      "contracts": [
+        "tools/mallet_cli/ambition_policy.py"
+      ],
+      "dependents": [
+        "docs/config-reference.md"
+      ],
+      "lenses": [
+        "prose-audit",
+        "architecture"
+      ]
+    }
+  ]
 }
