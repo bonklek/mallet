@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "repo": ".",
+  "goal_id": "goal-sub-700-loc-and-visual-docs",
+  "objective": "Eliminate every >700 LOC module in tools/mallet_cli/ and ensure all 4 core docs pass visual-first oracle while keeping playbooks & strict locks green.",
+  "status": "satisfied",
+  "max_cycles": 6,
+  "max_stalled_cycles": 3,
+  "cycles_completed": 3,
+  "stalled_cycles": 0,
+  "continue_loop": false,
+  "stop_reason": "goal_satisfied",
+  "success_criteria": [
+    {
+      "id": "max-cli-loc-700",
+      "description": "Zero files >700 LOC in tools/mallet_cli/",
+      "check_cmd": "python3 -c \"from pathlib import Path; bad=[(p.name,len(p.read_text().splitlines())) for p in Path('tools/mallet_cli').glob('*.py') if len(p.read_text().splitlines())>700]; print(bad); exit(1 if bad else 0)\"",
+      "passed": true,
+      "last_checked_at": "2026-12-13T05:34:31Z",
+      "last_output": "[]"
+    },
+    {
+      "id": "visual-core-docs",
+      "description": "All 4 core docs have >=1 visual diagram & 0 visual oracle issues",
+      "check_cmd": "python3 templates/lenses/readme_visual_oracle.py README.md docs/architecture.md docs/walkthrough.md docs/config-reference.md --min-visuals 1 --fail-on-issues",
+      "passed": true,
+      "last_checked_at": "2026-12-13T05:34:31Z",
+      "last_output": "README visual oracle: OK (0 issue(s) across 4 file(s))\n  README.md: visuals=2, quickstart=True, issues=0\n  docs/architecture.md: visuals=1, quickstart=False, issues=0\n  docs/walkthrough.md: visuals=1, quickstart=False, issues=0\n  docs/config-reference.md: visuals=1, quickstart=False, issues=0"
+    },
+    {
+      "id": "playbooks-and-locks",
+      "description": "All 4 playbooks and 2 strict verifier locks pass",
+      "check_cmd": "python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --repo .",
+      "passed": true,
+      "last_checked_at": "2026-12-13T05:34:31Z",
+      "last_output": "Mallet Playbook Verify [PASS]: 4/4 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.1836s)\n  - [OK] home-path-leak-guard (rc=0, 0.223s)\n  - [OK] py311-fstring-guard (rc=0, 1.0918s)\n  - [OK] readme-visual-guard (rc=0, 0.085s)\nOK: checked 2 verifier lock(s) (strict=True)."
+    }
+  ],
+  "created_at": "2026-12-13T05:29:53Z",
+  "updated_at": "2026-12-13T05:34:31Z",
+  "closed_at": null,
+  "close_reason": null
+}
