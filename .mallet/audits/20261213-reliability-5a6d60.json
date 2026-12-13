@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "run_id": "20261213-reliability-5a6d60",
+  "lens": "reliability",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T01:55:49Z",
+  "head_commit": "a7b7b51121ab45adc7e1dd20e4f2ea713d8addb0",
+  "files": {
+    "tests/test_fuzz_parsers.py": "c2b1db10944f1f9d7f13553c685b0d278b7a4a0c",
+    "tools/mallet_cli/greenfield.py": "f472c69f34b4d568d496208052cbd37b0369d8b6",
+    "tools/mallet_cli/mcp_server.py": "8bf8b5d95c34841666ad74850e8a31c1a4993d32"
+  },
+  "findings_summary": "Expanded mallet-mcp to 12 tools, hardened greenfield.py transitions/concurrency, and added 120-case JSON-RPC fuzz test"
+}

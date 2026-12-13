@@ -1,12 +1,13 @@
 """Deterministic property-based fuzz tests for Mallet's untrusted-input parsers (`fuzz-pbt` lens).
 
-Exercises 5 untrusted-input boundaries with 120 adversarial cases each (600+ total)
+Exercises 6 untrusted-input boundaries with 120 adversarial cases each (720+ total)
 using a fixed seed (`random.Random(20261212)`) and bounded runtime (<5s):
   1. `codeowners.parse_codeowners` + `owners_for_file`
   2. `redact.redact_text` + `redact_obj`
   3. `prose_audit_oracle.analyze_prose_text` + `check_meaning_preservation`
   4. `forge_sync.normalize_forge_issue` + `normalize_open_pr`
   5. `issue_parser.parse_issue_file`
+  6. `mcp_server.handle_raw_line` + `handle_jsonrpc_message`
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ if str(TOOLS_DIR) not in sys.path:
 from mallet_cli.codeowners import CodeownersRule, owners_for_file, parse_codeowners
 from mallet_cli.forge_sync import normalize_forge_issue, normalize_open_pr
 from mallet_cli.issue_parser import parse_issue_file
+from mallet_cli.mcp_server import handle_jsonrpc_message, handle_raw_line
 from mallet_cli.redact import redact_obj, redact_text
 
 
@@ -480,6 +482,140 @@ class TestFuzzParsers(unittest.TestCase):
                 self.assertIn(fmt, ("json", "markdown"))
                 self.assertIsInstance(fields, dict)
         self.assertLess(time.monotonic() - t0, 5.0)
+
+    def test_fuzz_mcp_server_jsonrpc_framing(self) -> None:
+        rng = random.Random(FUZZ_SEED + 6)
+        t0 = time.monotonic()
+
+        # Deterministic baseline checks for non-dict JSON and malformed JSON lines
+        for bad_raw in ("{bad json", "[1,2", "tru", '{"jsonrpc":'):
+            resp = handle_raw_line(bad_raw)
+            self.assertIsInstance(resp, dict)
+            self.assertEqual(resp["jsonrpc"], "2.0")
+            self.assertEqual(resp["error"]["code"], -32700)
+
+        for non_dict in ("[]", '"str"', "123", "null", "true"):
+            resp = handle_raw_line(non_dict)
+            self.assertIsInstance(resp, dict)
+            self.assertEqual(resp["jsonrpc"], "2.0")
+            self.assertEqual(resp["error"]["code"], -32600)
+
+        bad_arg_values: list[Any] = [None, True, False, 123, -1, 3.14, [], {}, "   ", "\x00bad"]
+        tool_names = [
+            "mallet_scan",
+            "mallet_doctor",
+            "mallet_verify_lock_check_all",
+            "mallet_research_lookup",
+            "unknown_tool_xyz",
+            "",
+            123,
+            None,
+        ]
+        methods = [
+            "initialize",
+            "ping",
+            "tools/list",
+            "tools/call",
+            "notifications/initialized",
+            "notifications/progress",
+            "unknown/method",
+            "",
+            None,
+            42,
+        ]
+
+        for idx in range(TRIALS_PER_PARSER):
+            case_kind = idx % 6
+            if case_kind == 0:
+                # Truncated / malformed JSON line
+                raw = rng.choice(["{", '{"id": 1,', "not-json\x00", '{"method": "ping"']) + _rand_unicode_chunk(rng, 16)
+                resp = handle_raw_line(raw)
+                if resp is not None:
+                    self.assertEqual(resp.get("jsonrpc"), "2.0")
+                    self.assertTrue("result" in resp or "error" in resp)
+                    json.dumps(resp)
+                continue
+
+            if case_kind == 1:
+                # Non-dict JSON payloads
+                payload: Any = rng.choice([[], [1, "a"], "hello", 0, -99, None, True, False])
+                resp = handle_jsonrpc_message(payload)
+                self.assertIsInstance(resp, dict)
+                self.assertEqual(resp["jsonrpc"], "2.0")
+                self.assertEqual(resp["error"]["code"], -32600)
+                continue
+
+            req_id: Any = rng.choice([idx, str(idx), None, True, 0])
+            include_id = rng.random() < 0.85
+
+            if case_kind == 2:
+                # Missing / weird method or unknown method
+                msg: dict[str, Any] = {"jsonrpc": rng.choice(["2.0", "1.0", None])}
+                if include_id:
+                    msg["id"] = req_id
+                if rng.random() < 0.8:
+                    msg["method"] = rng.choice(methods)
+                if rng.random() < 0.5:
+                    msg["params"] = rng.choice([None, [], "bad", {}, {"x": 1}])
+                resp = handle_raw_line(json.dumps(msg))
+            elif case_kind == 3:
+                # tools/call with invalid params or missing/weird tool name
+                msg = {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "method": "tools/call",
+                    "params": rng.choice([
+                        None,
+                        [],
+                        "bad",
+                        {},
+                        {"name": rng.choice(["", "   ", None, 42, []])},
+                        {"name": "mallet_scan", "arguments": rng.choice([None, [], "str", 99])},
+                    ]),
+                }
+                resp = handle_jsonrpc_message(msg)
+            elif case_kind == 4:
+                # tools/call with unknown tool or unknown parameter keys
+                msg = {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "method": "tools/call",
+                    "params": {
+                        "name": rng.choice(tool_names),
+                        "arguments": {
+                            rng.choice(["unknown_param", "evil", "lens", "limit", "strict"]): rng.choice(bad_arg_values)
+                        },
+                    },
+                }
+                resp = handle_jsonrpc_message(msg)
+            else:
+                # tools/call with invalid argument types on known tools
+                msg = {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "method": "tools/call",
+                    "params": {
+                        "name": rng.choice(["mallet_scan", "mallet_doctor", "mallet_verify_lock_check_all", "mallet_research_lookup"]),
+                        "arguments": {
+                            "lens": rng.choice(bad_arg_values),
+                            "limit": rng.choice(["not-an-int", True, -5, [], {}]),
+                            "strict": rng.choice(["yes", 123, []]),
+                            "required_locks": rng.choice(["not-a-list", [123, None], 42]),
+                        },
+                    },
+                }
+                resp = handle_jsonrpc_message(msg)
+
+            if resp is not None:
+                self.assertIsInstance(resp, dict)
+                self.assertEqual(resp.get("jsonrpc"), "2.0")
+                self.assertIn("id", resp)
+                has_res = "result" in resp
+                has_err = "error" in resp
+                self.assertNotEqual(has_res, has_err, f"Response must have exactly one of result/error: {resp}")
+                json.dumps(resp)
+
+        self.assertLess(time.monotonic() - t0, 2.0)
 
 
 if __name__ == "__main__":
