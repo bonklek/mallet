@@ -25,7 +25,7 @@ description: Incrementally audit unaudited or modified files for security vulner
    python3 <mallet>/tools/mallet.py research lookup "security threat-model auth" --repo <target>
    ```
    - Confirm a grounded **threat model** exists in `.mallet/research/` (untrusted input surfaces, trust boundaries, attacker model, sensitive assets).
-   - If none exists yet, **stop and define one first** using [`templates/lenses/threat-model-starter.md`](../../templates/lenses/threat-model-starter.md) and persist it via `mallet research add` before auditing or filing findings, so you do not flag non-exploitable or out-of-scope issues.
+   - If none exists yet, **stop and define one first** using [`templates/lenses/threat-model-starter.md`](../../templates/lenses/threat-model-starter.md). Persist it via `mallet research add` before auditing or filing findings so you do not flag non-exploitable or out-of-scope issues.
 3. **Verify baseline test suite passes** before making edits.
 
 ## 3. Execution Loop
@@ -48,7 +48,7 @@ A `security` fix is **ONLY** accepted when ALL of the following hold:
 - **PoC Test Failing → Passing**: An automated test reproduces the exploit or boundary violation before the fix and passes after the fix.
 - **Boundary Integrity**: Fix enforces the invariant at the trust boundary (not via ad-hoc caller-side sanitization) and introduces no new bypasses.
 - **Zero Regressions**: Existing test suite passes and no secrets/credentials are logged or committed.
-- *(In Generation Mode)*: Filed security issues include threat model, affected boundary, repro evidence, and pass `python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>`.
+- *(In Generation Mode)*: Filed security issues include threat model, affected boundary, and repro evidence. Validate them via `python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>`.
 
 ## 5. Provenance & Multiplayer Exit
 

@@ -10,6 +10,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .ambition_policy import (
+    VALID_AMBITIONS,
+    VALID_BLAST_RADII,
+    VALID_IMPACT_TIERS,
+    VALID_STRATEGIES,
+    explain_ambition_policy,
+)
+from .codeowners import load_codeowners
 from .git_audit import resolve_repo_root, resolve_state_dir, run_git
 from .verifier_guard import check_lock
 
@@ -104,6 +112,7 @@ def run_doctor(
 
     # 5. .mallet/config.json syntax & field-type validation
     cfg_path = resolved_state / "config.json"
+    parsed_cfg: dict[str, Any] = {}
     if cfg_path.is_file():
         cfg_errors: list[str] = []
         try:
@@ -111,6 +120,7 @@ def run_doctor(
             if not isinstance(parsed, dict):
                 cfg_errors.append("config.json must be a JSON object")
             else:
+                parsed_cfg = parsed
                 if "max_open_issues" in parsed:
                     v = parsed["max_open_issues"]
                     if isinstance(v, bool) or not isinstance(v, int) or v < 1:
@@ -166,6 +176,135 @@ def run_doctor(
             ),
         }
     )
+
+    # 5c. Control Plane v2: ambition_policy validation
+    amb_errors: list[str] = []
+    for tier_key in ("default_ambition", "ambition"):
+        if tier_key in parsed_cfg:
+            val = parsed_cfg[tier_key]
+            if not isinstance(val, str) or val.strip().lower() not in VALID_AMBITIONS:
+                amb_errors.append(f"{tier_key} must be one of {VALID_AMBITIONS}")
+    if "strategy" in parsed_cfg:
+        val = parsed_cfg["strategy"]
+        if not isinstance(val, str) or val.strip().lower() not in VALID_STRATEGIES:
+            amb_errors.append(f"strategy must be one of {VALID_STRATEGIES}")
+    if "ambition_policy" in parsed_cfg:
+        ap = parsed_cfg["ambition_policy"]
+        if not isinstance(ap, dict):
+            amb_errors.append("ambition_policy must be a JSON object")
+        else:
+            if "tier" in ap and (not isinstance(ap["tier"], str) or ap["tier"].strip().lower() not in VALID_AMBITIONS):
+                amb_errors.append(f"ambition_policy.tier must be one of {VALID_AMBITIONS}")
+            if "strategy" in ap and (not isinstance(ap["strategy"], str) or ap["strategy"].strip().lower() not in VALID_STRATEGIES):
+                amb_errors.append(f"ambition_policy.strategy must be one of {VALID_STRATEGIES}")
+            if "min_impact_tier" in ap and (not isinstance(ap["min_impact_tier"], str) or ap["min_impact_tier"].strip().lower() not in VALID_IMPACT_TIERS):
+                amb_errors.append(f"ambition_policy.min_impact_tier must be one of {VALID_IMPACT_TIERS}")
+            if "min_blast_radius" in ap and (not isinstance(ap["min_blast_radius"], str) or ap["min_blast_radius"].strip().lower() not in VALID_BLAST_RADII):
+                amb_errors.append(f"ambition_policy.min_blast_radius must be one of {VALID_BLAST_RADII}")
+    path_policy_count = 0
+    if "path_policies" in parsed_cfg:
+        pp = parsed_cfg["path_policies"]
+        if not isinstance(pp, dict):
+            amb_errors.append("path_policies must be a JSON object mapping path patterns to policy dicts")
+        else:
+            path_policy_count = len(pp)
+            for pat, ov in pp.items():
+                if not isinstance(pat, str) or not pat.strip() or not isinstance(ov, dict):
+                    amb_errors.append(f"path_policies[{pat!r}] must map a non-empty pattern to a JSON object")
+                    continue
+                if "tier" in ov and (not isinstance(ov["tier"], str) or ov["tier"].strip().lower() not in VALID_AMBITIONS):
+                    amb_errors.append(f"path_policies[{pat!r}].tier must be one of {VALID_AMBITIONS}")
+                if "strategy" in ov and (not isinstance(ov["strategy"], str) or ov["strategy"].strip().lower() not in VALID_STRATEGIES):
+                    amb_errors.append(f"path_policies[{pat!r}].strategy must be one of {VALID_STRATEGIES}")
+                if "min_impact_tier" in ov and (not isinstance(ov["min_impact_tier"], str) or ov["min_impact_tier"].strip().lower() not in VALID_IMPACT_TIERS):
+                    amb_errors.append(f"path_policies[{pat!r}].min_impact_tier must be one of {VALID_IMPACT_TIERS}")
+                if "min_blast_radius" in ov and (not isinstance(ov["min_blast_radius"], str) or ov["min_blast_radius"].strip().lower() not in VALID_BLAST_RADII):
+                    amb_errors.append(f"path_policies[{pat!r}].min_blast_radius must be one of {VALID_BLAST_RADII}")
+
+    if amb_errors:
+        overall_ok = False
+        checks.append(
+            {
+                "name": "ambition_policy",
+                "ok": False,
+                "detail": "; ".join(amb_errors),
+            }
+        )
+    else:
+        explained = explain_ambition_policy(parsed_cfg)
+        eff = explained["effective_policy"]
+        checks.append(
+            {
+                "name": "ambition_policy",
+                "ok": True,
+                "detail": (
+                    f"tier={eff['tier']}, strategy={eff['strategy']}, "
+                    f"min_impact={eff['min_impact_tier']}, path_policies={path_policy_count}"
+                ),
+            }
+        )
+
+    # 5d. Control Plane v2: contract_dependencies validation
+    if "contract_dependencies" in parsed_cfg and parsed_cfg["contract_dependencies"] is not None:
+        raw_deps = parsed_cfg["contract_dependencies"]
+        dep_errors: list[str] = []
+        if not isinstance(raw_deps, list):
+            dep_errors.append("contract_dependencies must be a list of rule objects")
+        else:
+            for idx, rule in enumerate(raw_deps):
+                if not isinstance(rule, dict):
+                    dep_errors.append(f"contract_dependencies[{idx}] must be a JSON object")
+                    continue
+                if "name" in rule and (not isinstance(rule["name"], str) or not rule["name"].strip()):
+                    dep_errors.append(f"contract_dependencies[{idx}].name must be a non-empty string")
+                contracts = rule.get("contracts")
+                if not isinstance(contracts, list) or not contracts or not all(isinstance(c, str) and c.strip() for c in contracts):
+                    dep_errors.append(f"contract_dependencies[{idx}].contracts must be a non-empty list of strings")
+                dependents = rule.get("dependents")
+                if not isinstance(dependents, list) or not dependents or not all(isinstance(d, str) and d.strip() for d in dependents):
+                    dep_errors.append(f"contract_dependencies[{idx}].dependents must be a non-empty list of strings")
+                if "lenses" in rule and rule["lenses"] is not None:
+                    rl = rule["lenses"]
+                    if not isinstance(rl, list) or not all(isinstance(x, str) and x.strip() for x in rl):
+                        dep_errors.append(f"contract_dependencies[{idx}].lenses must be a list of non-empty strings")
+        dep_ok = len(dep_errors) == 0
+        if not dep_ok:
+            overall_ok = False
+        checks.append(
+            {
+                "name": "contract_dependencies",
+                "ok": dep_ok,
+                "detail": (
+                    f"{len(raw_deps)} contract dependency rule(s) valid"
+                    if dep_ok
+                    else "; ".join(dep_errors)
+                ),
+            }
+        )
+    else:
+        checks.append(
+            {
+                "name": "contract_dependencies",
+                "ok": True,
+                "detail": "not configured",
+            }
+        )
+
+    # 5e. Control Plane v2: CODEOWNERS discovery (informational; never fails when absent)
+    try:
+        co_path, co_rules = load_codeowners(root)
+        if co_path is None:
+            co_detail = "not configured"
+        else:
+            try:
+                co_rel = co_path.resolve().relative_to(root.resolve()).as_posix()
+            except ValueError:
+                co_rel = str(co_path)
+            co_detail = f"{co_rel} ({len(co_rules)} rule(s))"
+        checks.append({"name": "codeowners", "ok": True, "detail": co_detail})
+    except OSError as exc:
+        warnings.append(f"Failed to read CODEOWNERS: {exc}")
+        checks.append({"name": "codeowners", "ok": True, "detail": f"unreadable ({exc})"})
 
     # 6. Active verifier locks integrity check
     locks_dir = resolved_state / "locks"

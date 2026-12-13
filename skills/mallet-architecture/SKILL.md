@@ -46,7 +46,7 @@ An `architecture` change is **ONLY** accepted when ALL of the following hold:
 - **Rebuild Test Passed**: The resulting design is clearly what a clean-slate rebuild would choose — simpler dependency graph, fewer leaky boundaries, and no speculative new abstraction layers.
 - **Behavior Preserved**: Full build, typecheck, and test suite pass with zero regressions.
 - **Net Simplification**: Measurable improvement in structure (e.g., broken import cycle, removed dead layer, reduced fan-in/fan-out, or cleaner single source of truth).
-- *(In Generation Mode)*: Filed architecture issues specify the concrete coupling defect, affected files, Rebuild Test rationale, and pass `python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>`.
+- *(In Generation Mode)*: Filed architecture issues specify the concrete coupling defect, affected files, and Rebuild Test rationale. Validate them via `python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>`.
 
 ## 5. Provenance & Multiplayer Exit
 

@@ -23,7 +23,7 @@ description: Profile CI critical-path wall-clock time and cut pipeline latency v
    python3 <mallet>/tools/mallet.py research lookup "ci-perf pipeline caching sharding" --repo <target>
    ```
 3. **Profile the CI critical path before editing** (never guess which step dominates wall-clock time):
-   - Extract per-job and per-step durations from recent green runs (e.g., `gh run view <run-id> --json jobs`), JUnit XML test timings, or build traces (`cargo build --timings`, `pytest --durations=25`, `docker buildx --progress=plain`).
+   - Extract per-job and per-step durations from recent green runs (e.g., `gh run view <run-id> --json jobs`). Also inspect JUnit XML test timings or build traces (`cargo build --timings`, `pytest --durations=25`, `docker buildx --progress=plain`).
    - Record the baseline waterfall, total runner-minutes, and **exact required check/test count** using [`templates/lenses/ci-perf-checklist.md`](../../templates/lenses/ci-perf-checklist.md).
 4. **Lock anti-gaming test-count & gate invariants**:
    - Create an immutable verifier script (or lock the test-count/check-count assertion script) via `mallet verify-lock create` so optimizations cannot silently drop tests, bypass linters, or weaken required checks:
@@ -42,7 +42,7 @@ description: Profile CI critical-path wall-clock time and cut pipeline latency v
    - **Dependency, Compiler & Docker Layer Caching**: Enable content-addressed caches (`sccache`, BuildKit GHA/registry cache, `uv`/`pip`/`pnpm`/`cargo` caches) with proper lockfile hash keys and cache-friendly `Dockerfile` layer ordering.
    - **Timing-Balanced Test Sharding**: Split heavy test suites across `K` parallel shards weighted by historical JUnit/pytest durations rather than naive alphabetical splits.
    - **Affected-Path / Change-Graph Filtering**: Skip unrelated monorepo packages or docs-only runs using deterministic path filters while preserving full-suite runs on shared core changes and `main`.
-   - **Checkout & Environment Tuning**: Use shallow (`fetch-depth: 1`) or sparse checkouts where full git history is unneeded (keep `fetch-depth: 0` for provenance/lock verification jobs), and avoid redundant tool installs across jobs.
+   - **Checkout & Environment Tuning**: Use shallow (`fetch-depth: 1`) or sparse checkouts where full git history is unneeded, and avoid redundant tool installs across jobs. Keep `fetch-depth: 0` for provenance/lock verification jobs.
    - **Flaky-Test Root-Causing**: Fix non-deterministic sleeps, shared temp dirs, port collisions, or clock dependencies — **never** mask flakiness with blind retries that inflate p95 CI time.
    - **Redundant Matrix Pruning**: Eliminate duplicate OS/runtime combinations that provide zero incremental coverage while keeping required compatibility edges.
 2. **Measure paired before/after timings** across repeated runs (or warm-cache vs. cold-cache pairs), then record the trial in the experiment ledger:
@@ -53,13 +53,13 @@ description: Profile CI critical-path wall-clock time and cut pipeline latency v
 4. **3-Tier Plateau Escalation** (when `mallet experiment status --run-id <run-id>` signals a plateau):
    - **Tier 1 (Prior-Art Research)**: Run [`mallet-prior-art`](../mallet-prior-art/SKILL.md) to investigate remote build caches, incremental compilation, or test-selection tooling.
    - **Tier 2 (Island Branch)**: Prototype a structural pipeline redesign (e.g., composite build artifact handoff or custom runner image) on an isolated island branch.
-   - **Tier 3 (Stop & Log Dead Ends)**: Revert stalled changes, log failed approaches + commit SHAs + failure reasons in `.mallet/research/` (`dead_ends[]`), and close the ledger via `mallet experiment close --run-id <run-id> --status completed`.
+   - **Tier 3 (Stop & Log Dead Ends)**: Revert stalled changes and log failed approaches + commit SHAs + failure reasons in `.mallet/research/` (`dead_ends[]`). Close the ledger via `mallet experiment close --run-id <run-id> --status completed`.
 
 ## 4. Verification Gate
 
 A `ci-perf` change is **ONLY** accepted when ALL of the following hold:
-- **Zero Dropped Tests or Weakened Gates (Anti-Gaming Lock)**: `python3 <mallet>/tools/mallet.py verify-lock check <lockfile> --repo <target>` passes, proving executed test count, assertion integrity, and required branch-protection checks are strictly preserved (or increased).
-- **Verified Critical-Path Speedup**: Paired before/after timings (and `mallet verify-lock compare --baseline <base.json> --candidate <cand.json> --direction minimize` when multi-run samples are collected) demonstrate a real reduction in `ci_critical_path_seconds` without hiding costs in unbounded runner-minute blowup.
+- **Zero Dropped Tests or Weakened Gates (Anti-Gaming Lock)**: `python3 <mallet>/tools/mallet.py verify-lock check <lockfile> --repo <target>` passes. Executed test count, assertion integrity, and required branch-protection checks are strictly preserved (or increased).
+- **Verified Critical-Path Speedup**: Paired before/after timings demonstrate a real reduction in `ci_critical_path_seconds` without hiding costs in unbounded runner-minute blowup. For multi-run samples, verify with `mallet verify-lock compare --baseline <base.json> --candidate <cand.json> --direction minimize`.
 - **Cold- & Warm-Cache Safety**: Workflow succeeds cleanly on a cold cache (cache miss fallback works) and hits the cache on subsequent runs without stale cross-branch pollution.
 - *(In Generation Mode)*: Filed CI hotspot issues include the waterfall breakdown, baseline timings, and pass `python3 <mallet>/tools/mallet.py issue validate <issue-file> --repo <target>`.
 
@@ -69,5 +69,5 @@ A `ci-perf` change is **ONLY** accepted when ALL of the following hold:
    ```bash
    python3 <mallet>/tools/mallet.py record-audit --lens ci-perf --files <paths...> --mode <pr|issue> --repo <target>
    ```
-2. **Generate PR-ready summary & trailers**: Run `python3 <mallet>/tools/mallet.py experiment summary --run-id <run-id> --format markdown --repo <target>` and include the before/after waterfall + runner-minute table from [`templates/lenses/ci-perf-checklist.md`](../../templates/lenses/ci-perf-checklist.md) along with the `Mallet-*` trailers in the commit/PR body.
+2. **Generate PR-ready summary & trailers**: Run `python3 <mallet>/tools/mallet.py experiment summary --run-id <run-id> --format markdown --repo <target>`. Include the before/after waterfall + runner-minute table from [`templates/lenses/ci-perf-checklist.md`](../../templates/lenses/ci-perf-checklist.md) and the `Mallet-*` trailers in the commit/PR body.
 3. **Persist findings**: Record winning caching/sharding patterns (`evidence[]`) and rejected pipeline experiments (`dead_ends[]`) in `.mallet/research/` via `mallet research add` before exiting.

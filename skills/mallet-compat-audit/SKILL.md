@@ -9,7 +9,7 @@ description: Incrementally audit API contracts, serialization schemas, CLI flags
 
 - **Trigger**: Auditing public APIs, RPC/Protobuf/OpenAPI/GraphQL schemas, CLI flags, config formats, or database migrations before release or after schema changes, or resolving validated `compat-audit` issues.
 - **Archetype**: Exhaustible / Discovery.
-- **Scope**: Wire-format breaking changes (removed/renamed fields, narrowed enums, changed defaults or field numbers), non-backward-compatible REST/GraphQL/CLI changes, unsafe single-step DB migrations (dropping/renaming live columns, lock-heavy table rewrites, missing expand-and-contract phases), and untested rollback paths.
+- **Scope**: Wire-format breaking changes (removed/renamed fields, narrowed enums, changed defaults or field numbers) and non-backward-compatible REST/GraphQL/CLI changes. Also cover unsafe single-step DB migrations (dropping/renaming live columns, lock-heavy table rewrites, missing expand-and-contract phases) and untested rollback paths.
 - **Reference**: [`docs/audit-provenance.md`](../../docs/audit-provenance.md), [`docs/learnings/expanded-domains.md`](../../docs/learnings/expanded-domains.md), [`templates/lenses/compat-migration-checklist.md`](../../templates/lenses/compat-migration-checklist.md).
 
 ## 2. Pre-flight
@@ -33,7 +33,7 @@ description: Incrementally audit API contracts, serialization schemas, CLI flags
    - Check DB migrations for expand-and-contract safety: additive schema first, dual-write/backfill second, destructive cleanup only in a subsequent release.
    - Check lock duration on large tables (e.g., `CREATE INDEX CONCURRENTLY`, nullable/defaulted columns).
 3. **Write a failing compatibility or migration-rollback reproduction test FIRST**:
-   - Replay a captured N-1 payload against the new parser/handler, or run `migrate up -> seed N-1 data -> migrate down -> migrate up` and confirm the breaking change fails before fixing.
+   - Replay a captured N-1 payload against the new parser/handler, or run `migrate up -> seed N-1 data -> migrate down -> migrate up`. Confirm the breaking change fails before fixing.
 4. **Implement the backward-compatible remediation** (additive field with default, alias/shim, expand-and-contract split, or safe rollback script).
 5. **Re-run the compatibility repro test and full test suite**.
 6. **3-Tier Plateau Escalation** (if a breaking contract change appears unavoidable):
@@ -47,7 +47,7 @@ A `compat-audit` change is **ONLY** accepted when ALL of the following hold:
 - **Contract / Rollback Repro Failing → Passing**: Automated N-1 payload replay, schema-diff check (`buf breaking`, `oasdiff`, golden fixture), or migration up/down test failed before the fix and passes after.
 - **Rolling-Deploy Safety**: Both old-reader/new-writer and new-reader/old-writer transitions succeed without data loss or lock-outage hazards.
 - **Zero Regressions**: Existing test suite passes cleanly.
-- *(In Generation Mode)*: Filed issues cite the exact breaking symbol/migration, N-1 repro command, and pass `python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>`.
+- *(In Generation Mode)*: Filed issues cite the exact breaking symbol/migration and N-1 repro command. Validate via `python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>`.
 
 ## 5. Provenance & Multiplayer Exit
 

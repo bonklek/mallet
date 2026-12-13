@@ -60,7 +60,7 @@ Select **one bounded module or boundary** per Ralph iteration (use `--path <subd
 **3-Tier Plateau Escalation:**
 - **Tier 1 (Prior-art & corpus enrichment):** Seed the fuzzer with real fixtures, boundary values (`0`, `-1`, `MAX_INT`, empty/Unicode/NUL strings, deeply nested structures), and check `.mallet/research/`.
 - **Tier 2 (Island branch — stateful/differential shift):** Switch from stateless input fuzzing to stateful command-sequence testing or differential testing against a reference oracle on an isolated branch.
-- **Tier 3 (Stop & log dead ends):** If a target survives bounded fuzzing with high branch coverage and no new failures, record covered properties/generators in `.mallet/research/` and move to the next unaudited target.
+- **Tier 3 (Stop & log dead ends):** If a target survives bounded fuzzing with high branch coverage and no new failures, stop grinding it. Record covered properties/generators in `.mallet/research/` and move to the next unaudited target.
 
 ---
 
@@ -93,4 +93,4 @@ A `fuzz-pbt` change is **NOT done** until:
    ```
 3. **Multiplayer exit:**
    - **PR mode:** Commit the fix, shrunk regression test, bounded PBT/fuzz harness, and audit manifest with `Mallet-*` trailers.
-   - **Issue mode:** If a complex bug cannot be fixed in one bounded turn, validate and file an issue containing the exact shrunk counterexample and seed via `python3 <mallet>/tools/mallet.py issue validate <issue-file> --repo .`.
+   - **Issue mode:** If a complex bug cannot be fixed in one bounded turn, file an issue with the exact shrunk counterexample and seed. Validate it via `python3 <mallet>/tools/mallet.py issue validate <issue-file> --repo .`.

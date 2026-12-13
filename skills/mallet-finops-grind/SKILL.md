@@ -41,8 +41,8 @@ description: Continuously optimize cloud compute, storage, egress, CI runner min
 
 ## 3. Execution Loop
 
-1. **Attribute baseline unit cost** in a fresh context (Ralph hygiene): break down the #1 cost driver (e.g., redundant prompt prefixes, uncached CI dependencies, oversized polling loops, verbose uncompressed logs).
-2. **Form one falsifiable cost-reduction hypothesis** with an explicit SLO floor (e.g., "Enabling prompt prefix caching + trimming duplicate context cuts `tokens_per_task` by ≥30% while keeping eval pass rate ≥ baseline").
+1. **Attribute baseline unit cost** in a fresh context (Ralph hygiene). Break down the #1 cost driver: redundant prompt prefixes, uncached CI dependencies, oversized polling loops, or verbose uncompressed logs.
+2. **Form one falsifiable cost-reduction hypothesis** with an explicit SLO floor. Example: "Enabling prompt prefix caching + trimming duplicate context cuts `tokens_per_task` by ≥30% while keeping eval pass rate ≥ baseline."
 3. **Implement the focused optimization** touching only `--allow-mutable` paths.
 4. **Run the locked verifier atomically & statistical comparison**:
    ```bash

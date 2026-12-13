@@ -7,7 +7,7 @@ description: Systematically eliminate dead code, duplicated abstractions, redund
 
 ## 1. Trigger & Scope
 
-- **Trigger**: Auditing a codebase for net source-LOC reduction — eliminating dead code, collapsing duplicated logic, removing single-caller pass-through wrappers, and simplifying overgrown monoliths while keeping behavior and test strength 100% intact.
+- **Trigger**: Auditing a codebase for net source-LOC reduction — eliminating dead code, collapsing duplicated logic, removing single-caller pass-through wrappers, and simplifying overgrown monoliths. Behavior and test strength stay 100% intact.
 - **Archetype**: Hybrid (incremental `mallet scan` discovery + continuous multi-metric simplification tracked against locked test invariants).
 - **Scope**: Dead functions/branches/imports, copy-pasted code blocks, redundant adapter/wrapper layers, over-engineered abstractions, and bloated control flow. Strictly exclude code-golfing (compressing readable code onto unreadable one-liners), stripping error handling/validation guards, or deleting tests.
 - **Reference**: [`docs/audit-provenance.md`](../../docs/audit-provenance.md), [`docs/learnings/prose-and-loc-hillclimbing.md`](../../docs/learnings/prose-and-loc-hillclimbing.md), [`templates/lenses/loc_reduction_oracle.py`](../../templates/lenses/loc_reduction_oracle.py).
@@ -58,7 +58,7 @@ description: Systematically eliminate dead code, duplicated abstractions, redund
    python3 <mallet>/templates/lenses/loc_reduction_oracle.py src/ --json > /tmp/loc_after.json
    ```
    Verify all unweighted metrics separately: `source_loc` (net reduction), `max_file_loc`, `duplicate_block_lines`, `file_count`, and `test_case_count` (must never decrease — fails closed with `TEST_COUNT_DROPPED`).
-4. **Commit on verified win; revert on regression**: Record `keep` in `mallet experiment record` when tests pass, locks hold, `test_case_count` is preserved, and `source_loc` decreases cleanly; otherwise revert and log the dead end.
+4. **Commit on verified win; revert on regression**: Record `keep` in `mallet experiment record` when tests pass, locks hold, `test_case_count` is preserved, and `source_loc` decreases cleanly. Otherwise revert and log the dead end.
 5. **3-Tier Plateau Escalation** (when remaining duplication is coupled across module boundaries):
    - **Tier 1 (Prior-Art Research)**: Run [`mallet-prior-art`](../mallet-prior-art/SKILL.md) to survey idiomatic stdlib replacements or data-driven table patterns that eliminate boilerplate.
    - **Tier 2 (Island Branch)**: Prototype a deeper cross-module consolidation on an isolated island branch and compare via `mallet experiment diff`.
@@ -67,10 +67,10 @@ description: Systematically eliminate dead code, duplicated abstractions, redund
 ## 4. Verification Gate
 
 A `loc-reduction` change is **ONLY** accepted when ALL of the following hold:
-- **Locked Test & Assertion Preservation**: `mallet verify-lock check` passes (zero edits to locked tests), the full test suite is 100% green, and `loc_reduction_oracle.py` confirms `after.test_case_count >= before.test_case_count` (no `TEST_COUNT_DROPPED`).
+- **Locked Test & Assertion Preservation**: `mallet verify-lock check` passes (zero edits to locked tests) and the full test suite is 100% green. `loc_reduction_oracle.py` confirms `after.test_case_count >= before.test_case_count` (no `TEST_COUNT_DROPPED`).
 - **Unweighted Multi-Metric Health**: Net `source_loc` decreases while `max_file_loc`, `duplicate_block_lines`, and nesting/cyclomatic complexity improve or hold steady.
 - **No Code-Golf or Guard Stripping**: Readability is equal or better; no error handling, boundary checks, or public API contracts were weakened.
-- *(In Generation Mode)*: Filed simplification issues include exact dead-code/duplication evidence, target LOC delta, and pass `python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>`.
+- *(In Generation Mode)*: Filed simplification issues include exact dead-code/duplication evidence and target LOC delta. Validate via `python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>`.
 
 ## 5. Provenance & Multiplayer Exit
 
