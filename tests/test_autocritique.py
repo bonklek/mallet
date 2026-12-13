@@ -324,6 +324,124 @@ class TestAutocritiqueDossier(unittest.TestCase):
         finally:
             tmp.cleanup()
 
+    def test_monorepo_workspace_manifest_detection_and_path_policies(self) -> None:
+        # 1. package.json workspaces (list form + negation) + executable recommended_path_policies
+        with tempfile.TemporaryDirectory() as tmp1:
+            repo = Path(tmp1) / "repo_npm"
+            state = Path(tmp1) / "state_npm"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
+            (repo / "package.json").write_text(
+                json.dumps({"name": "mono", "workspaces": ["apps/*", "libs/*", "!libs/deprecated"]}),
+                encoding="utf-8",
+            )
+            for rel in ("apps/web/index.ts", "apps/admin/index.ts", "libs/core/util.ts", "libs/deprecated/old.ts"):
+                p = repo / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("export const x = 1;\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "init"], check=True)
+
+            common = ["--repo", str(repo), "--state-dir", str(state), "--format", "json"]
+            run_mallet("init", *common)
+            dossier = json.loads(run_mallet("autocritique", *common).stdout)
+            self.assertTrue(dossier["stack"]["monorepo"])
+            self.assertIn("package.json", dossier["stack"]["workspace_manifests"])
+            self.assertEqual(
+                dossier["stack"]["workspace_packages"],
+                ["apps/admin", "apps/web", "libs/core"],
+            )
+            policies = dossier["recommended_path_policies"]
+            self.assertEqual(len(policies), 3)
+            for item in policies:
+                tokens = shlex.split(item["command"])
+                self.assertEqual(tokens[:3], ["mallet", "ambition", "set-path"])
+                res = json.loads(run_mallet(*tokens[1:], *common).stdout)
+                self.assertTrue(res["ok"])
+
+        # 2. pnpm-workspace.yaml
+        with tempfile.TemporaryDirectory() as tmp2:
+            repo = Path(tmp2) / "repo_pnpm"
+            state = Path(tmp2) / "state_pnpm"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
+            (repo / "pnpm-workspace.yaml").write_text(
+                "packages:\n  - 'modules/*'\n  - '!modules/legacy'\n",
+                encoding="utf-8",
+            )
+            for rel in ("modules/api/server.ts", "modules/ui/app.ts", "modules/legacy/old.ts"):
+                p = repo / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("export const ok = true;\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "init"], check=True)
+
+            common = ["--repo", str(repo), "--state-dir", str(state), "--format", "json"]
+            run_mallet("init", *common)
+            dossier = json.loads(run_mallet("autocritique", *common).stdout)
+            self.assertTrue(dossier["stack"]["monorepo"])
+            self.assertIn("pnpm-workspace.yaml", dossier["stack"]["workspace_manifests"])
+            self.assertEqual(dossier["stack"]["workspace_packages"], ["modules/api", "modules/ui"])
+            self.assertEqual(len(dossier["recommended_path_policies"]), 2)
+
+        # 3. Cargo.toml [workspace] members + exclude
+        with tempfile.TemporaryDirectory() as tmp3:
+            repo = Path(tmp3) / "repo_cargo"
+            state = Path(tmp3) / "state_cargo"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
+            (repo / "Cargo.toml").write_text(
+                '[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/scratch"]\n',
+                encoding="utf-8",
+            )
+            for rel in ("crates/engine/src/lib.rs", "crates/cli/src/main.rs", "crates/scratch/src/lib.rs"):
+                p = repo / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("pub fn ok() {}\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "init"], check=True)
+
+            common = ["--repo", str(repo), "--state-dir", str(state), "--format", "json"]
+            run_mallet("init", *common)
+            dossier = json.loads(run_mallet("autocritique", *common).stdout)
+            self.assertTrue(dossier["stack"]["monorepo"])
+            self.assertIn("Cargo.toml", dossier["stack"]["workspace_manifests"])
+            self.assertEqual(dossier["stack"]["workspace_packages"], ["crates/cli", "crates/engine"])
+            self.assertEqual(len(dossier["recommended_path_policies"]), 2)
+
+        # 4. go.work use (...) block
+        with tempfile.TemporaryDirectory() as tmp4:
+            repo = Path(tmp4) / "repo_go"
+            state = Path(tmp4) / "state_go"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
+            (repo / "go.work").write_text(
+                "go 1.22\n\nuse (\n\t./svc/orders\n\t./svc/users\n)\n",
+                encoding="utf-8",
+            )
+            for rel in ("svc/orders/main.go", "svc/users/main.go"):
+                p = repo / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("package main\nfunc main() {}\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "init"], check=True)
+
+            common = ["--repo", str(repo), "--state-dir", str(state), "--format", "json"]
+            run_mallet("init", *common)
+            dossier = json.loads(run_mallet("autocritique", *common).stdout)
+            self.assertTrue(dossier["stack"]["monorepo"])
+            self.assertIn("go.work", dossier["stack"]["workspace_manifests"])
+            self.assertEqual(dossier["stack"]["workspace_packages"], ["svc/orders", "svc/users"])
+            self.assertEqual(len(dossier["recommended_path_policies"]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
