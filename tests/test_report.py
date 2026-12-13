@@ -146,6 +146,12 @@ class TestReport(unittest.TestCase):
         self.assertEqual(camps["total_count"], 2)
         self.assertEqual(camps["active_count"], 1)
         self.assertEqual(camps["completed_count"], 1)
+        vel = camps["velocity"]
+        self.assertEqual(vel["total_milestones"], 2)
+        self.assertEqual(vel["completed_milestones"], 1)
+        self.assertEqual(vel["milestone_completion_pct"], 50.0)
+        self.assertEqual(vel["breakthrough_count"], 1)
+        self.assertEqual(vel["greenfield_promoted_count"], 0)
         by_id = {c["campaign_id"]: c for c in camps["items"]}
         self.assertEqual(by_id["camp-active-1"]["completed_milestones"], 1)
         self.assertEqual(by_id["camp-active-1"]["total_milestones"], 2)
@@ -155,6 +161,7 @@ class TestReport(unittest.TestCase):
         # 2. Markdown rendering
         md_out = run_mallet("report", "--format", "markdown", *common).stdout
         self.assertIn("## Control Plane & Campaigns", md_out)
+        self.assertIn("**Campaign Velocity & ROI:** 1/2 milestones (50.0%), 1 breakthrough, 0 greenfield-promoted", md_out)
         self.assertIn("tier=`high`", md_out)
         self.assertIn("strategy=`modernize`", md_out)
         self.assertIn("path_policies=1", md_out)
@@ -166,6 +173,10 @@ class TestReport(unittest.TestCase):
         # 3. HTML rendering (with escaping of <monolith>)
         html_out = run_mallet("report", "--format", "html", *common).stdout
         self.assertIn("Control Plane &amp; Campaigns", html_out)
+        self.assertIn("Milestone Velocity", html_out)
+        self.assertIn("1/2 (50.0%)", html_out)
+        self.assertIn("breakthrough: 1", html_out)
+        self.assertIn("greenfield_promoted: 0", html_out)
         self.assertIn("tier: high", html_out)
         self.assertIn("strategy: modernize", html_out)
         self.assertIn("path_policies: 1", html_out)
@@ -263,6 +274,11 @@ class TestReport(unittest.TestCase):
         self.assertEqual(gf["proposed_count"], 1)
         self.assertEqual(gf["promoted_count"], 1)
         self.assertEqual(gf["rejected_count"], 1)
+        vel = json_out["campaigns"]["velocity"]
+        self.assertEqual(vel["greenfield_promoted_count"], 1)
+        self.assertEqual(vel["breakthrough_count"], 1)
+        self.assertEqual(vel["total_milestones"], 1)
+        self.assertEqual(vel["completed_milestones"], 0)
         by_id = {item["opportunity_id"]: item for item in gf["items"]}
         self.assertEqual(by_id["gf-prop-1"]["status"], "proposed")
         self.assertEqual(by_id["gf-prom-1"]["status"], "promoted_to_campaign")

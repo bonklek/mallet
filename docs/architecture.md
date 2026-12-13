@@ -93,6 +93,14 @@ File-level scanning alone can trap autonomous agents in low-ROI local nits. Sett
 2. **Campaign ([`mallet-campaign`](../skills/mallet-campaign/SKILL.md))**: Converts the top AREA into a tracked `.mallet/campaigns/<id>.json` ledger (`mallet campaign init|add-milestone|update-milestone|close`) with a measurable `north_star` and ordered milestones. While milestones remain `pending` or `in_progress`, `mallet next --ambition high` emits `action: "advance_campaign"`.
 3. **Anti-Triviality Impact Floor (`min_impact_tier`)**: `mallet issue create` and `mallet issue validate` enforce `--min-impact breakthrough|major|incremental`. Low-ROI nits fail closed with `ISSUE_TOO_MARGINAL` so agents consolidate or escalate into structural campaigns. See [`docs/learnings/ambition-and-work-generation.md`](learnings/ambition-and-work-generation.md).
 
+### Explore vs. Exploit Work Generation (Greenfield Discovery)
+Existing-code audits (**Exploit**) miss orthogonal capabilities absent from the repository (**Explore**). Control Plane v2 balances both modes via `allow_greenfield` and `exploration_ratio`:
+- **Negative-Space Discovery ([`mallet-greenfield`](../skills/mallet-greenfield/SKILL.md))**: `mallet greenfield scan` surfaces absent capability archetypes; `propose` records candidate ideas, `promote` converts validated proposals into `breakthrough` campaigns, and `reject` logs `dead_ends[]` in `.mallet/research/`.
+- **Dialed Routing**: When `allow_greenfield: true` is active and completed exploit campaigns outpace `exploration_ratio`, `mallet next` routes workers to greenfield discovery instead of grinding saturated surfaces.
+
+### Native MCP Server (`mallet-mcp`)
+Agents supporting the Model Context Protocol can invoke Mallet directly over JSON-RPC 2.0 stdio via `mallet-mcp` (or `python3 <mallet>/tools/mallet_mcp.py`) without shell-wrapping CLI output. The zero-dependency server exposes structured tools for `mallet_status`, `mallet_next`, `mallet_scan`, `mallet_autocritique`, `mallet_greenfield_scan`, `mallet_campaign`, `mallet_research`, and `mallet_verify_lock`.
+
 ## 4. Shared Memory & Guardrails
 
 Mallet replaces fragile chat history with durable repository artifacts under `.mallet/`:

@@ -1,4 +1,4 @@
-# Learnings: Self-Dogfooding Report (Waves 1–11 & Campaigns 8–19)
+# Learnings: Self-Dogfooding Report (Waves 1–11 & Campaigns 8–29)
 
 During Waves 1–11 of building `mallet`, we pointed our own adversarial `autocritique` → `specifier` → builder → `verifier` loop directly at `mallet`'s codebase. The loop audited `tools/mallet_cli/`, `schemas/`, `skills/`, `templates/`, `examples/`, and `integrations/`. Every wave surfaced real, non-obvious failure modes that would have silently bitten autonomous swarms in messy monorepos, low-level systems repos, or math research repos.
 
@@ -67,6 +67,16 @@ Running `mallet`'s own **Autocritique → Campaign → Milestone** engine agains
   - *Fail-Closed Lock Contracts*: Empty lock contracts now fail closed with `EMPTY_LOCK_CONTRACT` under `verify-lock check-all --strict`.
   - *Cross-`TMPDIR` Colocated Locks*: Issue claim locks colocated cleanly across differing `TMPDIR` environments prevent silent concurrent claim races.
   - *Strategy-Lens Parity*: Omitting `--lens` on loop/integration wrappers when `--strategy` is set routes to the strategy's preferred default lens, while explicit `--lens` remains authoritative.
+
+## Campaigns 20–29 Outcomes (Deep Hardening, Greenfield & MCP)
+
+Ten follow-on campaigns hardened every core CLI module, added negative-space discovery, and shipped native MCP and interactive reporting:
+
+- **Deep Bug Audits (`bug-audit`)**: Fixed 40+ real bugs across 12 core modules (`git_audit`, `next_action`, `status`, `issue_validator`, `campaign`, `experiment_ledger`, `research_dedup`, `ambition_policy`, `codeowners`, `forge_sync`, `stats_compare`, `verifier_guard`).
+- **Deterministic Parser Fuzzing (`fuzz-pbt`)**: Added a 600-case deterministic fuzz suite covering `CODEOWNERS`, issue Markdown/JSON, research frontmatter, and lock-contract parsers with zero crashes.
+- **Greenfield Discovery Engine (`greenfield`)**: Shipped negative-space capability scanning (`mallet greenfield scan|propose|promote|reject`) governed by `allow_greenfield` and `exploration_ratio` to balance Explore vs. Exploit work.
+- **Native MCP Server (`mallet-mcp`)**: Added zero-dependency JSON-RPC 2.0 stdio server (`tools/mallet_mcp.py`) exposing structured Mallet tools directly to MCP-native agent harnesses.
+- **Interactive Mission Control Dashboard (`report`)**: Upgraded `mallet report --format html` to a zero-dependency interactive HTML5 dashboard with campaign KPIs, coverage views, and automatic home-path redaction.
 
 ---
 
