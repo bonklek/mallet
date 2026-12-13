@@ -19,16 +19,72 @@ from .next_action import VALID_AMBITIONS, VALID_NEXT_MODES
 from .research_dedup import VALID_DEAD_END_STATUSES, VALID_STATUSES
 
 
-def _add_common_state_args(p: argparse.ArgumentParser, include_repo: bool = True) -> None:
+def _add_common_state_args(
+    p: argparse.ArgumentParser,
+    include_repo: bool = True,
+    *,
+    include_state_dir: bool = True,
+    format_choices: tuple[str, ...] = ("text", "json"),
+    format_default: str = "text",
+) -> None:
     if include_repo:
         p.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
-    p.add_argument(
-        "--state-dir",
-        type=Path,
-        default=None,
-        help="External mallet state directory (overrides MALLET_STATE_DIR and <repo>/.mallet).",
-    )
-    p.add_argument("--format", choices=("text", "json"), default="text")
+    if include_state_dir:
+        p.add_argument(
+            "--state-dir",
+            type=Path,
+            default=None,
+            help="External mallet state directory (overrides MALLET_STATE_DIR and <repo>/.mallet).",
+        )
+    p.add_argument("--format", choices=format_choices, default=format_default)
+
+
+def _add_snapshot_arg(
+    p: argparse.ArgumentParser,
+    *,
+    default: str | None = None,
+    help_text: str = "Evaluate against HEAD (default) or on-disk worktree.",
+) -> None:
+    p.add_argument("--snapshot", choices=VALID_SNAPSHOTS, default=default, help=help_text)
+
+
+def _add_scope_args(
+    p: argparse.ArgumentParser,
+    *,
+    path_dest: str | None = "paths",
+    path_default: list[str] | None = None,
+    include_owner: bool = True,
+    path_help: str = "Subtree prefix or glob (repeatable).",
+    owner_help: str = "CODEOWNERS handle (e.g. @org/team) to scope files (repeatable).",
+) -> None:
+    path_kwargs: dict[str, object] = {"action": "append", "default": path_default, "help": path_help}
+    if path_dest is not None:
+        path_kwargs["dest"] = path_dest
+    p.add_argument("--path", **path_kwargs)  # type: ignore[arg-type]
+    if include_owner:
+        p.add_argument("--owner", dest="owners", action="append", default=None, help=owner_help)
+
+
+def _add_ambition_args(
+    p: argparse.ArgumentParser,
+    *,
+    ambition_help: str = "Ambition tier preset (conservative|standard|high|moonshot).",
+    strategy_help: str = "Orthogonal strategy profile (balanced|speed|hardening|modernize|cost).",
+) -> None:
+    p.add_argument("--ambition", choices=VALID_AMBITIONS, default=None, help=ambition_help)
+    p.add_argument("--strategy", choices=VALID_STRATEGIES, default=None, help=strategy_help)
+
+
+def _add_forge_prs_args(
+    p: argparse.ArgumentParser,
+    *,
+    include_forge: bool = True,
+    include_prs: bool = True,
+) -> None:
+    if include_forge:
+        p.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues (`gh issue list --json`).")
+    if include_prs:
+        p.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs (`gh pr list --json`).")
 
 
 def _parse_bool_flag(val: str) -> bool:
@@ -40,24 +96,35 @@ def _parse_bool_flag(val: str) -> bool:
     raise argparse.ArgumentTypeError(f"Expected true|false, got {val!r}")
 
 
+_POLICY_BOOL_KNOBS: tuple[tuple[str, str], ...] = (
+    ("--require-campaign", "Force campaign/autocritique before file scans (true|false)."),
+    ("--require-quantified-north-star", "Require numeric/comparative/zero north_star in campaign init (true|false)."),
+    ("--allow-breaking-refactor", "Allow breaking architectural refactors in autocritique (true|false)."),
+    ("--allow-public-api-break", "Allow public API breaking changes (true|false)."),
+    ("--allow-schema-migration", "Allow DB/schema migrations (true|false)."),
+    ("--allow-new-dependencies", "Allow introducing new third-party dependencies (true|false)."),
+)
+
+_POLICY_INT_KNOBS: tuple[tuple[str, str], ...] = (
+    ("--max-files-per-pr", "Max files modified per PR iteration."),
+    ("--min-churn", "Skip never_audited files below this 90d commit churn count."),
+    ("--min-file-loc", "Minimum LOC threshold for strategic profiling."),
+    ("--plateau-escalation-after", "Consecutive flat iterations before plateau escalation."),
+    ("--max-consecutive-incremental", "Auto-ratchet to autocritique after N consecutive file-level audits."),
+)
+
+
 def _add_policy_knob_args(target_parser: argparse.ArgumentParser) -> None:
     target_parser.add_argument("--tier", choices=VALID_AMBITIONS, default=None, help="Ambition tier preset.")
     target_parser.add_argument("--strategy", choices=VALID_STRATEGIES, default=None, help="Orthogonal strategy profile.")
     target_parser.add_argument("--min-impact", choices=VALID_IMPACT_TIERS, default=None, help="Minimum impact_tier gate.")
     target_parser.add_argument("--min-blast-radius", choices=VALID_BLAST_RADII, default=None, help="Minimum blast_radius gate.")
-    target_parser.add_argument("--require-campaign", type=_parse_bool_flag, default=None, help="Force campaign/autocritique before file scans (true|false).")
-    target_parser.add_argument("--require-quantified-north-star", type=_parse_bool_flag, default=None, help="Require numeric/comparative/zero north_star in campaign init (true|false).")
-    target_parser.add_argument("--allow-breaking-refactor", type=_parse_bool_flag, default=None, help="Allow breaking architectural refactors in autocritique (true|false).")
-    target_parser.add_argument("--allow-public-api-break", type=_parse_bool_flag, default=None, help="Allow public API breaking changes (true|false).")
-    target_parser.add_argument("--allow-schema-migration", type=_parse_bool_flag, default=None, help="Allow DB/schema migrations (true|false).")
-    target_parser.add_argument("--allow-new-dependencies", type=_parse_bool_flag, default=None, help="Allow introducing new third-party dependencies (true|false).")
-    target_parser.add_argument("--max-files-per-pr", type=int, default=None, help="Max files modified per PR iteration.")
+    for flag, help_text in _POLICY_BOOL_KNOBS:
+        target_parser.add_argument(flag, type=_parse_bool_flag, default=None, help=help_text)
+    for flag, help_text in _POLICY_INT_KNOBS:
+        target_parser.add_argument(flag, type=int, default=None, help=help_text)
     target_parser.add_argument("--required-gates", nargs="+", default=None, help="Required verification gates (e.g. tests verify_lock benchmark_delta).")
-    target_parser.add_argument("--min-churn", type=int, default=None, help="Skip never_audited files below this 90d commit churn count.")
-    target_parser.add_argument("--min-file-loc", type=int, default=None, help="Minimum LOC threshold for strategic profiling.")
     target_parser.add_argument("--prioritize-lenses", nargs="+", default=None, help="Ordered default lens priority queue.")
-    target_parser.add_argument("--plateau-escalation-after", type=int, default=None, help="Consecutive flat iterations before plateau escalation.")
-    target_parser.add_argument("--max-consecutive-incremental", type=int, default=None, help="Auto-ratchet to autocritique after N consecutive file-level audits.")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -78,23 +145,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     # mallet init
     p_init = subparsers.add_parser("init", help="Scaffold .mallet/ (or --state-dir) and default config.json.")
-    p_init.add_argument(
-        "--detect",
-        action="store_true",
-        help="Auto-detect repository stack, monorepo layout, CI/tests, and configure recommended lenses.",
-    )
-    p_init.add_argument(
-        "--ambition",
-        choices=VALID_AMBITIONS,
-        default=None,
-        help="Optional default ambition tier to persist in config.json (standard|high).",
-    )
-    p_init.add_argument(
-        "--snapshot",
-        choices=VALID_SNAPSHOTS,
-        default="head",
-        help="Snapshot mode for --detect file inspection: head (default) or worktree.",
-    )
+    p_init.add_argument("--detect", action="store_true", help="Auto-detect repository stack, monorepo layout, CI/tests, and configure recommended lenses.")
+    p_init.add_argument("--ambition", choices=VALID_AMBITIONS, default=None, help="Optional default ambition tier to persist in config.json (standard|high).")
+    _add_snapshot_arg(p_init, default="head", help_text="Snapshot mode for --detect file inspection: head (default) or worktree.")
     _add_common_state_args(p_init)
 
     # mallet doctor
@@ -112,19 +165,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_status = subparsers.add_parser("status", help="Show cross-lens audit coverage, research, locks, experiments, and issue budget.")
     p_status.add_argument("--max-age-days", type=int, default=90, help="Stale dead-end age threshold (default: 90).")
     p_status.add_argument("--min-lens-version", type=int, default=None, help="Minimum lens_version required for up_to_date coverage.")
-    p_status.add_argument("--snapshot", choices=VALID_SNAPSHOTS, default=None, help="Compare against HEAD or on-disk worktree.")
-    p_status.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues (`gh issue list --json`).")
+    _add_snapshot_arg(p_status, help_text="Compare against HEAD or on-disk worktree.")
+    _add_forge_prs_args(p_status, include_prs=False)
     _add_common_state_args(p_status)
 
     # mallet report
     p_report = subparsers.add_parser("report", help="Generate a Markdown, standalone HTML, or JSON health/hillclimb report.")
-    p_report.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues.")
-    p_report.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs.")
+    _add_forge_prs_args(p_report)
     p_report.add_argument("--max-age-days", type=int, default=90)
     p_report.add_argument("--output", type=Path, default=None, help="Optional output file path.")
-    p_report.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
-    p_report.add_argument("--state-dir", type=Path, default=None, help="External mallet state directory.")
-    p_report.add_argument("--format", choices=("markdown", "html", "json"), default="markdown")
+    _add_common_state_args(p_report, format_choices=("markdown", "html", "json"), format_default="markdown")
 
     # mallet next
     p_next = subparsers.add_parser("next", help="Deterministically route the next bounded Ralph-mode action.")
@@ -132,13 +182,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_next.add_argument("--lenses", default=None, help="Comma-separated lens rotation queue (e.g. bug-audit,security).")
     p_next.add_argument("--mode", choices=VALID_NEXT_MODES, default="hybrid")
     p_next.add_argument("--min-lens-version", type=int, default=None, help="Minimum lens_version required before files are considered up_to_date.")
-    p_next.add_argument("--snapshot", choices=VALID_SNAPSHOTS, default=None, help="Evaluate against HEAD or on-disk worktree.")
-    p_next.add_argument("--ambition", choices=VALID_AMBITIONS, default=None, help="Routing ambition tier (conservative|standard|high|moonshot).")
-    p_next.add_argument("--strategy", choices=VALID_STRATEGIES, default=None, help="Orthogonal strategy profile (balanced|speed|hardening|modernize|cost).")
-    p_next.add_argument("--path", dest="paths", action="append", default=None, help="Subtree prefix or glob (repeatable).")
-    p_next.add_argument("--owner", dest="owners", action="append", default=None, help="CODEOWNERS handle (e.g. @org/team) to scope files (repeatable).")
-    p_next.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues.")
-    p_next.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs.")
+    _add_snapshot_arg(p_next, help_text="Evaluate against HEAD or on-disk worktree.")
+    _add_ambition_args(p_next, ambition_help="Routing ambition tier (conservative|standard|high|moonshot).")
+    _add_scope_args(p_next)
+    _add_forge_prs_args(p_next)
     p_next.add_argument("--max-age-days", type=int, default=90)
     _add_common_state_args(p_next)
 
@@ -146,64 +193,28 @@ def build_parser() -> argparse.ArgumentParser:
     p_scan = subparsers.add_parser("scan", help="Find unaudited, modified, renamed, or stale files for a lens.")
     p_scan.add_argument("--lens", required=True, help="Audit lens name (e.g., bug-audit, efficiency, security).")
     p_scan.add_argument("--limit", type=int, default=None, help="Maximum number of files to emit.")
-    p_scan.add_argument(
-        "--path",
-        dest="paths",
-        action="append",
-        default=None,
-        help="Restrict scan to a subtree prefix or glob (repeatable).",
+    _add_scope_args(
+        p_scan,
+        path_help="Restrict scan to a subtree prefix or glob (repeatable).",
+        owner_help="Restrict scan to files owned by a CODEOWNERS handle (e.g. @org/team, repeatable).",
     )
-    p_scan.add_argument(
-        "--owner",
-        dest="owners",
-        action="append",
-        default=None,
-        help="Restrict scan to files owned by a CODEOWNERS handle (e.g. @org/team, repeatable).",
-    )
-    p_scan.add_argument(
-        "--history-depth",
-        type=int,
-        default=200,
-        help="Max commits to inspect for Mallet-* trailers (0 skips git log walk; default: 200).",
-    )
-    p_scan.add_argument(
-        "--min-lens-version",
-        type=int,
-        default=1,
-        help="Re-queue files whose latest audit manifest has lens_version < N.",
-    )
-    p_scan.add_argument(
-        "--snapshot",
-        choices=VALID_SNAPSHOTS,
-        default=None,
-        help="Evaluate against HEAD (default) or on-disk worktree.",
-    )
-    p_scan.add_argument(
-        "--include-up-to-date",
-        action="store_true",
-        help="Include up_to_date_files list in JSON output.",
-    )
+    p_scan.add_argument("--history-depth", type=int, default=200, help="Max commits to inspect for Mallet-* trailers (0 skips git log walk; default: 200).")
+    p_scan.add_argument("--min-lens-version", type=int, default=1, help="Re-queue files whose latest audit manifest has lens_version < N.")
+    _add_snapshot_arg(p_scan)
+    p_scan.add_argument("--include-up-to-date", action="store_true", help="Include up_to_date_files list in JSON output.")
     _add_common_state_args(p_scan)
 
     # mallet record-audit
-    p_rec = subparsers.add_parser(
-        "record-audit",
-        help="Write audits/<run-id>.json manifest and print Mallet-* git commit trailers.",
-    )
+    p_rec = subparsers.add_parser("record-audit", help="Write audits/<run-id>.json manifest and print Mallet-* git commit trailers.")
     p_rec.add_argument("--lens", required=True, help="Audit lens name.")
     p_rec.add_argument("--files", nargs="+", required=True, help="Audited file paths.")
     p_rec.add_argument("--mode", choices=("pr", "issue", "hybrid", "note"), default="pr")
     p_rec.add_argument("--run-id", default=None, help="Explicit run ID (auto-generated if omitted).")
     p_rec.add_argument("--lens-version", type=int, default=1, help="Lens methodology version (default: 1).")
-    p_rec.add_argument(
-        "--scope-type",
-        choices=("file", "subsystem"),
-        default="file",
-        help="Whether the audit covers individual files or cross-file subsystem boundaries.",
-    )
+    p_rec.add_argument("--scope-type", choices=("file", "subsystem"), default="file", help="Whether the audit covers individual files or cross-file subsystem boundaries.")
     p_rec.add_argument("--scope", nargs="*", default=None, help="Optional scope globs/paths.")
     p_rec.add_argument("--summary", default=None, help="Optional findings summary.")
-    p_rec.add_argument("--snapshot", choices=VALID_SNAPSHOTS, default=None, help="Hash files from HEAD (default) or on-disk worktree.")
+    _add_snapshot_arg(p_rec, help_text="Hash files from HEAD (default) or on-disk worktree.")
     _add_common_state_args(p_rec)
 
     # mallet research
@@ -279,11 +290,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_vl_check = vl_sub.add_parser("check", help="Verify locked files, mutable allowlist, and env vars against a lockfile.")
     p_vl_check.add_argument("lockfile", type=Path, help="Path to lockfile JSON.")
-    p_vl_check.add_argument(
-        "--allow-missing-baseline",
-        action="store_true",
-        help="Allow check to proceed if baseline_commit is unreachable (shallow clone/rebase).",
-    )
+    p_vl_check.add_argument("--allow-missing-baseline", action="store_true", help="Allow check to proceed if baseline_commit is unreachable (shallow clone/rebase).")
     _add_common_state_args(p_vl_check)
 
     p_vl_cmp = vl_sub.add_parser("compare", help="Compare baseline vs candidate benchmark JSON using median+MAD+IQR.")
@@ -292,7 +299,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_vl_cmp.add_argument("--min-runs", type=int, default=5, help="Minimum samples required per side (default: 5).")
     p_vl_cmp.add_argument("--min-effect-pct", type=float, default=2.0, help="Minimum median effect percent (default: 2.0).")
     p_vl_cmp.add_argument("--direction", choices=("minimize", "maximize"), default=None)
-    p_vl_cmp.add_argument("--format", choices=("text", "json"), default="text")
+    _add_common_state_args(p_vl_cmp, include_repo=False, include_state_dir=False)
 
     p_vl_run = vl_sub.add_parser("run", help="Atomically run pre-check, locked verifier command, and post-check.")
     p_vl_run.add_argument("lockfile", type=Path, help="Path to lockfile JSON.")
@@ -300,8 +307,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_vl_run.add_argument("--verifier-arg", dest="verifier_args", action="append", default=None, help="Safe runtime argument appended to the locked verifier command (repeatable).")
     p_vl_run.add_argument("--timeout", type=int, default=300, help="Execution timeout in seconds (default: 300).")
     p_vl_run.add_argument("--allow-missing-baseline", action="store_true")
-    p_vl_run.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
-    p_vl_run.add_argument("--format", choices=("text", "json"), default="text")
+    _add_common_state_args(p_vl_run, include_state_dir=False)
 
     p_vl_bench = vl_sub.add_parser("bench", help="Run baseline vs candidate commands in interleaved ABBA/random order and compare.")
     p_vl_bench.add_argument("--baseline-cmd", required=True, help="Baseline benchmark command.")
@@ -313,8 +319,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_vl_bench.add_argument("--min-effect-pct", type=float, default=2.0)
     p_vl_bench.add_argument("--direction", choices=("minimize", "maximize"), default="minimize")
     p_vl_bench.add_argument("--timeout", type=int, default=120, help="Per-trial command timeout in seconds (default: 120).")
-    p_vl_bench.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
-    p_vl_bench.add_argument("--format", choices=("text", "json"), default="text")
+    _add_common_state_args(p_vl_bench, include_state_dir=False)
 
     p_vl_all = vl_sub.add_parser("check-all", help="Verify all (or required) lockfiles with optional strict enforcement.")
     p_vl_all.add_argument("--require-lock", dest="required_locks", action="append", default=None, help="Required lock run_id or filename (repeatable).")
@@ -362,9 +367,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_exp_sum = exp_sub.add_parser("summary", help="Export a PR/CI-ready per-island leaderboard summary for an experiment.")
     p_exp_sum.add_argument("--run-id", required=True, help="Experiment run ID.")
-    p_exp_sum.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
-    p_exp_sum.add_argument("--state-dir", type=Path, default=None, help="External mallet state directory.")
-    p_exp_sum.add_argument("--format", choices=("markdown", "text", "json"), default="markdown")
+    _add_common_state_args(p_exp_sum, format_choices=("markdown", "text", "json"), format_default="markdown")
 
     p_exp_diff = exp_sub.add_parser("diff", help="Compare two islands within an experiment ledger.")
     p_exp_diff.add_argument("--run-id", required=True, help="Experiment run ID.")
@@ -425,8 +428,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_iss_val = iss_sub.add_parser("validate", help="Validate issue fields, fingerprint, semantic overlap, and open-PR collisions.")
     p_iss_val.add_argument("issue_file", type=Path, help="Path to issue .md or .json file.")
     p_iss_val.add_argument("--issues-dir", type=Path, default=None, help="Directory of existing issues to check.")
-    p_iss_val.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues (`gh issue list --json`).")
-    p_iss_val.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs (`gh pr list --json`).")
+    _add_forge_prs_args(p_iss_val)
     p_iss_val.add_argument("--min-impact", choices=VALID_IMPACT_TIERS, default=None, help="Minimum required impact_tier (anti-triviality floor).")
     _add_common_state_args(p_iss_val)
 
@@ -434,14 +436,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_iss_budget.add_argument("--max-open", type=int, default=None, help="Maximum allowed open issues (default from config: 15).")
     p_iss_budget.add_argument("--open-count", type=int, default=None, help="Explicit current open issue count.")
     p_iss_budget.add_argument("--issues-dir", type=Path, default=None, help="Directory to count open issues in.")
-    p_iss_budget.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues (`gh issue list --json`).")
+    _add_forge_prs_args(p_iss_budget, include_prs=False)
     _add_common_state_args(p_iss_budget)
 
     p_iss_claim = iss_sub.add_parser("claim", help="Atomically claim a JSON issue with a timed lease and open-PR collision check.")
     p_iss_claim.add_argument("issue_file", type=Path, help="Path to issue .json file.")
     p_iss_claim.add_argument("--worker", required=True, help="Worker / agent identifier.")
     p_iss_claim.add_argument("--lease-minutes", type=int, default=60, help="Lease TTL in minutes (default: 60).")
-    p_iss_claim.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs (`gh pr list --json`).")
+    _add_forge_prs_args(p_iss_claim, include_forge=False)
     p_iss_claim.add_argument("--force-expired", action="store_true", help="Override an existing lease.")
     _add_common_state_args(p_iss_claim)
 
@@ -452,8 +454,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common_state_args(p_iss_rel)
 
     p_iss_list = iss_sub.add_parser("list", help="List local and forge issues grouped by claim/lease queue state.")
-    p_iss_list.add_argument("--forge-json", type=Path, default=None, help="JSON snapshot of live forge issues.")
-    p_iss_list.add_argument("--prs-json", type=Path, default=None, help="JSON snapshot of live open PRs.")
+    _add_forge_prs_args(p_iss_list)
     _add_common_state_args(p_iss_list)
 
     p_iss_create = iss_sub.add_parser("create", help="Deterministically scaffold a schema-valid multiplayer issue with fingerprint.")
@@ -473,71 +474,38 @@ def build_parser() -> argparse.ArgumentParser:
     p_iss_create.add_argument("--out-of-scope", default=None, help="Explicit out-of-scope note.")
     p_iss_create.add_argument("--output", type=Path, default=None, help="Explicit output file path.")
     p_iss_create.add_argument("--ignore-budget", action="store_true", help="Bypass max_open_issues budget cap.")
-    p_iss_create.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
-    p_iss_create.add_argument("--state-dir", type=Path, default=None, help="External mallet state directory.")
-    p_iss_create.add_argument("--format", choices=("json", "markdown"), default="json")
+    _add_common_state_args(p_iss_create, format_choices=("json", "markdown"), format_default="json")
 
-    p_auto = subparsers.add_parser(
-        "autocritique",
-        help="Profile repository structure, hotspots, co-change coupling, and generate 3-5 strategic AREAS.",
+    # mallet autocritique
+    p_auto = subparsers.add_parser("autocritique", help="Profile repository structure, hotspots, co-change coupling, and generate 3-5 strategic AREAS.")
+    _add_snapshot_arg(p_auto, default="head", help_text="Snapshot mode for file discovery: head (default) or worktree.")
+    _add_scope_args(
+        p_auto,
+        path_dest=None,
+        path_default=[],
+        path_help="Limit strategic dossier to a repo-relative path prefix or glob (repeatable).",
+        owner_help="Limit strategic dossier to files owned by a CODEOWNERS handle (e.g. @org/team, repeatable).",
     )
-    p_auto.add_argument(
-        "--snapshot",
-        choices=VALID_SNAPSHOTS,
-        default="head",
-        help="Snapshot mode for file discovery: head (default) or worktree.",
-    )
-    p_auto.add_argument(
-        "--path",
-        action="append",
-        default=[],
-        help="Limit strategic dossier to a repo-relative path prefix or glob (repeatable).",
-    )
-    p_auto.add_argument(
-        "--owner",
-        dest="owners",
-        action="append",
-        default=None,
-        help="Limit strategic dossier to files owned by a CODEOWNERS handle (e.g. @org/team, repeatable).",
-    )
-    p_auto.add_argument(
-        "--max-areas",
-        type=int,
-        default=5,
-        help="Maximum candidate strategic AREAS to return (default: 5).",
-    )
-    p_auto.add_argument(
-        "--ambition",
-        choices=VALID_AMBITIONS,
-        default=None,
-        help="Override ambition tier for AREA filtering (conservative|standard|high|moonshot).",
-    )
-    p_auto.add_argument(
-        "--strategy",
-        choices=VALID_STRATEGIES,
-        default=None,
-        help="Override strategy profile for AREA ranking (balanced|speed|hardening|modernize|cost).",
+    p_auto.add_argument("--max-areas", type=int, default=5, help="Maximum candidate strategic AREAS to return (default: 5).")
+    _add_ambition_args(
+        p_auto,
+        ambition_help="Override ambition tier for AREA filtering (conservative|standard|high|moonshot).",
+        strategy_help="Override strategy profile for AREA ranking (balanced|speed|hardening|modernize|cost).",
     )
     _add_common_state_args(p_auto)
 
     # mallet ambition
-    p_amb = subparsers.add_parser(
-        "ambition",
-        help="Inspect or configure mechanical ambition tiers, strategies, risk envelopes, and per-path policy overlays.",
-    )
+    p_amb = subparsers.add_parser("ambition", help="Inspect or configure mechanical ambition tiers, strategies, risk envelopes, and per-path policy overlays.")
     amb_sub = p_amb.add_subparsers(dest="amb_cmd", required=True)
 
-    p_amb_show = amb_sub.add_parser("show", help="Show resolved effective ambition policy and all 4 tier presets.")
-    p_amb_show.add_argument("--ambition", choices=VALID_AMBITIONS, default=None, help="Preview a specific tier preset.")
-    p_amb_show.add_argument("--strategy", choices=VALID_STRATEGIES, default=None, help="Preview a specific strategy profile.")
-    p_amb_show.add_argument("--path", action="append", default=[], help="Preview effective policy for a path selector.")
-    _add_common_state_args(p_amb_show)
-
-    p_amb_explain = amb_sub.add_parser("explain", help="Explain effective policy provenance (preset -> repo -> path overlay -> CLI).")
-    p_amb_explain.add_argument("--ambition", choices=VALID_AMBITIONS, default=None, help="Preview a specific tier preset.")
-    p_amb_explain.add_argument("--strategy", choices=VALID_STRATEGIES, default=None, help="Preview a specific strategy profile.")
-    p_amb_explain.add_argument("--path", action="append", default=[], help="Path selector(s) to evaluate path_policies against.")
-    _add_common_state_args(p_amb_explain)
+    for sub_name, sub_help, path_help in (
+        ("show", "Show resolved effective ambition policy and all 4 tier presets.", "Preview effective policy for a path selector."),
+        ("explain", "Explain effective policy provenance (preset -> repo -> path overlay -> CLI).", "Path selector(s) to evaluate path_policies against."),
+    ):
+        p_amb_view = amb_sub.add_parser(sub_name, help=sub_help)
+        _add_ambition_args(p_amb_view, ambition_help="Preview a specific tier preset.", strategy_help="Preview a specific strategy profile.")
+        _add_scope_args(p_amb_view, path_dest=None, path_default=[], include_owner=False, path_help=path_help)
+        _add_common_state_args(p_amb_view)
 
     p_amb_set = amb_sub.add_parser("set", help="Set default ambition tier and/or custom mechanical policy overrides.")
     _add_policy_knob_args(p_amb_set)

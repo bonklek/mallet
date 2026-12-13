@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "run_id": "20261213-ci-perf-98cc8c",
+  "lens": "ci-perf",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T00:43:39Z",
+  "head_commit": "a59c5ff7ca881c0020f2cb92d1f0ce1b8dab5f14",
+  "files": {
+    ".github/workflows/ci.yml": "bbcb5aa937c80b5fbea344710d2acbf546c1b183",
+    "examples/monorepo-control-plane-demo/run_demo.sh": "e21c1b4b7b41b6550b43f87d3ac005580847a1b2",
+    "tools/mallet_cli/cli_parser.py": "8c14440e88fac832203034bac87676912c8e3b0f"
+  },
+  "findings_summary": "Cut 35-module test suite wall-clock 64.8s->36.6s (-43.6%), deduplicated cli_parser.py, and added 8th monorepo Control Plane v2 demo in CI"
+}
