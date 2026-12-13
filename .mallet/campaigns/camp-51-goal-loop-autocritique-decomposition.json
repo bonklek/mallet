@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "campaign_id": "camp-51-goal-loop-autocritique-decomposition",
+  "title": "Decompose 784-LOC autocritique.py via Thin-Orchestrator Goal Loop (Campaign 51)",
+  "area": "tools/mallet_cli/autocritique.py is 784 LOC (churn_90d=14) with a 447-LOC generate_autocritique_dossier function.",
+  "north_star": "Drop autocritique.py below 450 LOC by extracting cohesive helpers into autocritique_helpers.py with independent verifier-reviewer sign-off and 52/52 passing tests.",
+  "impact_tier": "major",
+  "blast_radius": "subsystem",
+  "status": "completed",
+  "lenses": [
+    "loc-reduction",
+    "architecture",
+    "reliability"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/autocritique.py",
+    "tools/mallet_cli/autocritique_helpers.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Extract cohesive helpers into tools/mallet_cli/autocritique_helpers.py (autocritique.py 784 -> <450 LOC)",
+      "lens": "loc-reduction",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Extracted autocritique_helpers.py (autocritique.py 784 -> 269 LOC, 10/10 OK)",
+      "created_at": "2026-12-13T05:09:47Z",
+      "updated_at": "2026-12-13T05:11:48Z"
+    },
+    {
+      "index": 1,
+      "title": "Independent verifier-reviewer audit, lock check & full test verification (zero orchestrator review)",
+      "lens": "reliability",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Independent verifier-reviewer rev-1 approved (52/52 modules in 29.35s, 4/4 playbooks, 2/2 strict locks, 13/13 symbols re-exported)",
+      "created_at": "2026-12-13T05:09:47Z",
+      "updated_at": "2026-12-13T05:13:07Z"
+    }
+  ],
+  "closed_at": "2026-12-13T05:13:07Z",
+  "close_reason": "Live thin-orchestrator goal loop Cycle 1 verified end-to-end (52/52 tests, 0 orchestrator code reads/reviews)",
+  "created_at": "2026-12-13T05:09:47Z",
+  "updated_at": "2026-12-13T05:13:07Z"
+}
