@@ -31,7 +31,7 @@ If you have not installed `mallet` with `pip install -e <mallet>`, point directl
 
 For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE_DIR` under `"env"`.
 
-## Exposed Tools (16 Tools: Read, Plan, Verify, and State Mutation)
+## Exposed Tools (17 Tools: Read, Plan, Verify, and State Mutation)
 
 | Tool | Purpose | Key Parameters |
 |---|---|---|
@@ -51,6 +51,7 @@ For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE
 | `mallet_meta_compare` | Compare counterfactual compounding windows across two git references. | `repo`, `state_dir`, `before_ref`, `after_ref`, `window_commits`, `rework_window_hours` |
 | `mallet_graph_impact` | Compute reverse-dependency impact, impacted tests, and suggested contract rules. | `repo`, `state_dir`, `files`, `max_depth` |
 | `mallet_graph_context` | Pack a minimal CoALA working-memory slice with 1-hop neighbors and episodic warnings. | `repo`, `state_dir`, `target`, `budget_lines` |
+| `mallet_playbook_verify` | Verify one or all active procedural playbooks and composed prerequisites. | `repo`, `state_dir`, `playbook_id` |
 
 ## Transport Notes
 

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "playbook_id": "py311-fstring-guard",
+  "title": "Python 3.11 f-string backslash guard",
+  "description": "Rejects backslashes inside f-string expressions that fail on Python 3.11 CI.",
+  "command": "python3 templates/lenses/repo_hygiene_oracles.py --repo . --check py311-fstring",
+  "self_test_cmd": null,
+  "applies_to": [
+    "*.py"
+  ],
+  "composes": [],
+  "status": "active",
+  "stats": {
+    "uses": 0,
+    "passes": 0,
+    "failures": 0,
+    "last_used_at": null
+  },
+  "created_at": "2026-12-13T02:30:34Z",
+  "updated_at": "2026-12-13T02:30:34Z"
+}

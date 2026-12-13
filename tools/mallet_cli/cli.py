@@ -380,6 +380,83 @@ def main(argv: list[str] | None = None) -> int:
                 _emit(res, args.format, _render_graph_text)
                 return 0
 
+        if args.command == "playbook":
+            from .cli_renderers import _render_playbook_text
+            from .playbooks import (
+                add_playbook,
+                list_playbooks,
+                prune_playbooks,
+                run_playbook,
+                scaffold_oracle,
+                verify_playbooks,
+            )
+
+            if args.playbook_cmd == "add":
+                res = add_playbook(
+                    repo=args.repo,
+                    playbook_id=args.playbook_id,
+                    title=args.title,
+                    command=args.playbook_command,
+                    applies_to=args.applies_to,
+                    composes=args.composes,
+                    description=args.description,
+                    self_test_cmd=args.self_test_cmd,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_playbook_text)
+                return 0
+            if args.playbook_cmd == "list":
+                items = list_playbooks(
+                    repo=args.repo,
+                    status=args.status,
+                    path=args.path,
+                    state_dir=state_dir,
+                )
+                res = {"count": len(items), "playbooks": items}
+                _emit(res, args.format, _render_playbook_text)
+                return 0
+            if args.playbook_cmd == "run":
+                res = run_playbook(
+                    repo=args.repo,
+                    playbook_id=args.playbook_id,
+                    timeout=args.timeout,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_playbook_text)
+                return 0 if res.get("ok", False) else 1
+            if args.playbook_cmd == "verify":
+                res = verify_playbooks(
+                    repo=args.repo,
+                    playbook_id=args.playbook_id,
+                    timeout=args.timeout,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_playbook_text)
+                return 0 if res.get("ok", False) else 1
+            if args.playbook_cmd == "prune":
+                res = prune_playbooks(
+                    repo=args.repo,
+                    max_failure_rate=args.max_failure_rate,
+                    min_uses_for_rate=args.min_uses,
+                    stale_days=args.stale_days,
+                    dry_run=not args.apply,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_playbook_text)
+                return 0
+            if args.playbook_cmd == "scaffold-oracle":
+                res = scaffold_oracle(
+                    repo=args.repo,
+                    oracle_id=args.oracle_id,
+                    title=args.title,
+                    pattern=args.pattern,
+                    applies_to=args.applies_to,
+                    message=args.message,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_playbook_text)
+                return 0
+
         if args.command == "audit-compact":
             res = compact_audits(
                 repo=args.repo,

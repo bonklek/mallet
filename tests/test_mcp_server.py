@@ -45,6 +45,7 @@ EXPECTED_TOOL_NAMES = {
     "mallet_meta_compare",
     "mallet_graph_impact",
     "mallet_graph_context",
+    "mallet_playbook_verify",
 }
 
 
@@ -85,12 +86,12 @@ class TestMcpServerUnit(unittest.TestCase):
         ping_res = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "ping"})
         self.assertEqual(ping_res, {"jsonrpc": "2.0", "id": 2, "result": {}})
 
-        # tools/list exposes all 16 tools with valid object schemas
+        # tools/list exposes all 17 tools with valid object schemas
         self.assertIs(handle_message, handle_jsonrpc_message)
         list_res = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
         assert list_res is not None
         tools = list_res["result"]["tools"]
-        self.assertEqual(len(tools), 16)
+        self.assertEqual(len(tools), 17)
         self.assertEqual({t["name"] for t in tools}, EXPECTED_TOOL_NAMES)
         for td in tools:
             self.assertEqual(td["inputSchema"]["type"], "object")
@@ -201,6 +202,10 @@ class TestMcpServerUnit(unittest.TestCase):
                     "mallet_graph_context",
                     {"repo": str(repo), "target": "src/app.py", "budget_lines": 100},
                 ),
+                (
+                    "mallet_playbook_verify",
+                    {"repo": str(repo)},
+                ),
             ]
             self.assertEqual({name for name, _ in cases}, EXPECTED_TOOL_NAMES)
 
@@ -225,6 +230,7 @@ class TestMcpServerUnit(unittest.TestCase):
             self.assertEqual(parsed_by_tool["mallet_meta_compare"]["before_ref"], "HEAD")
             self.assertIn("impacted_files", parsed_by_tool["mallet_graph_impact"])
             self.assertEqual(parsed_by_tool["mallet_graph_context"]["target"], "src/app.py")
+            self.assertTrue(parsed_by_tool["mallet_playbook_verify"]["ok"])
 
             # Unknown tool returns structured isError=True
             unk = call_tool("mallet_does_not_exist", {})
@@ -360,6 +366,17 @@ class TestMcpServerSubprocessStdio(unittest.TestCase):
                 json.dumps(
                     {
                         "jsonrpc": "2.0",
+                        "id": 84,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "mallet_playbook_verify",
+                            "arguments": {"repo": str(repo)},
+                        },
+                    }
+                ),
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
                         "id": 9,
                         "method": "tools/call",
                         "params": {"name": "mallet_unknown_tool", "arguments": {}},
@@ -378,9 +395,9 @@ class TestMcpServerSubprocessStdio(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, f"stderr: {proc.stderr}")
 
-            # notifications/initialized emits no line -> 14 responses total
+            # notifications/initialized emits no line -> 15 responses total
             lines = [line for line in proc.stdout.splitlines() if line.strip()]
-            self.assertEqual(len(lines), 14, f"Unexpected stdout lines: {lines}")
+            self.assertEqual(len(lines), 15, f"Unexpected stdout lines: {lines}")
             responses = [json.loads(line) for line in lines]
 
             # 1: initialize
@@ -390,7 +407,7 @@ class TestMcpServerSubprocessStdio(unittest.TestCase):
             # 2: tools/list
             self.assertEqual(responses[1]["id"], 2)
             self.assertEqual(len(responses[1]["result"]["tools"]), len(TOOL_DEFINITIONS))
-            self.assertEqual(len(responses[1]["result"]["tools"]), 16)
+            self.assertEqual(len(responses[1]["result"]["tools"]), 17)
 
             # 3: mallet_status
             self.assertEqual(responses[2]["id"], 3)
@@ -451,15 +468,21 @@ class TestMcpServerSubprocessStdio(unittest.TestCase):
             ctx_payload = json.loads(responses[10]["result"]["content"][0]["text"])
             self.assertEqual(ctx_payload["target"], "src/app.py")
 
+            # 8e: mallet_playbook_verify round-trip over stdio
+            self.assertEqual(responses[11]["id"], 84)
+            self.assertFalse(responses[11]["result"]["isError"])
+            pb_payload = json.loads(responses[11]["result"]["content"][0]["text"])
+            self.assertTrue(pb_payload["ok"])
+
             # 9: unknown tool -> structured isError=True (no crash)
-            self.assertEqual(responses[11]["id"], 9)
-            self.assertTrue(responses[11]["result"]["isError"])
+            self.assertEqual(responses[12]["id"], 9)
+            self.assertTrue(responses[12]["result"]["isError"])
 
             # 10: malformed JSON -> -32700 parse error (server keeps running)
-            self.assertEqual(responses[12]["error"]["code"], -32700)
+            self.assertEqual(responses[13]["error"]["code"], -32700)
 
             # 11: server recovered and answered ping!
-            self.assertEqual(responses[13], {"jsonrpc": "2.0", "id": 10, "result": {}})
+            self.assertEqual(responses[14], {"jsonrpc": "2.0", "id": 10, "result": {}})
 
 
 if __name__ == "__main__":

@@ -625,3 +625,41 @@ def _render_graph_text(data: dict[str, Any]) -> str:
         f"edges={data.get('edge_count', 0)}, "
         f"path={data.get('index_path', data.get('path', 'graph/index.json'))}"
     )
+
+
+def _render_playbook_text(data: dict[str, Any]) -> str:
+    if "playbooks" in data and isinstance(data["playbooks"], list):
+        items = data["playbooks"]
+        lines = [f"Mallet Playbooks ({len(items)}):"]
+        for pb in items:
+            stats = pb.get("stats", {})
+            lines.append(
+                f"  - {pb.get('playbook_id')} [{pb.get('status', 'active')}] {pb.get('title', '')} "
+                f"(uses={stats.get('uses', 0)}, passes={stats.get('passes', 0)}, failures={stats.get('failures', 0)})"
+            )
+        return "\n".join(lines)
+    if "results" in data and "passed" in data and "failed" in data:
+        status = "PASS" if data.get("ok") else "FAIL"
+        lines = [
+            f"Mallet Playbook Verify [{status}]: {data.get('passed', 0)}/{data.get('total', 0)} passed, "
+            f"{data.get('failed', 0)} failed"
+        ]
+        for r in data.get("results", []):
+            tag = "OK" if r.get("ok") else "FAIL"
+            lines.append(f"  - [{tag}] {r.get('playbook_id')} (rc={r.get('returncode')}, {r.get('duration_sec')}s)")
+        return "\n".join(lines)
+    if "returncode" in data and "playbook_id" in data:
+        tag = "PASS" if data.get("ok") else "FAIL"
+        return (
+            f"Playbook {data.get('playbook_id')} [{tag}]: rc={data.get('returncode')}, "
+            f"duration={data.get('duration_sec')}s"
+        )
+    if "dry_run" in data:
+        flagged = data.get("candidates", data.get("flagged", data.get("pruned", [])))
+        retired = data.get("retired", data.get("retired_ids", []))
+        return (
+            f"Mallet Playbook Prune (dry_run={data.get('dry_run', True)}): "
+            f"flagged={len(flagged)}, retired={len(retired)}"
+        )
+    pb_id = data.get("playbook_id") or (data.get("playbook") or {}).get("playbook_id")
+    return f"Playbook registered: {pb_id} ({data.get('oracle_path') or data.get('path') or 'ok'})"

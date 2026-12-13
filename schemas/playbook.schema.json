@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mallet.local/schemas/playbook.schema.json",
+  "title": "Mallet Executable Procedural Playbook",
+  "description": "Verified, composable procedural playbook or scaffolded oracle stored under <state_dir>/playbooks/<playbook_id>.json.",
+  "type": "object",
+  "required": [
+    "version",
+    "playbook_id",
+    "title",
+    "description",
+    "command",
+    "self_test_cmd",
+    "applies_to",
+    "composes",
+    "status",
+    "stats",
+    "created_at",
+    "updated_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "playbook_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "command": {
+      "type": "string",
+      "minLength": 1
+    },
+    "self_test_cmd": {
+      "type": ["string", "null"]
+    },
+    "applies_to": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "composes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$"
+      }
+    },
+    "status": {
+      "type": "string",
+      "enum": ["active", "retired"]
+    },
+    "stats": {
+      "type": "object",
+      "required": [
+        "uses",
+        "passes",
+        "failures",
+        "last_used_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "uses": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failures": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_used_at": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}
