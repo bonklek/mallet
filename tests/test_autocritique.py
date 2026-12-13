@@ -442,6 +442,63 @@ class TestAutocritiqueDossier(unittest.TestCase):
             self.assertEqual(dossier["stack"]["workspace_packages"], ["svc/orders", "svc/users"])
             self.assertEqual(len(dossier["recommended_path_policies"]), 2)
 
+    def test_strategy_lens_priority_and_local_ci_entrypoints(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo_strat"
+            state = Path(tmp) / "state_strat"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
+
+            (repo / "packages" / "app" / "src").mkdir(parents=True)
+            (repo / "tools" / "ci").mkdir(parents=True)
+            (repo / "packages" / "app" / "src" / "main.py").write_text(
+                "\n".join(f"def fn_{i}(): return {i}" for i in range(120)) + "\n",
+                encoding="utf-8",
+            )
+            (repo / "tools" / "ci" / "check.py").write_text("print('ok')\n", encoding="utf-8")
+            (repo / "package.json").write_text(
+                json.dumps({"name": "demo", "scripts": {"check": "python3 tools/ci/check.py"}}),
+                encoding="utf-8",
+            )
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "init"], check=True)
+
+            common = ["--repo", str(repo), "--state-dir", str(state), "--format", "json"]
+            run_mallet("init", *common)
+
+            # 1. --strategy hardening puts security & reliability first in blindspot area & detects local CI entrypoint
+            dossier_hard = json.loads(
+                run_mallet("autocritique", "--strategy", "hardening", *common).stdout
+            )
+            self.assertEqual(dossier_hard["stack"]["local_ci_entrypoints"], ["tools/ci/check.py"])
+            self.assertEqual(dossier_hard["stack"]["recommended_lenses"][:2], ["security", "reliability"])
+
+            areas_hard = {a["area_id"]: a for a in dossier_hard["candidate_areas"]}
+            blindspot_hard = areas_hard["area-cross-lens-blindspots"]
+            self.assertEqual(blindspot_hard["candidate_lenses"][:2], ["security", "reliability"])
+            self.assertIn("--lenses security reliability", blindspot_hard["suggested_campaign_cmd"])
+
+            ci_area = areas_hard["area-verification-and-ci-oracles"]
+            self.assertIn("tools/ci/check.py", ci_area["target_paths"])
+            self.assertIn("tools/ci/check.py", ci_area["suggested_campaign_cmd"])
+
+            # 2. --strategy speed prioritizes efficiency & ci-perf first in blindspot area
+            dossier_speed = json.loads(
+                run_mallet("autocritique", "--strategy", "speed", *common).stdout
+            )
+            areas_speed = {a["area_id"]: a for a in dossier_speed["candidate_areas"]}
+            blindspot_speed = areas_speed["area-cross-lens-blindspots"]
+            self.assertEqual(blindspot_speed["candidate_lenses"][:2], ["efficiency", "ci-perf"])
+
+            # 3. Scoped --path packages/app never leaks tools/ci/check.py into target_paths
+            dossier_scoped = json.loads(
+                run_mallet("autocritique", "--path", "packages/app", *common).stdout
+            )
+            for area in dossier_scoped["candidate_areas"]:
+                self.assertNotIn("tools/ci/check.py", area["target_paths"])
+
 
 if __name__ == "__main__":
     unittest.main()

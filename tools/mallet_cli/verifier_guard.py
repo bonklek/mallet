@@ -343,6 +343,8 @@ def check_lock(
         raise FileNotFoundError(f"Lockfile not found: {lockfile}")
 
     payload = json.loads(lock_path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError("Lockfile must contain a JSON object.")
     if payload.get("algorithm") != "sha256":
         raise ValueError(f"Unsupported lock algorithm: {payload.get('algorithm')!r}")
 
@@ -353,11 +355,34 @@ def check_lock(
     else:
         base_root = lock_path.parent
 
-    files_spec = payload.get("files", {})
+    raw_files = payload.get("files")
     violations: list[dict[str, Any]] = []
+    if not isinstance(raw_files, dict) or len(raw_files) == 0:
+        files_spec: dict[str, Any] = {}
+        violations.append(
+            {
+                "path": str(lock_path),
+                "reason": "EMPTY_LOCK_CONTRACT",
+                "message": (
+                    "Verifier lockfile has missing, non-object, or empty 'files' map; "
+                    "at least one locked file is required."
+                ),
+            }
+        )
+    else:
+        files_spec = raw_files
 
     # 1. Verify SHA-256 and symlink containment of every locked file
     for rel_key, meta in files_spec.items():
+        if not isinstance(meta, dict):
+            violations.append(
+                {
+                    "path": str(rel_key),
+                    "reason": "EMPTY_LOCK_CONTRACT",
+                    "message": f"Invalid file lock entry for {rel_key!r}; expected JSON object with sha256.",
+                }
+            )
+            continue
         target = Path(rel_key)
         abs_target = target if target.is_absolute() else (base_root / target)
         if abs_target.is_symlink() and not _is_within_root(abs_target.resolve(), base_root):

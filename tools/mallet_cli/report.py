@@ -12,8 +12,15 @@ from .campaign import list_campaigns
 from .experiment_ledger import list_experiments, summarize_experiment
 from .git_audit import atomic_write_text, load_config, resolve_repo_root, resolve_state_dir, utc_now_iso
 from .issue_validator import list_issues
+from .redact import redact_text
 from .research_dedup import check_stale_dead_ends, lookup_research
 from .status import collect_status
+
+
+def _sanitize_shareable_text(text: str) -> str:
+    """Redact secrets, PII, and machine-local home paths (rendering home prefixes as '~')."""
+    redacted, _ = redact_text(text)
+    return redacted.replace("[REDACTED:home_path]", "~")
 
 
 def generate_report(
@@ -248,11 +255,12 @@ def render_report_markdown(report: dict[str, Any]) -> str:
     else:
         lines.append("_No dead ends logged._")
 
-    return "\n".join(lines).rstrip() + "\n"
+    return _sanitize_shareable_text("\n".join(lines).rstrip() + "\n")
 
 
 def render_report_html(report: dict[str, Any]) -> str:
-    esc = html.escape
+    def esc(val: Any) -> str:
+        return html.escape(_sanitize_shareable_text(str(val)))
     st = report["status"]
     audits = st["audits"]
     research = st["research"]

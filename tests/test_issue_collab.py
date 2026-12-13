@@ -705,6 +705,71 @@ class TestIssueCollab(unittest.TestCase):
             self.assertTrue(lock_file.exists())
         self.assertFalse(lock_file.exists())
 
+    def test_concurrent_claim_race_across_separate_tmpdirs_and_state_dirs(self) -> None:
+        import subprocess
+
+        mallet_py = Path(__file__).resolve().parents[1] / "tools" / "mallet.py"
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            tmp_a = root / "tmp_a"
+            tmp_b = root / "tmp_b"
+            state_a = root / "state_a"
+            state_b = root / "state_b"
+            for d in (tmp_a, tmp_b, state_a, state_b):
+                d.mkdir(parents=True, exist_ok=True)
+            prs_file = root / "prs.json"
+            prs_file.write_text("[" + " " * 2000000 + "]", encoding="utf-8")
+            issue_file = root / "shared-issue.json"
+            issue_file.write_text(
+                json.dumps({"status": "open", "scope": ["src/a.ts"]}),
+                encoding="utf-8",
+            )
+
+            def _spawn(worker: str, tmp_dir: Path, st_dir: Path) -> subprocess.Popen:
+                env = os.environ.copy()
+                env["TMPDIR"] = str(tmp_dir)
+                return subprocess.Popen(
+                    [
+                        sys.executable,
+                        str(mallet_py),
+                        "issue",
+                        "claim",
+                        str(issue_file),
+                        "--worker",
+                        worker,
+                        "--repo",
+                        str(root),
+                        "--state-dir",
+                        str(st_dir),
+                        "--prs-json",
+                        str(prs_file),
+                        "--format",
+                        "json",
+                    ],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    env=env,
+                )
+
+            p_a = _spawn("worker-a", tmp_a, state_a)
+            p_b = _spawn("worker-b", tmp_b, state_b)
+            out_a, err_a = p_a.communicate(timeout=30)
+            out_b, err_b = p_b.communicate(timeout=30)
+
+            res_a = json.loads(out_a)
+            res_b = json.loads(out_b)
+            statuses = sorted([res_a["status"], res_b["status"]])
+            self.assertEqual(
+                statuses,
+                ["CLAIMED", "LEASE_HELD"],
+                f"Expected 1 CLAIMED + 1 LEASE_HELD across separate TMPDIRs, got a={res_a} ({err_a}), b={res_b} ({err_b})",
+            )
+            persisted = json.loads(issue_file.read_text(encoding="utf-8"))
+            winner = res_a["worker"] if res_a["status"] == "CLAIMED" else res_b["worker"]
+            self.assertEqual(persisted["claim"]["claimed_by"], winner)
+            self.assertFalse((root / ".shared-issue.json.mallet.lock").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
