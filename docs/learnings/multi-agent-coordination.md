@@ -7,8 +7,8 @@ Scaling an autonomous hillclimbing loop from 1 agent to 8–12 concurrent worker
 ## Core Mechanism & Mental Model
 
 ### 1. Strict Disjoint File Ownership (Including Test Files)
-- **Rule**: Two concurrent builders must NEVER edit the same file in the same wave — including shared test files (`tests/test_verifier_and_issues.py`) and shared index files (`.mallet/research/INDEX.json`).
-- **Sharding Strategy**: Partition work by **module + dedicated test file** (e.g., `tooling` owns `git_audit.py`/`status.py`/`next_action.py`/`cli.py`; `tooling-guards` owns `verifier_guard.py`/`experiment_ledger.py` + `test_verifier_guard_extra.py`; `tooling-collab` owns `issue_validator.py`/`research_dedup.py` + `test_issue_collab.py`), or by **monorepo subtree** (`mallet scan --path services/auth/`) or **disjoint Lean 4 helper lemmas** in a `sorry`-skeleton DAG.
+- **Rule**: Two concurrent builders must NEVER edit the same file in the same wave. This includes shared test files (`tests/test_verifier_and_issues.py`) and shared index files (`.mallet/research/INDEX.json`).
+- **Sharding Strategy**: Partition work by **module + dedicated test file**, **monorepo subtree** (`mallet scan --path services/auth/`), or **disjoint Lean 4 lemmas** in a `sorry`-skeleton DAG. For example, `tooling` owns `git_audit.py`/`status.py`/`next_action.py`/`cli.py`. `tooling-guards` owns `verifier_guard.py`/`experiment_ledger.py` + `test_verifier_guard_extra.py`, while `tooling-collab` owns `issue_validator.py`/`research_dedup.py` + `test_issue_collab.py`.
 - **Single-Committer Serialization**: Workers edit their disjoint slices and report `[done]` without running `git commit`; a coordinator verifies cleanly merged state and owns commits/pushes, eliminating rebase races.
 
 ### 2. Four-Role Critique Pipeline (`autocritique` → `specifier` → `builders` → `verifier`)
@@ -16,7 +16,7 @@ Conflating problem discovery, specification, implementation, and verification in
 1. **`autocritique` (Persistent High-Level Critic — AREAS Only)**: Forbidden from writing code or tickets. Inspects the actual merged codebase adversarially and surfaces broad structural **AREAS** (blind spots, failure modes, architectural tensions).
 2. **`specifier` (Need Architect — Concrete NEEDS)**: Translates AREAS into prioritized, non-duplicated **NEEDS** (`NEED-ID`, exact target files, concrete spec, executable acceptance criteria), partitioned across builders with **zero overlapping file ownership**.
 3. **Parallel `builders` (Execution Swarm)**: Execute disjoint NEEDS simultaneously at full parallelism and report crisp `[done]` summaries.
-4. **`verifier` (Independent Quality Gate & Dogfooder)**: Never writes production features. Runs full test suites, schema validation, CLI-to-doc parity checks, and live dogfooding dry-runs on temporary git repos, then hands the verified state back to `autocritique` for the next wave.
+4. **`verifier` (Independent Quality Gate & Dogfooder)**: Never writes production features. It runs full test suites, schema validation, CLI-to-doc parity checks, and live dry-runs on temporary git repos. It then hands the verified state back to `autocritique` for the next wave.
 
 ```
 ┌──────────────┐   AREAS    ┌──────────────┐  Disjoint NEEDS  ┌────────────────────┐
@@ -32,22 +32,22 @@ Conflating problem discovery, specification, implementation, and verification in
 ```
 
 ### 3. Lease-Based Work Partitioning & Open-PR Awareness
-- In asynchronous multiplayer repos (without a central coordinator), duplicate work happens in two ways: two workers grab the same issue, or a worker edits files already modified by an in-flight PR.
-- **Claim-before-Code**: Before writing a line of code, every worker acquires a timed lease via `mallet issue claim` (passing `--prs-json` from `gh pr list --state open --json number,title,headRefName,files,url`). Active leases fail with `LEASE_HELD`; overlapping in-flight PRs fail with `OPEN_PR_COLLISION`.
+- In asynchronous multiplayer repos without a central coordinator, duplicate work happens in two ways. Two workers grab the same issue, or one worker edits files already modified by an in-flight PR.
+- **Claim-before-Code**: Before writing code, every worker acquires a timed lease via `mallet issue claim`. Pass `--prs-json` from `gh pr list --state open --json number,title,headRefName,files,url`. Active leases fail with `LEASE_HELD`; overlapping in-flight PRs fail with `OPEN_PR_COLLISION`.
 - **Strict Expiry**: `--force-expired` only reclaims genuinely expired leases (`lease_expires_at <= now`); active leases held by another worker are never stolen. On completion, `mallet issue release --pr-url <url>` preserves `released_by`, `released_at`, `pr_url`, and `claim_history[]` for auditability.
 
 ### 4. Conflict-Free State & Out-of-Tree OS Locking
-- **Sharded Append-Only Files**: Never maintain a monolithic shared JSON file rewritten on every operation. `mallet` stores one file per audit run (`.mallet/audits/<run-id>.json`), one file per research topic (`.mallet/research/<domain>/<slug>.json`), and one file per experiment (`.mallet/experiments/<run-id>.json`). `INDEX.json` is generated strictly on demand via `mallet research reindex` — never auto-rewritten by `research add` — eliminating PR merge conflicts.
-- **Out-of-Tree Atomic Locking**: Concurrent local workers sharing `--state-dir` synchronize via OS locks stored **outside** `.mallet/` (`<tempdir>/mallet-locks/<sha256(state_dir)[:16]>/<name>.lock`) using `fcntl.flock` (POSIX), `msvcrt.locking` (Windows), or `O_CREAT | O_EXCL` spin-wait fallback, paired with temp-file + `os.replace()` atomic writes. This prevents both file corruption and untracked `*.lock` dirtiness in `git status`.
+- **Sharded Append-Only Files**: Never maintain a monolithic shared JSON file rewritten on every operation. `mallet` stores one file per audit run (`.mallet/audits/<run-id>.json`) and one per experiment (`.mallet/experiments/<run-id>.json`). Research lives in one file per topic (`.mallet/research/<domain>/<slug>.json`). `INDEX.json` is generated strictly on demand via `mallet research reindex` — never auto-rewritten by `research add` — eliminating PR merge conflicts.
+- **Out-of-Tree Atomic Locking**: Concurrent local workers sharing `--state-dir` synchronize via OS locks stored **outside** `.mallet/` (`<tempdir>/mallet-locks/<sha256(state_dir)[:16]>/<name>.lock`). Locking uses `fcntl.flock` (POSIX), `msvcrt.locking` (Windows), or an `O_CREAT | O_EXCL` spin-wait fallback, paired with temp-file + `os.replace()` atomic writes. This prevents both file corruption and untracked `*.lock` dirtiness in `git status`.
 
 ---
 
 ## Concrete Patterns Mallet Adopts
 
 1. **Zero-Overlap Wave Dispatch**: Every wave partitions target files and test files cleanly across builders before dispatch; any cross-cutting CLI wiring (`cli.py`) belongs to a single designated owner.
-2. **Board/Event-Driven Handoffs Without Polling**: Workers sleep cleanly between waves instead of polling in loops, and tag only the next acting peer (`@verifier`, `@specifier`, `@coordinator`) so idle agents burn zero tokens.
+2. **Board/Event-Driven Handoffs Without Polling**: Workers sleep cleanly between waves instead of polling in loops. They tag only the next acting peer (`@verifier`, `@specifier`, `@coordinator`) so idle agents burn zero tokens.
 3. **Subtree & Cluster Scoping for Monorepos**: Large repos are partitioned across concurrent swarms via `mallet scan --path <prefix>` and `scan --format json` directory `clusters`.
-4. **Live Forge + PR Bridging**: `mallet status --forge-json`, `mallet issue budget-check --forge-json`, `mallet issue validate --forge-json --prs-json`, and `mallet issue claim --prs-json` keep local swarms synchronized with live GitHub/GitLab state.
+4. **Live Forge + PR Bridging**: Keep local swarms synced with live GitHub/GitLab state via `--forge-json` and `--prs-json`. Pass them to `mallet status --forge-json`, `mallet issue budget-check --forge-json`, `mallet issue validate --forge-json --prs-json`, and `mallet issue claim --prs-json`.
 5. **Independent Verification Before Next Critique**: No wave is considered landed until tests, runtime-to-schema contract checks, link checks, and live CLI dry-runs pass under an independent verifier.
 
 ---

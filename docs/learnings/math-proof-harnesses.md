@@ -9,13 +9,13 @@ Automated mathematical theorem proving in Lean 4 has converged on a highly struc
 ### 1. Falsify-First Computational Checks
 - Conjectures — and especially newly formalized helper lemmas — are frequently false due to missing edge-case hypotheses (e.g., $n = 0$, empty sets, degenerate boundary conditions, off-by-one bounds).
 - Trying to prove a false statement in Lean burns unbounded tokens.
-- **Falsify First**: Before writing a single proof tactic, execute a fast small-case computational search in Python (e.g., `falsify_starter.py`) over small parameters, boundary cases, and random instances to try to **disprove** the target conjecture and every intermediate helper lemma.
+- **Falsify First**: Before writing a single proof tactic, run a fast small-case computational search in Python (e.g., `falsify_starter.py`). Test small parameters, boundary cases, and random instances to **disprove** the target conjecture and every helper lemma.
 
 ### 2. `sorry`-Skeleton Lemma DAG (Informal Sketch → Formal Architecture)
 - Monolithic 300-line tactic scripts fail catastrophically because Lean's proof state becomes unmanageable and errors cascade.
 - Instead, agents separate **proof architecture** from **local tactic discharge** (the core insight of Aristotle & LeanMarathon):
   1. Write an informal mathematical proof sketch identifying the key intermediate lemmas.
-  2. Formalize the entire theorem and its helper lemmas as a **typechecked Lean 4 skeleton** where every lemma body is `sorry` and the top-level theorem compiles cleanly using those lemmas.
+  2. Formalize the theorem and helper lemmas as a **typechecked Lean 4 skeleton**. Leave each lemma body as `sorry` so the top-level theorem compiles cleanly using those lemmas.
   3. This produces a **Lemma DAG** with well-typed interfaces. Disjoint lemmas in the DAG can be proved **in parallel** by independent swarm workers without merge conflicts.
 
 ### 3. Subgoal-Count Hillclimbing
@@ -23,10 +23,10 @@ Automated mathematical theorem proving in Lean 4 has converged on a highly struc
   $$\text{score} = (\text{remaining\_sorry\_count},\; \text{open\_subgoal\_count})$$
 - **Fast Tactics First**: Attempt cheap, deterministic decision procedures before manual tactic engineering:
   - `simp`, `omega` (linear integer/nat arithmetic), `linarith` / `nlinarith`, `ring`, `norm_num`, `positivity`, `aesop`, `exact?`, `apply?`.
-- **Recursive Decomposition**: If a lemma resists discharge within a small budget (e.g., 5–8 tactic attempts), do not brute-force longer scripts — **split it** into 2–3 smaller `sorry`-stubbed sub-lemmas, check each sub-lemma with a falsification script, and hillclimb the smaller DAG.
+- **Recursive Decomposition**: If a lemma resists discharge within a small budget (e.g., 5–8 tactic attempts), do not brute-force longer scripts. **Split it** into 2–3 smaller `sorry`-stubbed sub-lemmas, check each with a falsification script, and hillclimb the smaller DAG.
 
 ### 4. Kernel Soundness & `#print axioms` Gate
-- A Lean file that compiles with exit code `0` is **not** automatically a valid proof: it could contain `sorry`, custom `axiom` declarations, `native_decide` (which trusts the compiler), or a weakened theorem statement.
+- A Lean file compiling with exit code `0` is **not** automatically a valid proof. It could contain `sorry`, custom `axiom` declarations, `native_decide` (trusting the compiler), or a weakened theorem statement.
 - Every proof must pass a strict **Kernel Soundness Gate**:
   1. Zero `sorry` (and zero `admit`) anywhere in the dependency closure.
   2. Zero compiler warnings (`lake build` clean).
@@ -35,7 +35,7 @@ Automated mathematical theorem proving in Lean 4 has converged on a highly struc
 
 ### 5. Incremental Build Discipline
 - Naïvely running a full `lake build` across a Mathlib project on every tactic tweak wastes minutes per iteration and starves search throughput.
-- During Stage 3 hillclimbing, compile only the isolated lemma file via `lake env lean <file>` with a strict per-attempt timeout (e.g., 30–60s), reserving full `lake build` for the final Stage 4 soundness gate.
+- During Stage 3 hillclimbing, compile only the isolated lemma file via `lake env lean <file>` with a strict per-attempt timeout (e.g., 30–60s). Reserve full `lake build` for the final Stage 4 soundness gate.
 
 ---
 
@@ -43,11 +43,11 @@ Automated mathematical theorem proving in Lean 4 has converged on a highly struc
 
 1. **4-Stage Proof Synthesis Pipeline** (implemented in [mallet-math-proof](../../skills/mallet-math-proof/SKILL.md)):
    - **Stage 1 — Falsify First**: Run [falsify_starter.py](../../templates/math-proof/falsify_starter.py) across small cases and edge cases to catch false conjectures or missing hypotheses before touching Lean.
-   - **Stage 2 — Informal Sketch → Formal Lemma DAG**: Separate immutable `TargetStatement.lean` (definitions + target theorem signature, locked via `mallet verify-lock create`) from mutable `Proof.lean` ([lemma_dag_starter.lean](../../templates/math-proof/lemma_dag_starter.lean)) containing the compiling `sorry`-skeleton.
+   - **Stage 2 — Informal Sketch → Formal Lemma DAG**: Separate immutable `TargetStatement.lean` (definitions + target theorem signature, locked via `mallet verify-lock create`) from mutable `Proof.lean`. Keep the compiling `sorry`-skeleton in `Proof.lean` ([lemma_dag_starter.lean](../../templates/math-proof/lemma_dag_starter.lean)).
    - **Stage 3 — Subgoal Hillclimb**: Monotonically drive `(remaining_sorry_count, open_subgoal_count) -> (0, 0)` using incremental `lake env lean <file>` checks (never full Mathlib rebuilds) with per-attempt timeouts. Fast tactics first; decompose stubborn lemmas; parallelize independent lemmas across swarm workers; log failed tactic strategies in `.mallet/research/math/<slug>.json` `dead_ends[]`.
    - **Stage 4 — Kernel Soundness Gate**: Clean `lake build`, zero `sorry`, `#print axioms <theorem>` audit, and `mallet verify-lock check` confirming `TargetStatement.lean` was untouched.
-2. **Swarm Parallelism Over Disjoint Lemmas**: Because the `sorry`-skeleton defines fixed type signatures for every helper lemma, a coordinator can assign `lemma_1`, `lemma_2`, `lemma_3` to separate workers simultaneously and merge their proofs cleanly.
-3. **Dead-End Tactic Memory**: Failed proof angles (e.g., "induction on `n` gets stuck on cross-terms; need strong induction on `n + k`") are recorded in `.mallet/research/` so fresh Ralph iterations do not repeat doomed proof strategies.
+2. **Swarm Parallelism Over Disjoint Lemmas**: The `sorry`-skeleton fixes exact type signatures for every helper lemma. A coordinator can assign `lemma_1`, `lemma_2`, and `lemma_3` to separate workers simultaneously and merge their proofs cleanly.
+3. **Dead-End Tactic Memory**: Record failed proof angles in `.mallet/research/` (e.g., "induction on `n` gets stuck on cross-terms; need strong induction on `n + k`"). Fresh Ralph iterations do not repeat doomed proof strategies.
 
 ---
 

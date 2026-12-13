@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "campaign_id": "camp-zero-prose-debt-and-report-v2",
+  "title": "Achieve 0 prose-audit issues across all 24 core docs (enforced in CI) and upgrade mallet report with Control Plane v2",
+  "area": "11 remaining docs/learnings/*.md files have 58 over-limit sentences + 1 hedge blocking a repo-wide CI prose gate, and mallet report lacks Ambition Policy and Campaign progress visibility.",
+  "north_star": "Cut all 24 core docs from 58 over-limit sentences and 1 hedge to 0/0 with >=98% meaning retention, enforce prose_audit_oracle.py --fail-on-issues in CI, and add Ambition Policy + Campaign progress to mallet report.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "prose-audit",
+    "architecture",
+    "ci-perf"
+  ],
+  "target_paths": [
+    "docs/learnings",
+    "tools/mallet_cli/report.py",
+    "tests/test_report.py",
+    ".github/workflows/ci.yml"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Tighten 5 learning docs (multi-agent, expanded-domains, formal-verify, math-proof, astra) from 40->0 over-limit and 1->0 hedge",
+      "lens": "prose-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Tightened 5 learning docs (multi-agent, expanded-domains, formal-verify, math-proof, astra) from 40->0 over-limit and 1->0 hedge with 100% meaning retention.",
+      "created_at": "2026-12-13T00:06:51Z",
+      "updated_at": "2026-12-13T00:14:27Z"
+    },
+    {
+      "index": 1,
+      "title": "Tighten remaining 6 learning docs (ambition, ci-opt, security, token-roi, benchmarks, self-dogfooding) from 18->0 over-limit",
+      "lens": "prose-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Tightened remaining 6 learning docs from 18->0 over-limit with 100% meaning retention and wired repo-wide CI prose gate across all 24 core docs.",
+      "created_at": "2026-12-13T00:06:51Z",
+      "updated_at": "2026-12-13T00:14:27Z"
+    },
+    {
+      "index": 2,
+      "title": "Add Active Ambition Policy and Campaign Progress sections to mallet report (JSON, Markdown, HTML) + tests",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added Active Ambition Policy and Campaign Progress sections to mallet report (JSON, Markdown, HTML) + tests, plus strategy-lens parity across all 6 loop/integration wrappers.",
+      "created_at": "2026-12-13T00:06:52Z",
+      "updated_at": "2026-12-13T00:14:28Z"
+    }
+  ],
+  "closed_at": "2026-12-13T00:14:28Z",
+  "close_reason": "All 24 core docs at 0 prose-audit issues enforced in CI, mallet report upgraded with Control Plane v2 + Campaigns, and strategy-lens parity shipped across all 6 wrappers.",
+  "created_at": "2026-12-13T00:06:51Z",
+  "updated_at": "2026-12-13T00:14:28Z"
+}

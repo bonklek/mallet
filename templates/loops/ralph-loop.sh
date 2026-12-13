@@ -16,7 +16,7 @@
 set -euo pipefail
 
 TARGET_REPO="${TARGET_REPO:-$(pwd)}"
-LENS="${LENS:-bug-audit}"
+LENS="${LENS:-${MALLET_LENS:-}}"
 MODE="${MODE:-hybrid}"
 MAX_ITERATIONS="${MAX_ITERATIONS:-10}"
 MAX_CONSECUTIVE_FAILURES="${MAX_CONSECUTIVE_FAILURES:-3}"
@@ -53,6 +53,10 @@ echo "[ralph-loop] Running startup mallet doctor..."
 EXTRA_NEXT_ARGS=()
 if [ -n "$LENSES" ]; then
   EXTRA_NEXT_ARGS+=(--lenses "$LENSES")
+elif [ -n "$LENS" ]; then
+  EXTRA_NEXT_ARGS+=(--lens "$LENS")
+elif [ -z "$STRATEGY" ]; then
+  EXTRA_NEXT_ARGS+=(--lens "bug-audit")
 fi
 if [ -n "$AMBITION" ]; then
   EXTRA_NEXT_ARGS+=(--ambition "$AMBITION")
@@ -83,12 +87,16 @@ fi
 consecutive_failures=0
 current_mode="$MODE"
 
-for ((iter = 1; iter <= MAX_ITERATIONS; iter++)); do
-  echo "=== [ralph-loop] Iteration $iter / $MAX_ITERATIONS (lens=$LENS, mode=$current_mode, ambition=${AMBITION:-default}, strategy=${STRATEGY:-default}, owner=${OWNER:-all}) ==="
+ACTIVE_LENS_LABEL="${LENSES:-${LENS:-${STRATEGY:+strategy:$STRATEGY}}}"
+ACTIVE_LENS_LABEL="${ACTIVE_LENS_LABEL:-bug-audit}"
 
-  NEXT_JSON="$("${MALLET_CMD[@]}" next --lens "$LENS" --mode "$current_mode" --repo "$TARGET_REPO" ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} ${EXTRA_NEXT_ARGS[@]+"${EXTRA_NEXT_ARGS[@]}"} --format json)"
+for ((iter = 1; iter <= MAX_ITERATIONS; iter++)); do
+  echo "=== [ralph-loop] Iteration $iter / $MAX_ITERATIONS (lens=$ACTIVE_LENS_LABEL, mode=$current_mode, ambition=${AMBITION:-default}, strategy=${STRATEGY:-default}, owner=${OWNER:-all}) ==="
+
+  NEXT_JSON="$("${MALLET_CMD[@]}" next --mode "$current_mode" --repo "$TARGET_REPO" ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} ${EXTRA_NEXT_ARGS[@]+"${EXTRA_NEXT_ARGS[@]}"} --format json)"
   ACTION="$(python3 -c 'import json,sys; print(json.loads(sys.stdin.read()).get("action", "stop"))' <<< "$NEXT_JSON")"
-  echo "[ralph-loop] mallet next -> action=$ACTION"
+  SELECTED_LENS="$(python3 -c 'import json,sys; print(json.loads(sys.stdin.read()).get("lens", ""))' <<< "$NEXT_JSON")"
+  echo "[ralph-loop] mallet next -> action=$ACTION, lens=$SELECTED_LENS"
 
   if [ "$ACTION" = "stop" ] || [ "$ACTION" = "done" ]; then
     echo "[ralph-loop] Queue exhausted or stop condition reached. Exiting cleanly."

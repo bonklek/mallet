@@ -8,7 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MALLET_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 TARGET_REPO="${TARGET_REPO:-$(pwd)}"
-LENS="${LENS:-bug-audit}"
+LENS="${LENS:-${MALLET_LENS:-}}"
 LENSES="${LENSES:-}"
 MIN_LENS_VERSION="${MIN_LENS_VERSION:-}"
 AMBITION="${MALLET_AMBITION:-}"
@@ -186,8 +186,10 @@ STATUS_EXTRA_ARGS=()
 NEXT_EXTRA_ARGS=()
 if [ -n "$LENSES" ]; then
   NEXT_EXTRA_ARGS+=(--lenses "$LENSES")
-else
+elif [ -n "$LENS" ]; then
   NEXT_EXTRA_ARGS+=(--lens "$LENS")
+elif [ -z "$STRATEGY" ]; then
+  NEXT_EXTRA_ARGS+=(--lens "bug-audit")
 fi
 if [ -n "$MIN_LENS_VERSION" ]; then
   NEXT_EXTRA_ARGS+=(--min-lens-version "$MIN_LENS_VERSION")
@@ -248,7 +250,8 @@ PROMPT_FILE="$TMP_DIR/astra-prompt.md"
 echo "=== [mallet-astra] Preflight: mallet doctor (repo=$TARGET_REPO) ==="
 "${MALLET_CMD[@]}" doctor --repo "$TARGET_REPO" ${STATE_ARGS[@]+"${STATE_ARGS[@]}"}
 
-ACTIVE_LENS_LABEL="${LENSES:-$LENS}"
+ACTIVE_LENS_LABEL="${LENSES:-${LENS:-${STRATEGY:+strategy:$STRATEGY}}}"
+ACTIVE_LENS_LABEL="${ACTIVE_LENS_LABEL:-bug-audit}"
 echo "=== [mallet-astra] Seeding persistent-mode run (lens=$ACTIVE_LENS_LABEL, mode=$MODE, deadline=${DEADLINE_SECONDS}s, max_pivots=$MAX_PIVOTS) ==="
 
 "${MALLET_CMD[@]}" status \
@@ -265,8 +268,9 @@ echo "=== [mallet-astra] Seeding persistent-mode run (lens=$ACTIVE_LENS_LABEL, m
   --format json > "$NEXT_JSON_FILE"
 
 ACTION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("action", "stop"))' "$NEXT_JSON_FILE")"
+SELECTED_LENS="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("lens", ""))' "$NEXT_JSON_FILE")"
 REASON="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("reason", ""))' "$NEXT_JSON_FILE")"
-echo "[mallet-astra] mallet next -> action=$ACTION ($REASON)"
+echo "[mallet-astra] mallet next -> action=$ACTION, lens=$SELECTED_LENS ($REASON)"
 
 if [ "$ACTION" = "stop" ] || [ "$ACTION" = "done" ]; then
   echo "[mallet-astra] Stop condition reached. Exiting cleanly."

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "run_id": "20261213-prose-audit-f0d1ce",
+  "lens": "prose-audit",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T00:14:30Z",
+  "head_commit": "e862b5d44921aef8a900f49c44adab70d51b091a",
+  "files": {
+    "docs/learnings/ambition-and-work-generation.md": "4948c4a7385e1f4e5bcc3c8c286c52476a3eeb95",
+    "docs/learnings/astra-persistent-mode.md": "0f4901d8b928affc0c908df68a6aefddacb09797",
+    "docs/learnings/benchmarks-and-evals.md": "e38044dbbb59b0de34a52ad42b55bfe3a55718b9",
+    "docs/learnings/ci-optimization.md": "ebaac9c415cd1ae6b0c1e5bcdf38e156237a1b51",
+    "docs/learnings/expanded-domains.md": "025a549d7a32d475c3d60892c22f1da627025247",
+    "docs/learnings/formal-verification.md": "e61e1edbba96f21e6c68c096d9346feda3cbbcfa",
+    "docs/learnings/math-proof-harnesses.md": "395f44048b82cf5a3768affcd577b2f515ddeb63",
+    "docs/learnings/multi-agent-coordination.md": "3f1257d90f7eefdf45427d685344dfa62dde70b7",
+    "docs/learnings/security-and-sandboxing.md": "a9286b1611728fdddd1006acc89da23d0ff977db",
+    "docs/learnings/self-dogfooding-report.md": "c69428d8e702098c9869f2b302304b354fe19896",
+    "docs/learnings/token-roi-and-stopping.md": "20f53d493a81fc4ab76920663b05a969182fbdeb"
+  },
+  "findings_summary": "Achieved 0 prose-audit issues across all 24 core docs (897 sentences) and enforced CI gate"
+}

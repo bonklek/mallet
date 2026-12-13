@@ -1,6 +1,6 @@
 # Learnings: Ambition, Work Generation & Anti-Triviality (`Autocritique → Campaign → Impact Floor`)
 
-Left to default file-by-file scanning, autonomous coding swarms reliably degenerate into **low-ROI nitpicking**: renaming variables, adding redundant defensive checks, or squeezing 0.8% out of a cold helper function while a 10x architectural, algorithmic, or reliability win sits untouched. Raising agent ambition from 1% lint to 10x structural improvements requires **explicit zoom-out phases, persistent multi-step campaigns, and a hard anti-triviality floor**.
+Left to default file-by-file scanning, autonomous coding swarms reliably degenerate into **low-ROI nitpicking**. They rename variables, add redundant defensive checks, or squeeze 0.8% out of a cold helper function while a 10x architectural, algorithmic, or reliability win sits untouched. Raising agent ambition from 1% lint to 10x structural improvements requires **explicit zoom-out phases, persistent multi-step campaigns, and a hard anti-triviality floor**.
 
 ---
 
@@ -8,7 +8,7 @@ Left to default file-by-file scanning, autonomous coding swarms reliably degener
 
 ### Why File-Level Autonomous Loops Collapse Into Marginal Nits
 1. **Local-Scope Anchoring**: Handing a fresh-context worker a single file from `mallet scan` shrinks its hypothesis space to that file's AST. Cross-subsystem bottlenecks (wrong data representation, missing caching layer, serialized CI DAG, unverified protocol invariant) are invisible from inside one leaf module.
-2. **Easy-Win Bias (Verification Path of Least Resistance)**: In a Ralph loop rewarded for "clean commit + passing tests," a trivial 5-line nit completes in 1 turn with near-zero risk, whereas a subsystem-wide improvement takes 4–6 coordinated PRs and requires real design thought. Without a structural floor, greedy agents gravitate toward the cheapest passing diff.
+2. **Easy-Win Bias (Verification Path of Least Resistance)**: In a Ralph loop rewarded for "clean commit + passing tests," a trivial 5-line nit completes in 1 turn with near-zero risk. By contrast, a subsystem-wide improvement takes 4–6 coordinated PRs and requires real design thought. Without a structural floor, greedy agents gravitate toward the cheapest passing diff.
 3. **Missing North-Star Continuity**: Without a durable multi-PR objective on disk, every fresh iteration starts from scratch and invents a disconnected micro-task instead of compounding toward a breakthrough outcome.
 
 ### The Three-Stage High-Ambition Loop
@@ -39,13 +39,13 @@ Left to default file-by-file scanning, autonomous coding swarms reliably degener
 ## Concrete Patterns Mallet Adopts
 
 1. **Automated Strategic Profiling (`mallet autocritique` + `mallet-autocritique`)**:
-   - Strictly separates **high-level opportunity discovery** from coding. `mallet autocritique --repo <target>` deterministically computes stack/monorepo/oracle detection, subsystem leverage rollups (LOC, 90d churn, monoliths ≥ 500 LOC, uncovered lenses), single-pass git co-change coupling pairs, and 3–5 concrete candidate **AREAS** with ready-to-run `mallet campaign init` commands (also embedded as `details.strategic_dossier` inside `mallet next --ambition high|moonshot`).
+   - Strictly separates **high-level opportunity discovery** from coding. `mallet autocritique --repo <target>` deterministically computes stack/monorepo/oracle detection, subsystem leverage rollups (LOC, 90d churn, monoliths ≥ 500 LOC, uncovered lenses), and single-pass git co-change coupling pairs. It emits 3–5 concrete candidate **AREAS** with ready-to-run `mallet campaign init` commands (also embedded as `details.strategic_dossier` inside `mallet next --ambition high|moonshot`).
 2. **Persistent Multi-Step Campaigns (`mallet campaign`)**:
    - Stored atomically in `.mallet/campaigns/<campaign-id>.json` (schema: [campaign.schema.json](../../schemas/campaign.schema.json)) and surfaced in `mallet status`.
-   - Captures `title`, `area`, measurable `north_star`, `impact_tier` (`breakthrough | major | incremental`), `blast_radius` (`repo | subsystem | file`), `lenses[]`, `target_paths[]`, and ordered `milestones[]` (each with its own `lens`, executable `verify_cmd`, `issue_ref`, `status`, `pr_url`, and `outcome`).
+   - Captures `title`, `area`, measurable `north_star`, `impact_tier` (`breakthrough | major | incremental`), `blast_radius` (`repo | subsystem | file`), `lenses[]`, and `target_paths[]`. It also tracks ordered `milestones[]` (each with its own `lens`, executable `verify_cmd`, `issue_ref`, `status`, `pr_url`, and `outcome`).
    - Preserves **Ralph hygiene** without sacrificing ambition: the *campaign* is multi-PR and repo-wide, while each *milestone* remains a bounded, verifiable single-turn unit of work.
 3. **4-Tier Mechanical Ambition Ladder, Strategy Profiles & Per-Path Overlays (`mallet ambition`)**:
-   - Rather than a binary switch, Mallet compiles **4 ambition tiers** (`conservative | standard | high | moonshot`), **5 orthogonal strategy profiles** (`balanced | speed | hardening | modernize | cost`), **risk envelopes** (`allow_public_api_break`, `allow_schema_migration`, `allow_new_dependencies`, `max_files_per_pr`, `required_gates`), and **glob-keyed monorepo `path_policies`** into concrete mechanical gates (see [config-reference.md](../config-reference.md)):
+   - Rather than a binary switch, Mallet compiles **4 ambition tiers** (`conservative | standard | high | moonshot`) and **5 orthogonal strategy profiles** (`balanced | speed | hardening | modernize | cost`). It combines them with **risk envelopes** (`allow_public_api_break`, `allow_schema_migration`, `allow_new_dependencies`, `max_files_per_pr`, `required_gates`) and **glob-keyed monorepo `path_policies`** into concrete mechanical gates (see [config-reference.md](../config-reference.md)):
      - **`require_quantified_north_star`**: `campaign init` fails closed with `NORTH_STAR_NOT_QUANTIFIED` if `--north-star` lacks a numeric, comparative, or zero-defect target.
      - **`min_impact_tier` & `min_blast_radius`**: enforced fail-closed across `campaign init` (`CAMPAIGN_IMPACT_TOO_LOW`, `CAMPAIGN_BLAST_RADIUS_TOO_NARROW`), `issue create`/`validate` (`ISSUE_TOO_MARGINAL`, `ISSUE_BLAST_RADIUS_TOO_NARROW`), `autocritique` AREA filtering, and `next` campaign/issue selection.
      - **`min_churn_90d` & `prioritize_lenses`**: skips cold `never_audited` files and reorders lens queues by tier and strategy.

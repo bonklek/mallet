@@ -1,14 +1,14 @@
 # Learnings: Astra Persistent Mode (Bounded-Deadline Deep Autonomy)
 
-Astra persistent reasoning (exemplified by long-horizon persistent reasoning modes such as GPT-6.3 Astra) complements stateless Ralph loops. Where Ralph excels at clean, high-throughput, single-file/single-task sweeps, **persistent mode** excels at hard, multi-file, non-obvious engineering and research problems that require sustained hypothesis refinement, assumption questioning, and disciplined pivoting within a bounded budget.
+Astra persistent reasoning (exemplified by long-horizon persistent reasoning modes such as GPT-6.3 Astra) complements stateless Ralph loops. Ralph excels at clean, high-throughput, single-file/single-task sweeps. **Persistent mode** excels at hard, multi-file engineering and research problems needing sustained hypothesis refinement, assumption questioning, and disciplined pivoting within a bounded budget.
 
 ---
 
 ## Core Mechanism & Mental Model
 
 - **Bounded-Deadline Autonomy**: The agent operates within an explicit wall-clock, iteration, or token deadline (e.g., 15 iterations or 30 minutes per hypothesis). Deadlines prevent both premature surrender ("I tried one thing and gave up") and sunk-cost spirals ("I spent 4 hours tweaking a doomed approach").
-- **Assumption-Questioning Trial-and-Error**: Rather than blindly patching symptoms, persistent mode explicitly lists the assumptions underlying the current design or failure, designs fast falsifying probes to test each assumption, and updates its mental model when reality contradicts expectation.
-- **Explicit Pivot Triggers**: The agent tracks *information gain* per step, not just activity. If `K` consecutive attempts produce zero new diagnostic signal or zero metric movement, it triggers a structured pivot: step up one abstraction level, inspect prior art, or switch representation.
+- **Assumption-Questioning Trial-and-Error**: Rather than blindly patching symptoms, persistent mode explicitly lists the assumptions behind the current design or failure. It designs fast falsifying probes for each assumption and updates its mental model when reality contradicts expectation.
+- **Explicit Pivot Triggers**: The agent tracks *information gain* per step, not only activity. If `K` consecutive attempts produce zero new diagnostic signal or zero metric movement, trigger a structured pivot. Step up one abstraction level, inspect prior art, or switch representation.
 - **Working Hypothesis Tree**: Maintains a compact internal/external ledger of `(hypothesis -> probe -> result -> updated belief)` so trial-and-error converges rather than meandering.
 
 ### When to Use Ralph Mode vs. Astra Persistent Mode
@@ -26,10 +26,10 @@ Astra persistent reasoning (exemplified by long-horizon persistent reasoning mod
 1. **Bounded-Budget Escalation Ladder (3-Tier Plateau Protocol)**:
    Every `mallet` hillclimbing skill enforces a strict pivot protocol instead of letting an agent loop forever:
    - **Tier 1 (Local refinement, bounded to `N` attempts)**: Profile/probe, question assumptions, test targeted hypotheses.
-   - **Tier 2 (Prior-art & architectural pivot)**: If `N` attempts yield no win, invoke `mallet-prior-art` to research external algorithms, papers, or reference implementations, and branch an isolated "island" to test a radically different approach.
-   - **Tier 3 (Clean stop & knowledge capture)**: If the pivot also fails within budget, revert cleanly, append all failed approaches + commit SHAs + failure reasons to `.mallet/research/` `dead_ends[]`, and yield to the next task or mode.
-2. **Falsify-First Probes**: Before committing to a 500-line rewrite or a complex formal proof, persistent mode runs a cheap 10-line falsification probe (a microbenchmark, a minimal reproducer, or a small-case Python check in `mallet-math-proof`) to validate the core assumption.
-3. **Checkpoint-Before-Pivot**: Whenever persistent reasoning pivots to a new hypothesis — or approaches context saturation — it flushes its findings into `.mallet/research/<domain>/<slug>.json` so a fresh Ralph context can resume seamlessly without losing the hard-won insight.
+   - **Tier 2 (Prior-art & architectural pivot)**: If `N` attempts yield no win, invoke `mallet-prior-art` to research external algorithms, papers, or reference implementations. Branch an isolated "island" to test a radically different approach.
+   - **Tier 3 (Clean stop & knowledge capture)**: If the pivot also fails within budget, revert cleanly and log failed approaches in `.mallet/research/` `dead_ends[]`. Include commit SHAs and failure reasons, then yield to the next task or mode.
+2. **Falsify-First Probes**: Before committing to a 500-line rewrite or complex formal proof, persistent mode runs a cheap 10-line falsification probe. A microbenchmark, minimal reproducer, or small-case Python check (`mallet-math-proof`) validates the core assumption first.
+3. **Checkpoint-Before-Pivot**: Whenever persistent reasoning pivots to a new hypothesis or approaches context saturation, flush findings into `.mallet/research/<domain>/<slug>.json`. A fresh Ralph context can then resume seamlessly without losing the hard-won insight.
 
 ---
 
