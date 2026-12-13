@@ -26,6 +26,13 @@ VALID_S_CURVE_PHASES: tuple[str, ...] = (
     "insufficient_history",
 )
 
+VALID_TELEMETRY_OUTCOMES: tuple[str, ...] = (
+    "verified_win",
+    "abstained_negative",
+    "measurement_only",
+    "failed",
+)
+
 
 def _telemetry_path(resolved_state: Path) -> Path:
     return resolved_state / "meta" / "telemetry.jsonl"
@@ -46,6 +53,9 @@ def record_telemetry_event(
     substrate_hits: list[str] | None = None,
     milestone_index: int | None = None,
     notes: str = "",
+    outcome: str | None = None,
+    review_revisions: int = 0,
+    ci_attempts: int = 1,
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Append one validated telemetry event to <state_dir>/meta/telemetry.jsonl and return it."""
@@ -79,6 +89,20 @@ def record_telemetry_event(
     clean_verify = _opt_nonneg_float(verify_sec, "verify_sec")
     if isinstance(attempts, bool) or not isinstance(attempts, int) or attempts < 1:
         raise ValueError(f"attempts must be an integer >= 1, got {attempts!r}")
+    if isinstance(review_revisions, bool) or not isinstance(review_revisions, int) or review_revisions < 0:
+        raise ValueError(f"review_revisions must be an integer >= 0, got {review_revisions!r}")
+    if isinstance(ci_attempts, bool) or not isinstance(ci_attempts, int) or ci_attempts < 1:
+        raise ValueError(f"ci_attempts must be an integer >= 1, got {ci_attempts!r}")
+    if outcome is None:
+        resolved_outcome = "verified_win" if verified_win else "failed"
+        resolved_verified_win = verified_win
+    else:
+        if not isinstance(outcome, str) or outcome.strip() not in VALID_TELEMETRY_OUTCOMES:
+            raise ValueError(
+                f"outcome must be one of {VALID_TELEMETRY_OUTCOMES}, got {outcome!r}"
+            )
+        resolved_outcome = outcome.strip()
+        resolved_verified_win = resolved_outcome == "verified_win"
     clean_tokens = _opt_nonneg_int(tokens_used, "tokens_used")
     clean_ms_idx = _opt_nonneg_int(milestone_index, "milestone_index")
 
@@ -99,11 +123,14 @@ def record_telemetry_event(
         "recorded_at": utc_now_iso(),
         "campaign_id": campaign_id.strip(),
         "lens": lens.strip(),
-        "verified_win": verified_win,
+        "verified_win": resolved_verified_win,
+        "outcome": resolved_outcome,
         "first_pass": first_pass,
         "wall_clock_sec": clean_wall,
         "verify_sec": clean_verify,
         "attempts": attempts,
+        "review_revisions": review_revisions,
+        "ci_attempts": ci_attempts,
         "rework_within_48h": rework_within_48h,
         "tokens_used": clean_tokens,
         "substrate_hits": clean_hits,
@@ -178,6 +205,7 @@ def _summarize_telemetry(
     recent_window_size: int = 5,
 ) -> dict[str, Any]:
     count = len(events)
+    empty_outcomes = {k: 0 for k in VALID_TELEMETRY_OUTCOMES}
     if count == 0:
         return {
             "event_count": 0,
@@ -187,7 +215,35 @@ def _summarize_telemetry(
             "substrate_leverage_ratio": None,
             "recent_slope_b": None,
             "recent_window_size": 0,
+            "outcome_counts": empty_outcomes,
+            "median_review_revisions": None,
+            "median_ci_attempts": None,
         }
+
+    outcome_counts = dict(empty_outcomes)
+    for e in events:
+        raw_out = e.get("outcome")
+        if isinstance(raw_out, str) and raw_out in outcome_counts:
+            outcome_counts[raw_out] += 1
+        elif e.get("verified_win") is True:
+            outcome_counts["verified_win"] += 1
+        else:
+            outcome_counts["failed"] += 1
+
+    review_revs = [
+        int(e["review_revisions"])
+        for e in events
+        if isinstance(e.get("review_revisions"), int)
+        and not isinstance(e.get("review_revisions"), bool)
+        and e["review_revisions"] >= 0
+    ]
+    ci_atts = [
+        int(e["ci_attempts"])
+        for e in events
+        if isinstance(e.get("ci_attempts"), int)
+        and not isinstance(e.get("ci_attempts"), bool)
+        and e["ci_attempts"] >= 1
+    ]
 
     first_pass_wins = sum(1 for e in events if e.get("verified_win") is True and e.get("first_pass") is True)
     wall_clocks = [
@@ -231,6 +287,9 @@ def _summarize_telemetry(
         "substrate_leverage_ratio": round(hit_events / count, 4),
         "recent_slope_b": recent_slope_b,
         "recent_window_size": len(recent_costs),
+        "outcome_counts": outcome_counts,
+        "median_review_revisions": round(float(statistics.median(review_revs)), 3) if review_revs else None,
+        "median_ci_attempts": round(float(statistics.median(ci_atts)), 3) if ci_atts else None,
     }
 
 

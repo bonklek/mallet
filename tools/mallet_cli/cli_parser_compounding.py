@@ -110,6 +110,9 @@ def register_compounding_subparsers(
         help="Reusable substrate artifact hit (research/lock/oracle/skill, repeatable).",
     )
     p_meta_rec.add_argument("--milestone-index", type=int, default=None, help="Optional zero-based milestone index.")
+    p_meta_rec.add_argument("--outcome", choices=("verified_win", "abstained_negative", "measurement_only", "failed"), default=None, help="Optional structured iteration outcome.")
+    p_meta_rec.add_argument("--review-revisions", type=int, default=None, help="Optional number of review revisions.")
+    p_meta_rec.add_argument("--ci-attempts", type=int, default=None, help="Optional number of CI attempts.")
     p_meta_rec.add_argument("--notes", default="", help="Optional short notes.")
     add_common_state_args(p_meta_rec)
 
@@ -419,6 +422,8 @@ def register_compounding_subparsers(
         default=3,
         help="Consecutive stalled heartbeats before recommending retirement (default: 3).",
     )
+    p_ros_reg.add_argument("--campaign-id", default="", help="Optional campaign ID owned by this worker.")
+    p_ros_reg.add_argument("--milestone-index", type=int, default=None, help="Optional zero-based campaign milestone index.")
     add_common_state_args(p_ros_reg)
 
     p_ros_hb = roster_sub.add_parser("heartbeat", help="Record a worker heartbeat and update hysteresis stall counter.")
@@ -467,6 +472,10 @@ def register_compounding_subparsers(
     p_ros_rv.add_argument("--verdict", choices=("approved", "changes_requested"), required=True)
     p_ros_rv.add_argument("--artifact-digest", default="", help="Optional artifact SHA-256 digest to verify.")
     p_ros_rv.add_argument("--notes", default="", help="Optional concise review notes.")
+    p_ros_rv.add_argument("--execution-scope", default="", help="Optional execution scope (e.g. synthetic, offline, release).")
+    p_ros_rv.add_argument("--static-verdict", choices=("", "safe", "unsafe"), default="", help="Optional static verdict (safe|unsafe).")
+    p_ros_rv.add_argument("--receipt-digest", default="", help="Optional execution receipt command digest.")
+    p_ros_rv.add_argument("--row-count", type=int, default=None, help="Optional execution receipt row count.")
     add_common_state_args(p_ros_rv)
 
     # mallet goal
@@ -516,6 +525,12 @@ def register_compounding_subparsers(
         type=int,
         default=60,
         help="Per-criterion shell check timeout in seconds (default: 60).",
+    )
+    p_goal_chk.add_argument(
+        "--require-satisfied",
+        action="store_true",
+        default=False,
+        help="Exit with status code 1 unless goal status is 'satisfied'.",
     )
     add_common_state_args(p_goal_chk)
 

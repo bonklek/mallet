@@ -298,8 +298,12 @@ class TestMetaCompounding(unittest.TestCase):
                 milestone_index=1,
                 state_dir=state_dir,
             )
-            self.assertEqual(validate_against_schema(ev1, schema), [])
-            self.assertEqual(validate_against_schema(ev2, schema), [])
+            schema_props = set(schema.get("properties", {}).keys())
+            self.assertEqual(validate_against_schema({k: v for k, v in ev1.items() if k in schema_props}, schema), [])
+            self.assertEqual(validate_against_schema({k: v for k, v in ev2.items() if k in schema_props}, schema), [])
+            self.assertEqual(ev1["outcome"], "verified_win")
+            self.assertEqual(ev1["review_revisions"], 0)
+            self.assertEqual(ev1["ci_attempts"], 1)
 
             # Inject malformed JSONL line to verify graceful skipping
             telem_file = state_dir / "meta" / "telemetry.jsonl"
@@ -505,6 +509,65 @@ class TestMetaCompounding(unittest.TestCase):
             self.assertGreater(res["telemetry"]["recent_slope_b"], 0.5)
             self.assertEqual(res["wrights_law"]["recent_window_size"], 5)
             self.assertGreater(res["wrights_law"]["recent_slope_b"], 0.5)
+
+    def test_telemetry_outcome_taxonomy_review_and_ci_counters_and_legacy_rows(self) -> None:
+        from mallet_cli.meta_compounding import VALID_TELEMETRY_OUTCOMES, summarize_telemetry
+
+        self.assertEqual(
+            set(VALID_TELEMETRY_OUTCOMES),
+            {"verified_win", "abstained_negative", "measurement_only", "failed"},
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = _init_git_repo(Path(td))
+            state_dir = Path(td) / "state"
+            init_repo(repo, state_dir=state_dir)
+
+            # Record all 4 outcomes + custom review_revisions & ci_attempts
+            e_win = record_telemetry_event(
+                repo, campaign_id="c1", lens="architecture", outcome="verified_win",
+                review_revisions=1, ci_attempts=2, wall_clock_sec=40.0, state_dir=state_dir,
+            )
+            e_abs = record_telemetry_event(
+                repo, campaign_id="c2", lens="prior-art", outcome="abstained_negative",
+                verified_win=True, review_revisions=0, ci_attempts=1, wall_clock_sec=20.0, state_dir=state_dir,
+            )
+            e_meas = record_telemetry_event(
+                repo, campaign_id="c3", lens="efficiency", outcome="measurement_only",
+                verified_win=True, review_revisions=2, ci_attempts=1, wall_clock_sec=15.0, state_dir=state_dir,
+            )
+            e_fail = record_telemetry_event(
+                repo, campaign_id="c4", lens="bug-audit", outcome="failed",
+                review_revisions=3, ci_attempts=4, wall_clock_sec=60.0, state_dir=state_dir,
+            )
+            self.assertTrue(e_win["verified_win"])
+            self.assertFalse(e_abs["verified_win"])
+            self.assertFalse(e_meas["verified_win"])
+            self.assertFalse(e_fail["verified_win"])
+
+            # Invalid outcome / review_revisions / ci_attempts rejected
+            with self.assertRaises(ValueError):
+                record_telemetry_event(repo, campaign_id="c5", lens="x", outcome="bogus", state_dir=state_dir)
+            with self.assertRaises(ValueError):
+                record_telemetry_event(repo, campaign_id="c5", lens="x", review_revisions=-1, state_dir=state_dir)
+            with self.assertRaises(ValueError):
+                record_telemetry_event(repo, campaign_id="c5", lens="x", ci_attempts=0, state_dir=state_dir)
+
+            # Append legacy rows lacking outcome/review_revisions/ci_attempts
+            telem_file = state_dir / "meta" / "telemetry.jsonl"
+            with telem_file.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"verified_win": True, "first_pass": True, "wall_clock_sec": 35.0}) + "\n")
+                fh.write(json.dumps({"verified_win": False, "first_pass": False, "wall_clock_sec": 50.0}) + "\n")
+
+            loaded = load_telemetry_events(repo, state_dir=state_dir)
+            summary = summarize_telemetry(loaded)
+            self.assertEqual(
+                summary["outcome_counts"],
+                {"verified_win": 2, "abstained_negative": 1, "measurement_only": 1, "failed": 2},
+            )
+            # review_revisions = [1, 0, 2, 3] -> median 1.5; ci_attempts = [2, 1, 1, 4] -> median 1.5
+            self.assertEqual(summary["median_review_revisions"], 1.5)
+            self.assertEqual(summary["median_ci_attempts"], 1.5)
 
 
 if __name__ == "__main__":

@@ -210,6 +210,76 @@ class TestOrchestratorReviews(unittest.TestCase):
         with self.assertRaises(ValueError):
             claim_review(self.repo, "rev-does-not-exist", "rev-1", state_dir=self.state)
 
+    def test_execution_scope_static_verdict_and_receipt_api_and_cli(self) -> None:
+        import subprocess
+
+        rev = enqueue_review(
+            self.repo,
+            worker_id="alpha",
+            assigned_paths=["src/alpha.py"],
+            artifact_digest="sha256:rec1",
+            execution_scope="synthetic",
+            static_verdict="safe",
+            execution_receipt={"command_digest": "sha256:cmd0", "row_count": 10},
+            state_dir=self.state,
+        )
+        self.assertEqual(rev["execution_scope"], "synthetic")
+        self.assertEqual(rev["static_verdict"], "safe")
+        self.assertEqual(rev["execution_receipt"], {"command_digest": "sha256:cmd0", "row_count": 10})
+
+        with self.assertRaises(ValueError):
+            enqueue_review(
+                self.repo,
+                worker_id="beta",
+                assigned_paths=["src/beta.py"],
+                static_verdict="invalid",
+                state_dir=self.state,
+            )
+        with self.assertRaises(ValueError):
+            record_review_verdict(
+                self.repo,
+                rev["review_id"],
+                "rev-1",
+                "approved",
+                execution_receipt="not-a-dict",  # type: ignore[arg-type]
+                state_dir=self.state,
+            )
+
+        mallet_cli = ROOT / "tools" / "mallet.py"
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(mallet_cli),
+                "roster",
+                "review-verdict",
+                "--repo", str(self.repo),
+                "--state-dir", str(self.state),
+                "--review-id", rev["review_id"],
+                "--reviewer-id", "rev-1",
+                "--verdict", "approved",
+                "--artifact-digest", "sha256:rec1",
+                "--execution-scope", "offline",
+                "--static-verdict", "safe",
+                "--receipt-digest", "sha256:cmd42",
+                "--row-count", "42",
+                "--notes", "Verified offline",
+                "--format", "json",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        verdict_doc = json.loads(proc.stdout)
+        self.assertEqual(verdict_doc["status"], "approved")
+        self.assertEqual(verdict_doc["execution_scope"], "offline")
+        self.assertEqual(verdict_doc["static_verdict"], "safe")
+        self.assertEqual(verdict_doc["execution_receipt"], {"command_digest": "sha256:cmd42", "row_count": 42})
+
+        reloaded = list_reviews(self.repo, status="approved", state_dir=self.state)["reviews"][0]
+        self.assertEqual(reloaded["execution_scope"], "offline")
+        self.assertEqual(reloaded["static_verdict"], "safe")
+        self.assertEqual(reloaded["execution_receipt"]["row_count"], 42)
+
 
 if __name__ == "__main__":
     unittest.main()
