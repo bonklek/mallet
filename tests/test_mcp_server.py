@@ -47,6 +47,7 @@ EXPECTED_TOOL_NAMES = {
     "mallet_graph_context",
     "mallet_playbook_verify",
     "mallet_verify_changed",
+    "mallet_evolve_frontier",
 }
 
 
@@ -87,12 +88,12 @@ class TestMcpServerUnit(unittest.TestCase):
         ping_res = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "ping"})
         self.assertEqual(ping_res, {"jsonrpc": "2.0", "id": 2, "result": {}})
 
-        # tools/list exposes all 18 tools with valid object schemas
+        # tools/list exposes all 19 tools with valid object schemas
         self.assertIs(handle_message, handle_jsonrpc_message)
         list_res = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
         assert list_res is not None
         tools = list_res["result"]["tools"]
-        self.assertEqual(len(tools), 18)
+        self.assertEqual(len(tools), 19)
         self.assertEqual({t["name"] for t in tools}, EXPECTED_TOOL_NAMES)
         for td in tools:
             self.assertEqual(td["inputSchema"]["type"], "object")
@@ -115,6 +116,9 @@ class TestMcpServerUnit(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             repo = _make_git_repo(Path(td))
             init_repo(repo)
+            from mallet_cli.evolve import init_evolve_archive
+
+            init_evolve_archive(repo=repo, run_id="ev-stdio", target_artifact="src/app.py")
             add_research_entry(
                 entry_id="perf/cache-test",
                 repo=repo,
@@ -138,6 +142,13 @@ class TestMcpServerUnit(unittest.TestCase):
                 title="Wire full-loop MCP tools",
                 lens="architecture",
                 repo=repo,
+            )
+            from mallet_cli.evolve import init_evolve_archive
+
+            init_evolve_archive(
+                repo=repo,
+                run_id="ev-mcp-unit",
+                target_artifact="src/app.py",
             )
 
             cases = [
@@ -211,6 +222,10 @@ class TestMcpServerUnit(unittest.TestCase):
                     "mallet_verify_changed",
                     {"repo": str(repo), "files": ["src/app.py"], "dry_run": True},
                 ),
+                (
+                    "mallet_evolve_frontier",
+                    {"repo": str(repo), "run_id": "ev-mcp-unit"},
+                ),
             ]
             self.assertEqual({name for name, _ in cases}, EXPECTED_TOOL_NAMES)
 
@@ -238,6 +253,7 @@ class TestMcpServerUnit(unittest.TestCase):
             self.assertTrue(parsed_by_tool["mallet_playbook_verify"]["ok"])
             self.assertTrue(parsed_by_tool["mallet_verify_changed"]["ok"])
             self.assertTrue(parsed_by_tool["mallet_verify_changed"]["dry_run"])
+            self.assertEqual(parsed_by_tool["mallet_evolve_frontier"]["run_id"], "ev-mcp-unit")
 
             # Unknown tool returns structured isError=True
             unk = call_tool("mallet_does_not_exist", {})
@@ -260,6 +276,9 @@ class TestMcpServerSubprocessStdio(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             repo = _make_git_repo(Path(td))
             init_repo(repo)
+            from mallet_cli.evolve import init_evolve_archive
+
+            init_evolve_archive(repo=repo, run_id="ev-stdio", target_artifact="src/app.py")
 
             requests = [
                 json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}),
@@ -395,6 +414,17 @@ class TestMcpServerSubprocessStdio(unittest.TestCase):
                 json.dumps(
                     {
                         "jsonrpc": "2.0",
+                        "id": 86,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "mallet_evolve_frontier",
+                            "arguments": {"repo": str(repo), "run_id": "ev-stdio"},
+                        },
+                    }
+                ),
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
                         "id": 9,
                         "method": "tools/call",
                         "params": {"name": "mallet_unknown_tool", "arguments": {}},
@@ -413,9 +443,9 @@ class TestMcpServerSubprocessStdio(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, f"stderr: {proc.stderr}")
 
-            # notifications/initialized emits no line -> 16 responses total
+            # notifications/initialized emits no line -> 17 responses total
             lines = [line for line in proc.stdout.splitlines() if line.strip()]
-            self.assertEqual(len(lines), 16, f"Unexpected stdout lines: {lines}")
+            self.assertEqual(len(lines), 17, f"Unexpected stdout lines: {lines}")
             responses = [json.loads(line) for line in lines]
 
             # 1: initialize
@@ -425,7 +455,7 @@ class TestMcpServerSubprocessStdio(unittest.TestCase):
             # 2: tools/list
             self.assertEqual(responses[1]["id"], 2)
             self.assertEqual(len(responses[1]["result"]["tools"]), len(TOOL_DEFINITIONS))
-            self.assertEqual(len(responses[1]["result"]["tools"]), 18)
+            self.assertEqual(len(responses[1]["result"]["tools"]), 19)
 
             # 3: mallet_status
             self.assertEqual(responses[2]["id"], 3)
@@ -499,15 +529,21 @@ class TestMcpServerSubprocessStdio(unittest.TestCase):
             self.assertTrue(vc_payload["ok"])
             self.assertTrue(vc_payload["dry_run"])
 
+            # 8g: mallet_evolve_frontier round-trip over stdio
+            self.assertEqual(responses[13]["id"], 86)
+            self.assertFalse(responses[13]["result"]["isError"])
+            ev_payload = json.loads(responses[13]["result"]["content"][0]["text"])
+            self.assertEqual(ev_payload["run_id"], "ev-stdio")
+
             # 9: unknown tool -> structured isError=True (no crash)
-            self.assertEqual(responses[13]["id"], 9)
-            self.assertTrue(responses[13]["result"]["isError"])
+            self.assertEqual(responses[14]["id"], 9)
+            self.assertTrue(responses[14]["result"]["isError"])
 
             # 10: malformed JSON -> -32700 parse error (server keeps running)
-            self.assertEqual(responses[14]["error"]["code"], -32700)
+            self.assertEqual(responses[15]["error"]["code"], -32700)
 
             # 11: server recovered and answered ping!
-            self.assertEqual(responses[15], {"jsonrpc": "2.0", "id": 10, "result": {}})
+            self.assertEqual(responses[16], {"jsonrpc": "2.0", "id": 10, "result": {}})
 
 
 if __name__ == "__main__":

@@ -490,6 +490,73 @@ def main(argv: list[str] | None = None) -> int:
             _emit(res, args.format, _render_verify_changed_text)
             return 0 if res.get("ok", False) else 1
 
+        if args.command == "evolve":
+            from .cli_renderers import _render_evolve_text
+            from .evolve import (
+                get_pareto_frontier,
+                init_evolve_archive,
+                promote_evolve_candidate,
+                record_evolve_candidate,
+                reflect_on_traces,
+            )
+
+            if args.evolve_cmd == "init":
+                res = init_evolve_archive(
+                    repo=args.repo,
+                    run_id=args.run_id,
+                    target_artifact=args.target_artifact,
+                    evaluator_lock=args.evaluator_lock,
+                    description=args.description,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_evolve_text)
+                return 0
+            if args.evolve_cmd == "record":
+                res = record_evolve_candidate(
+                    repo=args.repo,
+                    run_id=args.run_id,
+                    candidate_id=args.candidate_id,
+                    parent_id=args.parent_id,
+                    quality=args.quality,
+                    efficiency=args.efficiency,
+                    safety=args.safety,
+                    mutation_hypothesis=args.mutation_hypothesis,
+                    failure_trace=args.failure_trace,
+                    artifact_ref=args.artifact_ref,
+                    check_lock=not args.no_check_lock,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_evolve_text)
+                return 0
+            if args.evolve_cmd == "frontier":
+                res = get_pareto_frontier(
+                    repo=args.repo,
+                    run_id=args.run_id,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_evolve_text)
+                return 0
+            if args.evolve_cmd == "reflect":
+                res = reflect_on_traces(
+                    repo=args.repo,
+                    run_id=args.run_id,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_evolve_text)
+                return 0
+            if args.evolve_cmd == "promote":
+                res = promote_evolve_candidate(
+                    repo=args.repo,
+                    run_id=args.run_id,
+                    candidate_id=args.candidate_id,
+                    reason=args.reason,
+                    force=args.force,
+                    check_lock=not args.no_check_lock,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_evolve_text)
+                return 0
+
         if args.command == "audit-compact":
             res = compact_audits(
                 repo=args.repo,

@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "run_id": "20261213-architecture-1e7b9b",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T02:42:02Z",
+  "head_commit": "34d101802db2738af32243c9037806b7e613ff6d",
+  "files": {
+    "README.md": "bea095dfabafff69f553446f561611e41262b51a",
+    "docs/architecture.md": "b75a27557de647622322e460c120ad047ef7b0d3",
+    "integrations/mcp/README.md": "4b87e19be1e2f932c602f0c91df22931b0346506",
+    "schemas/evolve-archive.schema.json": "36bfe0c9dfb0be158fe88e9cf00896a2cc719781",
+    "skills/mallet-compounding/SKILL.md": "6ec48d4c51b8ed39599e4aa608adf10e7e5fc3de",
+    "tools/mallet_cli/cli.py": "0b04b36a4440e417bdb14cf060649f3d7957e63e",
+    "tools/mallet_cli/cli_parser.py": "e002706b587f21e415566261fe22c94b1cb75d00",
+    "tools/mallet_cli/cli_renderers.py": "f93920cbbf13aaa78382c5c8b4717077c13b195c",
+    "tools/mallet_cli/evolve.py": "a99838fb364b56fb1460e395e644a8e3dfe80aa9",
+    "tools/mallet_cli/mcp_server.py": "772e1bba56ebce9fd5a0ebd516f565b7381e631c"
+  },
+  "contract_blobs": {
+    "tools/mallet_cli/cli_parser.py": "e002706b587f21e415566261fe22c94b1cb75d00",
+    "tools/mallet_cli/mcp_server.py": "772e1bba56ebce9fd5a0ebd516f565b7381e631c"
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mallet.local/schemas/evolve-archive.schema.json",
+  "title": "Mallet Verifier-Locked Pareto Evolution Archive",
+  "description": "GEPA/DGM-style 3D Pareto frontier archive (quality, efficiency, safety) with verifier lock guard and failure trace reflection.",
+  "type": "object",
+  "required": [
+    "version",
+    "run_id",
+    "target_artifact",
+    "evaluator_lock",
+    "description",
+    "promoted_candidate_id",
+    "promoted_reason",
+    "promoted_at",
+    "candidates",
+    "created_at",
+    "updated_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$"
+    },
+    "target_artifact": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evaluator_lock": {
+      "type": ["string", "null"]
+    },
+    "description": {
+      "type": "string"
+    },
+    "promoted_candidate_id": {
+      "type": ["string", "null"]
+    },
+    "promoted_reason": {
+      "type": ["string", "null"]
+    },
+    "promoted_at": {
+      "type": ["string", "null"]
+    },
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "candidate_id",
+          "parent_id",
+          "quality",
+          "efficiency",
+          "safety",
+          "mutation_hypothesis",
+          "failure_trace",
+          "artifact_ref",
+          "is_frontier",
+          "recorded_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "candidate_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parent_id": {
+            "type": ["string", "null"]
+          },
+          "quality": {
+            "type": "number"
+          },
+          "efficiency": {
+            "type": "number"
+          },
+          "safety": {
+            "type": "number"
+          },
+          "mutation_hypothesis": {
+            "type": "string"
+          },
+          "failure_trace": {
+            "type": "string"
+          },
+          "artifact_ref": {
+            "type": "string"
+          },
+          "is_frontier": {
+            "type": "boolean"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}
