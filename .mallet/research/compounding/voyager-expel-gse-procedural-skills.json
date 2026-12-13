@@ -43,17 +43,19 @@
         ],
         "condition": "Skill selection moves to automated execution-verified registry ranking with automatic deprecation"
       },
-      "status": "active",
+      "status": "revisited",
       "watched_file_hashes": {
         "skills/mallet-compounding/SKILL.md": "e19de3980d2c78f0dca441c258cd246c51349e214d142b17806090d2ec21c392",
         "AGENTS.md": "922281bd57b4a8841982cbfcc5b88668332fb51cdb1d303273b8620c65fd40df"
       },
       "commit_sha": "9aa68d9",
-      "lens": "compounding"
+      "lens": "compounding",
+      "updated_at": "2026-12-13T05:45:16Z",
+      "note": "Re-verified after decomposition wave; dead-end invariant still holds."
     }
   ],
   "supersedes": null,
   "linked_issues": [],
   "created_at": "2026-12-13T02:14:25Z",
-  "updated_at": "2026-12-13T02:14:25Z"
+  "updated_at": "2026-12-13T05:45:16Z"
 }

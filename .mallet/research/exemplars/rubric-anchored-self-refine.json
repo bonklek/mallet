@@ -41,17 +41,19 @@
         ],
         "condition": "Automated executable domain graders replace rubric-anchored self-refinement"
       },
-      "status": "active",
+      "status": "revisited",
       "watched_file_hashes": {
         "resources/catalog.json": "missing",
         "docs/learnings/exemplar-driven-critique.md": "missing"
       },
       "commit_sha": "9329658",
-      "lens": "autocritique"
+      "lens": "autocritique",
+      "updated_at": "2026-12-13T05:45:17Z",
+      "note": "Re-verified after decomposition wave; dead-end invariant still holds."
     }
   ],
   "supersedes": null,
   "linked_issues": [],
   "created_at": "2026-12-13T03:11:26Z",
-  "updated_at": "2026-12-13T03:11:26Z"
+  "updated_at": "2026-12-13T05:45:17Z"
 }

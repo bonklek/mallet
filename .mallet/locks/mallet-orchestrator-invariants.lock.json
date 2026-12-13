@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "run_id": "mallet-orchestrator-invariants",
+  "created_at": "2026-12-13T05:45:18Z",
+  "algorithm": "sha256",
+  "repo_root": ".",
+  "baseline_commit": "0c733c49e109206e37fb07bcb1ba03b1b286540a",
+  "baseline_dirty_files": [
+    ".github/workflows/ci.yml"
+  ],
+  "baseline_dirty_hashes": {
+    ".github/workflows/ci.yml": "eb81d260bd0abf83326e90a8ecf9252dddab5883696d72001ea4688a39426ca3"
+  },
+  "files": {
+    "tests/test_mcp_server.py": {
+      "sha256": "d41ab2a221533b6fa1486217bf5e55d6db376e0295210f26a53ff79b5146baaf",
+      "size_bytes": 30719
+    },
+    "tests/test_orchestrator.py": {
+      "sha256": "8c165e6153039843949e78800c81621c561e4b2219638d02c54b8c602d3b8027",
+      "size_bytes": 14205
+    }
+  }
+}

@@ -41,17 +41,19 @@
         ],
         "condition": "Telemetry volume is insufficient (<3 data points) or replaced by Bayesian state-space curve modeling"
       },
-      "status": "active",
+      "status": "revisited",
       "watched_file_hashes": {
         "tools/mallet_cli/meta_compounding.py": "0006c083b5368618da9e1b07992d6b30af354dd9c2dd03824d9ee2c3648e6c17",
         "docs/learnings/compounding-and-meta-hillclimbing.md": "b91f992c83127a9bf421eedf2abaf274e0e989b28181cbf4ec89a18fa4048ee1"
       },
       "commit_sha": "9aa68d9",
-      "lens": "compounding"
+      "lens": "compounding",
+      "updated_at": "2026-12-13T05:45:17Z",
+      "note": "Re-verified after decomposition wave; dead-end invariant still holds."
     }
   ],
   "supersedes": null,
   "linked_issues": [],
   "created_at": "2026-12-13T02:14:24Z",
-  "updated_at": "2026-12-13T02:14:24Z"
+  "updated_at": "2026-12-13T05:45:17Z"
 }

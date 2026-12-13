@@ -29,7 +29,7 @@ jobs:
         run: python3 tools/run_tests.py
 
       - name: Verify locked verifier contracts (strict)
-        run: python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --repo .
+        run: python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo .
 
       - name: Enforce zero prose-audit issues across all core docs and skills
         run: python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md examples/README.md examples/monorepo-control-plane-demo/README.md examples/greenfield-and-mcp-demo/README.md integrations/README.md integrations/mcp/README.md skills/*/SKILL.md --fail-on-issues --json > /dev/null
@@ -48,7 +48,7 @@ jobs:
           mallet-mcp --version
           mallet doctor --repo . --format json
 
-      - name: Run all 11 zero-dependency runnable demos (parallel)
+      - name: Run all 12 zero-dependency runnable demos (parallel)
         run: |
           set -euo pipefail
           pids=()
@@ -64,6 +64,7 @@ jobs:
             examples/greenfield-and-mcp-demo/run_demo.sh
             examples/compounding-engine-demo/run_demo.sh
             examples/orchestrator-goal-loop-demo/run_demo.sh
+            examples/mission-control-dashboard-demo/run_demo.sh
           )
           for demo in "${demos[@]}"; do
             "$demo" > "/tmp/$(basename "$(dirname "$demo")").log" 2>&1 &

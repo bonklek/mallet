@@ -246,7 +246,7 @@ ORCHESTRATOR_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "mallet_goal_manage",
-        "description": "Manage machine-checked Goal Contracts for continuous orchestrator goal loops (status, set, check, close).",
+        "description": "Manage machine-checked Goal Contracts for continuous orchestrator goal loops (status, set, check, close, template_list, template_apply, history).",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -254,7 +254,7 @@ ORCHESTRATOR_TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["status", "set", "check", "close"],
+                    "enum": ["status", "set", "check", "close", "template_list", "template_apply", "history"],
                     "description": "Goal contract operation to perform.",
                 },
                 "repo": _REPO_PROP,
@@ -310,6 +310,16 @@ ORCHESTRATOR_TOOLS: list[dict[str, Any]] = [
                 "reason": {
                     "type": "string",
                     "description": "Closure rationale (close).",
+                },
+                "template_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Built-in Goal Contract template ID (required for template_apply).",
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Maximum history records to return (history, default 20).",
                 },
             },
         },
@@ -484,7 +494,99 @@ def _dispatch_mallet_goal_manage(args: dict[str, Any]) -> dict[str, Any]:
             reason=_opt_str(args, "reason", "") or "",
             state_dir=state_dir,
         )
-    raise ValueError(f"Unsupported goal action '{action}'. Must be one of: status, set, check, close.")
+    if action == "template_list":
+        from .orchestrator_templates import list_goal_templates
+
+        return list_goal_templates()
+    if action == "template_apply":
+        from .orchestrator_templates import apply_goal_template
+
+        kwargs_tpl: dict[str, Any] = {
+            "repo": repo,
+            "template_id": _req_str(args, "template_id"),
+            "goal_id": _opt_str(args, "goal_id"),
+            "state_dir": state_dir,
+        }
+        max_cycles_tpl = _opt_int(args, "max_cycles")
+        if max_cycles_tpl is not None:
+            kwargs_tpl["max_cycles"] = max_cycles_tpl
+        max_stalled_tpl = _opt_int(args, "max_stalled_cycles")
+        if max_stalled_tpl is not None:
+            kwargs_tpl["max_stalled_cycles"] = max_stalled_tpl
+        return apply_goal_template(**kwargs_tpl)
+    if action == "history":
+        from .orchestrator_templates import get_goal_history
+
+        limit_val = _opt_int(args, "limit")
+        return get_goal_history(repo=repo, limit=limit_val if limit_val is not None else 20, state_dir=state_dir)
+    raise ValueError(
+        f"Unsupported goal action '{action}'. "
+        "Must be one of: status, set, check, close, template_list, template_apply, history."
+    )
+
+
+MALLET_DASHBOARD_TOOL_SCHEMA: dict[str, Any] = {
+    "name": "mallet_dashboard",
+    "description": "Generate the self-contained WCAG HTML5 Mission Control dashboard and return a compact summary.",
+    "inputSchema": {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {
+            "repo": _REPO_PROP,
+            "state_dir": _STATE_DIR_PROP,
+            "output": {
+                "type": "string",
+                "description": "Optional output HTML file path to write the rendered dashboard.",
+            },
+            "include_html": {
+                "type": "boolean",
+                "description": "If true, include rendered HTML in response (default: false for compact context).",
+            },
+        },
+    },
+}
+
+
+def _dispatch_mallet_dashboard(args: dict[str, Any]) -> dict[str, Any]:
+    from pathlib import Path
+
+    from .dashboard import (
+        build_mission_control_data,
+        render_mission_control_html,
+        write_mission_control_dashboard,
+    )
+
+    repo = _opt_path(args, "repo") or Path(".")
+    state_dir = _opt_path(args, "state_dir")
+    output = _opt_str(args, "output")
+    include_html = _opt_bool(args, "include_html", False)
+
+    if output:
+        summary = write_mission_control_dashboard(repo, Path(output), state_dir=state_dir)
+        if include_html:
+            data = build_mission_control_data(repo, state_dir=state_dir)
+            summary["html"] = render_mission_control_html(data)
+        return summary
+
+    data = build_mission_control_data(repo, state_dir=state_dir)
+    roster = data.get("roster") or []
+    goal = data.get("goal")
+    pulse = data.get("pulse") or {}
+    summary = {
+        "repo": ".",
+        "output": None,
+        "goal_id": goal.get("goal_id") if isinstance(goal, dict) else None,
+        "goal_status": goal.get("status") if isinstance(goal, dict) else "none",
+        "active_workers": sum(1 for w in roster if w.get("status") == "active"),
+        "retired_workers": sum(1 for w in roster if w.get("status") == "retired"),
+        "phase": str(pulse.get("s_curve_phase", "insufficient_history")),
+        "locks_ok": bool((data.get("locks") or {}).get("ok", True)),
+        "playbooks_count": len(data.get("playbooks") or []),
+        "evolve_archives": int((data.get("evolve") or {}).get("archive_count", 0)),
+    }
+    if include_html:
+        summary["html"] = render_mission_control_html(data)
+    return summary
 
 
 ORCHESTRATOR_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
@@ -495,4 +597,5 @@ ORCHESTRATOR_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_pulse": _dispatch_mallet_pulse,
     "mallet_roster_manage": _dispatch_mallet_roster_manage,
     "mallet_goal_manage": _dispatch_mallet_goal_manage,
+    "mallet_dashboard": _dispatch_mallet_dashboard,
 }

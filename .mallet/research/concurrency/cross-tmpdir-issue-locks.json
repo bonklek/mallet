@@ -41,17 +41,19 @@
         ],
         "condition": "Issue leases move to an external transactional database or forge-native lock API"
       },
-      "status": "active",
+      "status": "revisited",
       "watched_file_hashes": {
         "tools/mallet_cli/issue_leases.py": "d851cde5b980d5b749853aaf5a43fabf91865e7a76570926b780003277b85c84",
         "tools/mallet_cli/git_snapshot.py": "31be2e90ce3d877016e9859f2fc66d20ec45e890713eac5a2c69b84c38f54ecc"
       },
       "commit_sha": "e7a051a",
-      "lens": "reliability"
+      "lens": "reliability",
+      "updated_at": "2026-12-13T05:45:17Z",
+      "note": "Re-verified after decomposition wave; dead-end invariant still holds."
     }
   ],
   "supersedes": null,
   "linked_issues": [],
   "created_at": "2026-12-13T01:12:46Z",
-  "updated_at": "2026-12-13T01:12:46Z"
+  "updated_at": "2026-12-13T05:45:17Z"
 }

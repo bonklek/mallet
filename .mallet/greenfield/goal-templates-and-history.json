@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "opportunity_id": "goal-templates-and-history",
+  "title": "Reusable Goal Contract Templates and Append-Only History Ledger",
+  "archetype": "new-workflow",
+  "status": "proposed",
+  "why_absent": "Operators currently hand-craft --criterion strings on every mallet goal set call and lose prior goal outcomes when a new goal replaces goal.json.",
+  "orthogonal_to": "Ad-hoc single-goal goal.json files and manual shell wrapper scripts.",
+  "user_value_hypothesis": "Built-in Goal Contract templates (sub-700-loc, visual-docs, ci-and-locks, coverage-hardening) and append-only goal-history.jsonl cut goal setup time by >= 4x and preserve longitudinal auditability.",
+  "validation_spike": "Ship mallet goal template list|apply, mallet goal history, and MCP actions verified by unit tests and the orchestrator-goal-loop demo.",
+  "kill_criteria": "Templates produce non-portable or failing predicates across repos, or goal-history.jsonl leaks local home paths or breaks existing orchestrator tests.",
+  "target_lenses": [
+    "architecture"
+  ],
+  "promoted_campaign_id": null,
+  "rejection_reason": null,
+  "dead_end_research_id": null,
+  "created_at": "2026-12-13T05:45:30Z",
+  "updated_at": "2026-12-13T05:45:30Z"
+}

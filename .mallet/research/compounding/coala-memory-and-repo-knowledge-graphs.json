@@ -42,17 +42,19 @@
         ],
         "condition": "Native AST/symbol graph indexing is superseded by an external LSP-backed semantic index"
       },
-      "status": "active",
+      "status": "revisited",
       "watched_file_hashes": {
         "docs/remispec-research-format.md": "02739afee00537569925eb5bc5b119fad1b034f071ce477c4a332db97fabd586",
         "tools/mallet_cli/research_dedup.py": "0203fc09c10c93df9ae862d410678120d2a01a24456f092fe4828767ce04adc4"
       },
       "commit_sha": "9aa68d9",
-      "lens": "compounding"
+      "lens": "compounding",
+      "updated_at": "2026-12-13T05:45:16Z",
+      "note": "Re-verified after decomposition wave; dead-end invariant still holds."
     }
   ],
   "supersedes": null,
   "linked_issues": [],
   "created_at": "2026-12-13T02:14:24Z",
-  "updated_at": "2026-12-13T02:14:24Z"
+  "updated_at": "2026-12-13T05:45:16Z"
 }

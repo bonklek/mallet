@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 from typing import Any, Callable
 
 from .greenfield import GREENFIELD_ARCHETYPES, VALID_PROPOSAL_STATUSES
@@ -494,3 +495,38 @@ def register_compounding_subparsers(
     p_goal_cls = goal_sub.add_parser("close", help="Close the active Goal Contract.")
     p_goal_cls.add_argument("--reason", default="", help="Closure rationale.")
     add_common_state_args(p_goal_cls)
+
+    p_goal_tpl = goal_sub.add_parser("template", help="List or apply reusable Goal Contract templates.")
+    goal_tpl_sub = p_goal_tpl.add_subparsers(dest="goal_template_cmd", required=True)
+
+    p_goal_tpl_list = goal_tpl_sub.add_parser("list", help="List built-in Goal Contract templates.")
+    add_common_state_args(p_goal_tpl_list)
+
+    p_goal_tpl_apply = goal_tpl_sub.add_parser("apply", help="Apply a built-in Goal Contract template.")
+    p_goal_tpl_apply.add_argument("--template", required=True, help="Goal template ID (see 'mallet goal template list').")
+    p_goal_tpl_apply.add_argument("--goal-id", default=None, help="Optional custom goal ID override.")
+    p_goal_tpl_apply.add_argument("--max-cycles", type=int, default=6, help="Maximum goal-loop cycles (default: 6).")
+    p_goal_tpl_apply.add_argument(
+        "--max-stalled-cycles",
+        type=int,
+        default=3,
+        help="Maximum consecutive stalled cycles before plateau stop (default: 3).",
+    )
+    add_common_state_args(p_goal_tpl_apply)
+
+    p_goal_hist = goal_sub.add_parser("history", help="Show append-only Goal Contract lifecycle history.")
+    p_goal_hist.add_argument("--limit", type=int, default=20, help="Maximum history events to display (default: 20).")
+    add_common_state_args(p_goal_hist)
+
+    # mallet dashboard
+    p_dash = subparsers.add_parser(
+        "dashboard",
+        help="Generate a self-contained, zero-CDN, WCAG-accessible Mission Control HTML dashboard.",
+    )
+    p_dash.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Output HTML file path (default: <state-dir>/dashboard.html).",
+    )
+    add_common_state_args(p_dash)

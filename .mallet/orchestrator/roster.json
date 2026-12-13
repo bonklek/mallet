@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repo": ".",
-  "updated_at": "2026-12-13T05:36:14Z",
+  "updated_at": "2026-12-13T05:51:25Z",
   "workers": {
     "scout-1": {
       "worker_id": "scout-1",
@@ -216,6 +216,153 @@
       "retire_reason": "completed",
       "registered_at": "2026-12-13T05:34:44Z",
       "updated_at": "2026-12-13T05:36:14Z"
+    },
+    "impl-dashboard": {
+      "worker_id": "impl-dashboard",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "tools/mallet_cli/dashboard.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T05:47:49Z",
+      "retired_at": "2026-12-13T05:47:49Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T05:44:22Z",
+      "updated_at": "2026-12-13T05:47:49Z"
+    },
+    "impl-goal-templates": {
+      "worker_id": "impl-goal-templates",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "tools/mallet_cli/orchestrator_templates.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T05:47:27Z",
+      "retired_at": "2026-12-13T05:47:27Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T05:44:22Z",
+      "updated_at": "2026-12-13T05:47:27Z"
+    },
+    "impl-hygiene-locks": {
+      "worker_id": "impl-hygiene-locks",
+      "role": "compounding-eng",
+      "objective_area": "compound",
+      "assigned_paths": [
+        ".mallet/locks"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T05:45:50Z",
+      "retired_at": "2026-12-13T05:45:50Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T05:44:22Z",
+      "updated_at": "2026-12-13T05:45:50Z"
+    },
+    "impl-greenfield-docs": {
+      "worker_id": "impl-greenfield-docs",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        ".mallet/greenfield"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T05:46:01Z",
+      "retired_at": "2026-12-13T05:46:01Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T05:44:22Z",
+      "updated_at": "2026-12-13T05:46:01Z"
+    },
+    "impl-dashboard-wire": {
+      "worker_id": "impl-dashboard-wire",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "tools/mallet_cli/cli_compounding.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T05:49:46Z",
+      "retired_at": "2026-12-13T05:49:46Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T05:47:49Z",
+      "updated_at": "2026-12-13T05:49:46Z"
+    },
+    "impl-ci-demo-wire": {
+      "worker_id": "impl-ci-demo-wire",
+      "role": "compounding-eng",
+      "objective_area": "compound",
+      "assigned_paths": [
+        ".github/workflows/ci.yml"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T05:48:18Z",
+      "retired_at": "2026-12-13T05:48:18Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T05:47:50Z",
+      "updated_at": "2026-12-13T05:48:18Z"
+    },
+    "rev-scurve": {
+      "worker_id": "rev-scurve",
+      "role": "verifier-reviewer",
+      "objective_area": "verify",
+      "assigned_paths": [
+        "tools/mallet_cli"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T05:51:25Z",
+      "retired_at": "2026-12-13T05:51:25Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T05:50:01Z",
+      "updated_at": "2026-12-13T05:51:25Z"
     }
   }
 }
