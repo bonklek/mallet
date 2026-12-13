@@ -292,6 +292,69 @@ class TestMissionControlDashboard(unittest.TestCase):
         finally:
             tmp.cleanup()
 
+    def test_nan_inf_metrics_pipe_newline_injection_and_corrupt_history_resilience(self) -> None:
+        # 1. NaN/Inf/None/bool/non-numeric metrics + pipe/CRLF injection in HTML & Markdown
+        dirty_payload = {
+            "version": "1.0",
+            "repo": ".",
+            "generated_at": "2026-12-13T00:00:00Z",
+            "goal": {
+                "goal_id": "goal|pipe\nid",
+                "objective": "Obj | with\r\nnewlines",
+                "status": "active",
+                "cycles_completed": None,
+                "max_cycles": float("nan"),
+                "success_criteria": [
+                    {"id": "c|1", "description": "Col1 | Col2\r\nLine2", "passed": True},
+                ],
+            },
+            "goal_history": [],
+            "pulse": {
+                "s_curve_phase": "foothill",
+                "wrights_law_slope_b": float("nan"),
+                "fpar_pct": float("inf"),
+                "rework_rate_pct": float("-inf"),
+                "portfolio": {
+                    "exploit_pct": float("nan"),
+                    "explore_pct": "bad",
+                    "compound_pct": None,
+                    "recommended_axis": "compound",
+                },
+                "orchestrator_actions": [],
+            },
+            "roster": [{"worker_id": "w1", "role": "impl", "status": "active", "cycles_without_progress": None, "retirement_threshold": "bad"}],
+            "playbooks": [],
+            "locks": {"ok": True, "locks": []},
+            "evolve": {"archive_count": 0, "archives": []},
+        }
+        html_doc = render_mission_control_html(dirty_payload)
+        self.assertIn("n/a", html_doc)
+        self.assertNotIn("nan%", html_doc.lower())
+        self.assertNotIn("inf%", html_doc.lower())
+
+        md_doc = render_step_summary_markdown(dirty_payload)
+        self.assertIn("**Wright's Law `slope_b`:** `n/a`", md_doc)
+        self.assertIn("`c\\|1`", md_doc)
+        self.assertIn("Col1 \\| Col2  Line2", md_doc)
+        # Ensure every table row stays on a single line
+        for line in md_doc.splitlines():
+            if line.startswith("| `c\\|1`"):
+                self.assertNotIn("\n", line)
+
+        # 2. Partially initialized state dir + corrupt/binary goal-history.jsonl still recovers valid entry
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "bare-repo"
+            state = Path(tmp) / "partial-state"
+            root.mkdir()
+            (state / "orchestrator").mkdir(parents=True)
+            valid_row = json.dumps({"goal_id": "goal-good", "event": "closed", "status": "closed", "cycles_completed": 2})
+            (state / "orchestrator" / "goal-history.jsonl").write_bytes(
+                b"\n{broken json\n[1,2,3]\n\xff\xfe\n" + valid_row.encode("utf-8") + b"\n"
+            )
+            data = build_mission_control_data(root, state_dir=state)
+            self.assertEqual(len(data["goal_history"]), 1)
+            self.assertEqual(data["goal_history"][0]["goal_id"], "goal-good")
+
 
 if __name__ == "__main__":
     unittest.main()

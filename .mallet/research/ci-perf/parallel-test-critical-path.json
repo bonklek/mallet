@@ -42,18 +42,20 @@
         ],
         "condition": "Test runner switches from module-level to method-level dynamic scheduling"
       },
-      "status": "active",
+      "status": "revisited",
       "watched_file_hashes": {
         "tools/run_tests.py": "eeb8de47d0b10713dc3f9060357fe90707b4ca787815b7c2bacd5a452b7569a0",
         "tests/test_autocritique.py": "d59c2375baccade8757c5f324ccf09e6a1d86b597784d2f6da4d7a50a2c81a39",
         "tests/test_git_audit.py": "6c24eea14cb10481ea27a52ef9a807644ee299fdee01e5b26690670c7399a9eb"
       },
       "commit_sha": "e7a051a",
-      "lens": "ci-perf"
+      "lens": "ci-perf",
+      "updated_at": "2026-12-13T16:02:35Z",
+      "note": "Re-verified after LPT run_tests.py optimization (93.4% parallel efficiency)."
     }
   ],
   "supersedes": null,
   "linked_issues": [],
   "created_at": "2026-12-13T01:12:46Z",
-  "updated_at": "2026-12-13T01:12:46Z"
+  "updated_at": "2026-12-13T16:02:35Z"
 }

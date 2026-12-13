@@ -102,3 +102,7 @@ jobs:
           done
           python3 integrations/generic/run-mallet-loop.py --repo . --state-dir /tmp/mallet-ci-py-loop --ambition high --strategy speed --dry-run
           test -z "$(git status --porcelain)"
+
+      - name: Publish Mallet Mission Control Summary
+        if: always() && env.GITHUB_STEP_SUMMARY != ''
+        run: python3 tools/mallet.py dashboard --repo . --format markdown >> "$GITHUB_STEP_SUMMARY"

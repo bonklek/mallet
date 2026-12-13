@@ -616,12 +616,36 @@ def dispatch_compounding_command(
             res = get_goal_history(repo=args.repo, limit=args.limit, state_dir=sd)
             _emit(res, args.format, render_goal_history_text)
             return 0
+        if args.goal_cmd == "step":
+            from .orchestrator_step import build_orchestrator_step, render_orchestrator_step_text
+
+            res = build_orchestrator_step(
+                repo=args.repo,
+                check=args.check,
+                advance_cycle=args.advance_cycle,
+                max_workers=args.max_workers,
+                state_dir=sd,
+            )
+            _emit(res, args.format, render_orchestrator_step_text)
+            return 0
 
     if args.command == "dashboard":
-        from .dashboard import write_mission_control_dashboard
+        from .dashboard import (
+            build_mission_control_data,
+            render_step_summary_markdown,
+            write_mission_control_dashboard,
+        )
         from .git_audit import resolve_repo_root, resolve_state_dir
 
         repo_arg = args.repo if args.repo is not None else Path(".")
+        if args.format == "markdown":
+            data = build_mission_control_data(repo_arg, state_dir=sd)
+            md_text = render_step_summary_markdown(data)
+            if args.markdown_output is not None:
+                args.markdown_output.parent.mkdir(parents=True, exist_ok=True)
+                args.markdown_output.write_text(md_text, encoding="utf-8")
+            print(md_text)
+            return 0
         if args.output is not None:
             out_path = args.output
         else:

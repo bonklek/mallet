@@ -201,6 +201,41 @@ class TestOrchestratorTemplatesAndHistory(unittest.TestCase):
         with self.assertRaises(ValueError):
             append_goal_history(self.repo, {}, "closed", state_dir=self.state)
 
+    def test_corrupt_binary_history_invalid_limits_and_invalid_template_ids(self) -> None:
+        # Invalid limit values rejected
+        for bad_limit in (0, -1, True, False, "5"):
+            with self.assertRaises(ValueError):
+                get_goal_history(self.repo, limit=bad_limit, state_dir=self.state)  # type: ignore[arg-type]
+
+        # Invalid/unknown template_id values rejected
+        for bad_tpl in ("", "   ", "unknown-tpl", None, 123):
+            with self.assertRaises(ValueError):
+                apply_goal_template(self.repo, bad_tpl, state_dir=self.state)  # type: ignore[arg-type]
+
+        # append_goal_history tolerates None numeric fields and non-list criteria
+        rec = append_goal_history(
+            self.repo,
+            {
+                "goal_id": "goal-none-fields",
+                "cycles_completed": None,
+                "max_cycles": None,
+                "stalled_cycles": None,
+                "success_criteria": None,
+            },
+            "closed",
+            state_dir=self.state,
+        )
+        self.assertEqual(rec["cycles_completed"], 0)
+        self.assertEqual(rec["criteria_total"], 0)
+
+        # Corrupt / blank / non-dict / non-UTF-8 lines in goal-history.jsonl are skipped cleanly
+        hist_file = self.state / "orchestrator" / "goal-history.jsonl"
+        existing = hist_file.read_bytes()
+        hist_file.write_bytes(b"\n   \n{bad json\n[1,2,3]\n\xff\xfe\x00\n" + existing)
+        hist = get_goal_history(self.repo, limit=10, state_dir=self.state)
+        self.assertEqual(hist["count"], 1)
+        self.assertEqual(hist["events"][0]["goal_id"], "goal-none-fields")
+
 
 if __name__ == "__main__":
     unittest.main()
