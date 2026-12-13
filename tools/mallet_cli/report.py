@@ -189,27 +189,6 @@ def generate_report(
         "path_policy_count": path_policy_count,
     }
 
-    campaign_items = [
-        {
-            "campaign_id": str(c.get("campaign_id", "")),
-            "status": str(c.get("status", "active")),
-            "title": str(c.get("title", "")),
-            "impact_tier": str(c.get("impact_tier", "major")),
-            "blast_radius": str(c.get("blast_radius", "subsystem")),
-            "completed_milestones": int(c.get("completed_milestones", 0)),
-            "total_milestones": int(c.get("total_milestones", 0)),
-            "progress_pct": float(c.get("progress_pct", 0.0)),
-            "north_star": str(c.get("north_star", "")),
-        }
-        for c in list_campaigns(repo=root, state_dir=resolved_state)
-    ]
-    campaigns_summary: dict[str, Any] = {
-        "total_count": len(campaign_items),
-        "active_count": sum(1 for c in campaign_items if c["status"] == "active"),
-        "completed_count": sum(1 for c in campaign_items if c["status"] == "completed"),
-        "items": campaign_items,
-    }
-
     gf_res = list_greenfield_proposals(repo=root, state_dir=resolved_state)
     gf_items = [
         {
@@ -229,6 +208,41 @@ def generate_report(
         "promoted_count": sum(1 for p in gf_items if p["status"] == "promoted_to_campaign"),
         "rejected_count": sum(1 for p in gf_items if p["status"] == "rejected_dead_end"),
         "items": gf_items,
+    }
+
+    campaign_items = [
+        {
+            "campaign_id": str(c.get("campaign_id", "")),
+            "status": str(c.get("status", "active")),
+            "title": str(c.get("title", "")),
+            "impact_tier": str(c.get("impact_tier", "major")),
+            "blast_radius": str(c.get("blast_radius", "subsystem")),
+            "completed_milestones": int(c.get("completed_milestones", 0)),
+            "total_milestones": int(c.get("total_milestones", 0)),
+            "progress_pct": float(c.get("progress_pct", 0.0)),
+            "north_star": str(c.get("north_star", "")),
+        }
+        for c in list_campaigns(repo=root, state_dir=resolved_state)
+    ]
+    total_milestones = sum(c["total_milestones"] for c in campaign_items)
+    completed_milestones = sum(c["completed_milestones"] for c in campaign_items)
+    milestone_completion_pct = (
+        round((completed_milestones / total_milestones) * 100.0, 2)
+        if total_milestones > 0
+        else 0.0
+    )
+    campaigns_summary: dict[str, Any] = {
+        "total_count": len(campaign_items),
+        "active_count": sum(1 for c in campaign_items if c["status"] == "active"),
+        "completed_count": sum(1 for c in campaign_items if c["status"] == "completed"),
+        "velocity": {
+            "total_milestones": total_milestones,
+            "completed_milestones": completed_milestones,
+            "milestone_completion_pct": milestone_completion_pct,
+            "breakthrough_count": sum(1 for c in campaign_items if c["impact_tier"] == "breakthrough"),
+            "greenfield_promoted_count": greenfield_summary["promoted_count"],
+        },
+        "items": campaign_items,
     }
 
     return {
@@ -294,6 +308,14 @@ def render_report_markdown(report: dict[str, Any]) -> str:
         f"path_policies={ap.get('path_policy_count', 0)}"
     )
     camp = report.get("campaigns") or {}
+    vel = camp.get("velocity") or {}
+    lines.append(
+        f"- **Campaign Velocity & ROI:** "
+        f"{vel.get('completed_milestones', 0)}/{vel.get('total_milestones', 0)} milestones "
+        f"({float(vel.get('milestone_completion_pct', 0.0)):.1f}%), "
+        f"{vel.get('breakthrough_count', 0)} breakthrough, "
+        f"{vel.get('greenfield_promoted_count', 0)} greenfield-promoted"
+    )
     camp_items = camp.get("items", [])
     if not camp_items:
         lines.append("- **Campaigns:** _No campaigns recorded._")
@@ -422,6 +444,7 @@ def render_report_html(report: dict[str, Any]) -> str:
 
     ap = report.get("ambition_policy") or {}
     camp = report.get("campaigns") or {}
+    vel = camp.get("velocity") or {}
     camp_items = camp.get("items", [])
     policy_html = (
         f"<p><strong>Ambition Policy:</strong> "
@@ -429,7 +452,9 @@ def render_report_html(report: dict[str, Any]) -> str:
         f"<span class='badge'>strategy: {esc(str(ap.get('strategy', 'balanced')))}</span> "
         f"<span class='badge'>min_impact: {esc(str(ap.get('min_impact', 'incremental')))}</span> "
         f"<span class='badge'>min_blast_radius: {esc(str(ap.get('min_blast_radius', 'file')))}</span> "
-        f"<span class='badge'>path_policies: {esc(str(ap.get('path_policy_count', 0)))}</span></p>"
+        f"<span class='badge'>path_policies: {esc(str(ap.get('path_policy_count', 0)))}</span> "
+        f"<span class='badge'>breakthrough: {esc(str(vel.get('breakthrough_count', 0)))}</span> "
+        f"<span class='badge'>greenfield_promoted: {esc(str(vel.get('greenfield_promoted_count', 0)))}</span></p>"
     )
     camp_rows = []
     for c in camp_items:
@@ -580,6 +605,7 @@ def render_report_html(report: dict[str, Any]) -> str:
     <div class="card"><div class="label">Active Experiments</div><div class="kpi">{len(report['experiments'])}</div></div>
     <div class="card"><div class="label">Research Dead Ends</div><div class="kpi">{research['dead_ends_active']} ({de['stale_count']} stale)</div></div>
     <div class="card"><div class="label">Active Campaigns</div><div class="kpi">{camp.get('active_count', 0)}/{camp.get('total_count', 0)}</div></div>
+    <div class="card"><div class="label">Milestone Velocity</div><div class="kpi">{vel.get('completed_milestones', 0)}/{vel.get('total_milestones', 0)} ({float(vel.get('milestone_completion_pct', 0.0)):.1f}%)</div></div>
     <div class="card"><div class="label">Greenfield Proposals</div><div class="kpi">{gf.get('total_count', 0)} ({gf.get('promoted_count', 0)} promoted)</div></div>
     <div class="card"><div class="label">Active Verifier Locks</div><div class="kpi">{locks['active_count']}</div></div>
   </div>
