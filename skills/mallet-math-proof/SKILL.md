@@ -67,7 +67,7 @@ Verify the Lean 4 toolchain (`lean --version` and `lake --version` if inside a L
 
 ### Stage 3: Subgoal Hillclimb (Monotonic Reduction, Experiment Ledger & Incremental Build Discipline)
 
-Track the progress pair **`(remaining_sorry_count, subgoal_count)`** and reduce it **monotonically** toward `(0, 0)` using the persistent experiment ledger so fresh-context Ralph iterations and parallel workers share exact `best_score`, plateau streaks, and island-branch lineage:
+Track the progress pair **`(remaining_sorry_count, subgoal_count)`** and reduce it **monotonically** toward `(0, 0)` using the persistent experiment ledger. Fresh-context Ralph iterations and parallel workers then share exact `best_score`, plateau streaks, and island-branch lineage:
 
 1. **Initialize & update the persistent experiment ledger (Ralph-mode continuity):**
    Use [templates/math-proof/sorry_counter.py](../../templates/math-proof/sorry_counter.py) to count remaining `sorry`/`admit`/`axiom` declarations cleanly (ignoring comments/strings) and feed `--score` directly into `mallet experiment record`:
@@ -95,20 +95,20 @@ Track the progress pair **`(remaining_sorry_count, subgoal_count)`** and reduce 
    python3 <mallet>/tools/mallet.py experiment status --run-id <run-id> --format json --repo .
    ```
 2. **Incremental Build Discipline (mandatory):**
-   - Always check **one isolated file/lemma at a time** with `timeout 60 lake env lean <file.lean>` (never run full `lake build` or trigger Mathlib rebuilds inside a tactic iteration loop).
-   - Enforce strict per-attempt timeouts (`30–60s`); if a tactic or `simp`/`aesop` call hangs, kill it, record `--status crash` in the experiment ledger and the timeout in `dead_ends[]`, and simplify the goal instead of raising the timeout indefinitely.
+   - Always check **one isolated file/lemma at a time** with `timeout 60 lake env lean <file.lean>`. Never run full `lake build` or trigger Mathlib rebuilds inside a tactic iteration loop.
+   - Enforce strict per-attempt timeouts (`30–60s`). If a tactic or `simp`/`aesop` call hangs, kill it, record `--status crash` in the experiment ledger, and log the timeout in `dead_ends[]`. Simplify the goal instead of raising the timeout indefinitely.
    - Split large proof files into small leaf modules (`Lemmas/<Name>.lean`) so recompilation stays sub-second.
 3. **Fast tactics first:** Attempt low-cost, deterministic automation before writing manual proof terms:
    - Arithmetic & algebra: `omega`, `linarith`, `nlinarith`, `ring`, `positivity`, `norm_num`
    - Simplification & search: `simp`, `aesop`, `exact?`, `apply?`, `rw?`
-4. **Decompose stubborn lemmas:** If a leaf lemma resists 2–3 tactic iterations, split it into 2–3 smaller intermediate `have` blocks or sub-lemmas so the DAG gets finer rather than looping on a monolithic goal.
-5. **Swarm parallelization:** Because Stage 2 produces a typed Lemma DAG, assign **disjoint helper lemmas** (e.g., `[LEAF-1 | Worker-A]`, `[LEAF-2 | Worker-B]`) to parallel swarm workers in separate leaf files, then assemble them in `Proof.lean`.
-6. **Log tactic dead ends:** Whenever a proof strategy fails (wrong induction variable, unprovable intermediate claim, missing hypothesis, tactic timeout), immediately log it in `dead_ends[]` under `.mallet/research/` so neither you nor parallel workers retry it.
+4. **Decompose stubborn lemmas:** If a leaf lemma resists 2–3 tactic iterations, split it into 2–3 smaller intermediate `have` blocks or sub-lemmas. That makes the DAG finer rather than looping on a monolithic goal.
+5. **Swarm parallelization:** Stage 2 produces a typed Lemma DAG. Assign **disjoint helper lemmas** (e.g., `[LEAF-1 | Worker-A]`, `[LEAF-2 | Worker-B]`) to parallel swarm workers in separate leaf files, then assemble them in `Proof.lean`.
+6. **Log tactic dead ends:** Whenever a proof strategy fails (wrong induction variable, unprovable intermediate claim, missing hypothesis, or tactic timeout), immediately log it in `dead_ends[]` under `.mallet/research/`. Neither you nor parallel workers will retry it.
 
 **3-Tier Plateau Escalation** (driven deterministically by `experiment status` `recommended_escalation`):
 - **Tier 1 (`tier1_prior_art` — Prior-art & Mathlib lookup):** Search `.mallet/research/` and Mathlib (`exact?` / `loogle` / docs) for existing theorems matching the subgoal.
 - **Tier 2 (`tier2_island_branch` — Island branch):** Switch to a new `--island <name>` in the experiment ledger and attempt a genuinely different proof architecture (e.g., induction vs. contradiction vs. generating function) on a clean branch; also re-run Stage 1 falsification on the *intermediate helper lemma* itself — stubborn helper lemmas are often subtly false!
-- **Tier 3 (`tier3_stop_and_log` — Stop & log dead ends):** Record `dead_ends[]` in `.mallet/research/`, preserve any discharged helper lemmas, and file a validated Issue with the exact remaining typed `sorry` goal.
+- **Tier 3 (`tier3_stop_and_log` — Stop & log dead ends):** Record `dead_ends[]` in `.mallet/research/` and preserve any discharged helper lemmas. File a validated Issue with the exact remaining typed `sorry` goal.
 
 ---
 
@@ -127,7 +127,7 @@ A Lean 4 proof is **NOT done** until it passes every check below with zero excep
    lean -DwarningAsError=true <file.lean>
    ```
 3. **Standard axioms only (`#print axioms` + automated gate):**
-   Include `#print axioms <main_theorem>` at the bottom of the file and pipe the Lean output through [templates/math-proof/axiom_check.py](../../templates/math-proof/axiom_check.py) (fail-closed JSON gate):
+   Include `#print axioms <main_theorem>` at the bottom of the file. Pipe the Lean output through [templates/math-proof/axiom_check.py](../../templates/math-proof/axiom_check.py) (fail-closed JSON gate):
    ```bash
    lake env lean -DwarningAsError=true <file.lean> \
      | python3 <mallet>/templates/math-proof/axiom_check.py --theorem <main_theorem>
@@ -165,5 +165,5 @@ A Lean 4 proof is **NOT done** until it passes every check below with zero excep
      --repo .
    ```
 3. **Multiplayer exit:**
-   - **PR mode:** Commit the clean Lean 4 proof (zero `sorry`, zero warnings, `#print axioms` output captured in the PR description) and `.mallet/audits/<run-id>.json` with the `Mallet-*` commit trailers.
-   - **Issue mode:** If Stage 1 falsified the conjecture or Stage 3 hit a Tier 3 plateau, open a validated Issue via `python3 <mallet>/tools/mallet.py issue validate <issue-file> --repo .` containing the counterexample or exact remaining goal state.
+   - **PR mode:** Commit the clean Lean 4 proof (zero `sorry`, zero warnings, `#print axioms` output captured in the PR description). Include `.mallet/audits/<run-id>.json` with the `Mallet-*` commit trailers.
+   - **Issue mode:** If Stage 1 falsified the conjecture or Stage 3 hit a Tier 3 plateau, open a validated Issue containing the counterexample or exact remaining goal state. Validate it via `python3 <mallet>/tools/mallet.py issue validate <issue-file> --repo .`.

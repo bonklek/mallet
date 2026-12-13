@@ -47,7 +47,7 @@ Maintain **Ralph hygiene**: one invariant cluster per iteration, fresh context w
 
 ### Stage 1: Plan & Model (`spec-plan.md` BEFORE Proving)
 
-Copy [templates/formal-verify/spec-plan.md](../../templates/formal-verify/spec-plan.md) into the target repo (e.g., `docs/verification/<component>-spec-plan.md` or `.mallet/plans/<component>-spec-plan.md`) and fill it out **before** writing proofs:
+Copy [templates/formal-verify/spec-plan.md](../../templates/formal-verify/spec-plan.md) into the target repo (e.g., `docs/verification/<component>-spec-plan.md` or `.mallet/plans/<component>-spec-plan.md`). Fill it out **before** writing proofs:
 
 1. **Identify critical invariants** (`INV-1`, `INV-2`, …) and explicit trust-boundary assumptions.
 2. **Select the right verifier:**
@@ -62,15 +62,15 @@ Copy [templates/formal-verify/spec-plan.md](../../templates/formal-verify/spec-p
 
 3. **Fill out the Guarantee Tier & Bounds Table** in `spec-plan.md`:
    - Explicitly declare whether each property is **`bounded`** (e.g., Kani `#[kani::unwind(N)]`, TLC `CONSTANTS`) or **`unbounded`** (e.g., Lean 4 induction, Verus/Dafny).
-   - Record the exact bound parameters (`unwind`, TLC `CONSTANTS`, bit-widths) and lock the config/harness file via `mallet verify-lock create` so bounds cannot be silently shrunk to force a green run.
-4. **Fill out the Model-to-Code Symbol Mapping** (`file:line`) in `spec-plan.md` mapping every abstract state variable and transition to its exact production code symbol, so reviewers can audit the model-reality gap.
+   - Record the exact bound parameters (`unwind`, TLC `CONSTANTS`, bit-widths) and lock the config/harness file via `mallet verify-lock create`. This ensures bounds cannot be silently shrunk to force a green run.
+4. **Fill out the Model-to-Code Symbol Mapping** (`file:line`) in `spec-plan.md`. Map every abstract state variable and transition to its exact production code symbol so reviewers can audit the model-reality gap.
 5. **Pre-register anti-vacuity mutations** (`MUT-1`, …) in `spec-plan.md`, including **at least one code-level fault injection** (not abstract-model-only mutation) that MUST cause verification to fail in Stage 4.
 
 ### Stage 2: Scaffold & Smoke Check
 
 1. Copy the matching starter template into the target repo and adapt it to the target component.
 2. Run the verifier command from `spec-plan.md` end-to-end to confirm the toolchain parses, builds, and executes cleanly (even if obligations initially fail).
-3. **Lock the verifier bounds & spec contract** (e.g., TLC `.cfg` `CONSTANTS`, Kani harness/unwind parameters, or immutable spec interface) with `--allow-mutable` restricting edits to the target production/fix paths, so Stage 3 cannot game verification by shrinking state bounds or weakening properties:
+3. **Lock the verifier bounds & spec contract** (TLC `.cfg` `CONSTANTS`, Kani harness/unwind parameters, or immutable spec interface). Use `--allow-mutable` to restrict edits to target production/fix paths so Stage 3 cannot game verification by shrinking state bounds or weakening properties:
    ```bash
    python3 <mallet>/tools/mallet.py verify-lock create \
      <spec-or-cfg-files...> \
@@ -95,7 +95,7 @@ Track the progress tuple **`(failing_checks, unproven_obligations)`** in `spec-p
 **3-Tier Plateau Escalation:**
 - **Tier 1 (Prior-art research):** Check `.mallet/research/` and existing lemmas/models for known invariant patterns.
 - **Tier 2 (Island branch):** Try an alternative abstraction or verifier encoding on a clean branch without polluting the working spec.
-- **Tier 3 (Stop & log dead ends):** If obligations stop decreasing after bounded effort, revert unproven hacks, record `dead_ends[]` in `.mallet/research/`, and open a validated Issue with the minimal counterexample or remaining obligation.
+- **Tier 3 (Stop & log dead ends):** If obligations stop decreasing after bounded effort, revert unproven hacks and record `dead_ends[]` in `.mallet/research/`. Open a validated Issue with the minimal counterexample or remaining obligation.
 
 ---
 
@@ -109,7 +109,7 @@ Before declaring success, you **MUST** pass the Anti-Vacuity Gate:
    ```bash
    python3 <mallet>/tools/mallet.py verify-lock check .mallet/locks/<run-id>.lock.json --repo .
    ```
-2. **Run the automated Stage 4 Anti-Vacuity Mutation Gate** using [templates/formal-verify/mutation_gate.py](../../templates/formal-verify/mutation_gate.py) (verifies baseline passes, injects at least one **`code-level`** fault from `spec-plan.md`, optionally verifies the mutated file still compiles/parses via `--syntax-check-cmd`, requires the verifier to FAIL without timing out and optionally match `--expect-fail-regex` for the targeted invariant, always restores the original bytes in `finally:`, and re-verifies clean pass):
+2. **Run the automated Stage 4 Anti-Vacuity Mutation Gate** using [templates/formal-verify/mutation_gate.py](../../templates/formal-verify/mutation_gate.py). It verifies baseline passes, injects at least one **`code-level`** fault from `spec-plan.md`, and optionally checks compilation/parsing via `--syntax-check-cmd`. It requires the verifier to FAIL without timing out, optionally matches `--expect-fail-regex` for the targeted invariant, always restores original bytes in `finally:`, and re-verifies clean pass:
    ```bash
    python3 <mallet>/templates/formal-verify/mutation_gate.py \
      --target <production-file> \
@@ -120,9 +120,9 @@ Before declaring success, you **MUST** pass the Anti-Vacuity Gate:
      --verifier-cmd "<exact-verifier-command>"
    ```
    *(Or pass `--mutant-cmd "<script>"` for multi-line / structural faults.)*
-   - Deliberately mutate **actual production code** (e.g., off-by-one balance credit, dropped lock guard, skipped bounds check in the target `.rs`/`.c`/`.go`/`.py` file verified by Kani/Verus/Dafny or bridged to the TLA+/Lean model via a conformance/trace check) — do **NOT** rely solely on abstract-model-only mutations.
-   - If verifying an abstract protocol model (TLA+/Lean) without direct code extraction, mutate the production implementation and confirm your trace-validation / conformance test catches the divergence against the verified spec.
-3. **Require `STAGE4_PASS` (exit 0):** Timeouts (`MUTANT_TIMEOUT`), broken syntax (`MUTANT_INVALID_SYNTAX`), unmatched failure messages (`MUTANT_UNEXPECTED_ERROR`), no-ops (`MUTATION_NOOP`), and surviving mutants (`VACUOUS_SPEC_MUTANT_SURVIVED`) all fail non-zero — **do not merge**; fix the mutant or spec and re-run Stage 4.
+   - Deliberately mutate **actual production code** (off-by-one balance credit, dropped lock guard, or skipped bounds check in `.rs`/`.c`/`.go`/`.py`). Verify the fault with Kani/Verus/Dafny or a conformance/trace bridge to TLA+/Lean. Do **NOT** rely solely on abstract-model-only mutations.
+   - Suppose you verify an abstract protocol model (TLA+/Lean) without direct code extraction. Mutate the production implementation and confirm your trace-validation / conformance test catches the divergence against the verified spec.
+3. **Require `STAGE4_PASS` (exit 0):** Timeouts (`MUTANT_TIMEOUT`), broken syntax (`MUTANT_INVALID_SYNTAX`), unmatched failure messages (`MUTANT_UNEXPECTED_ERROR`), no-ops (`MUTATION_NOOP`), and surviving mutants (`VACUOUS_SPEC_MUTANT_SURVIVED`) all fail non-zero. **Do not merge**; fix the mutant or spec and re-run Stage 4.
 
 ---
 
@@ -145,4 +145,4 @@ Before declaring success, you **MUST** pass the Anti-Vacuity Gate:
    ```
 3. **Multiplayer exit:**
    - **PR mode:** Commit the spec, harness, any production bug fixes, and `.mallet/audits/<run-id>.json` with the printed `Mallet-*` trailers (`Mallet-Version`, `Mallet-Lens`, `Mallet-Run-Id`, `Mallet-Audited-Manifest`, `Mallet-Mode`). Include Stage 4 mutant-failure evidence in the PR body.
-   - **Issue mode** (if a real bug or intractable obligation was discovered without a fix): write a structured issue with the counterexample trace and validate it via `python3 <mallet>/tools/mallet.py issue validate <issue-file> --repo .`.
+   - **Issue mode** (if a real bug or intractable obligation was discovered without a fix): write a structured issue with the counterexample trace. Validate it via `python3 <mallet>/tools/mallet.py issue validate <issue-file> --repo .`.

@@ -14,7 +14,7 @@ description: Survey external algorithms, RFCs, papers, and production patterns t
 
 ## 2. Pre-flight
 
-1. **Search existing `.mallet/research/` and check for stale dead ends first** to avoid duplicating an existing topic or overlooking a dead end whose invalidation condition was triggered (filter large registries with `--domain`, `--status`, or `--dead-ends-only`):
+1. **Search existing `.mallet/research/` and check for stale dead ends first**. This avoids duplicating an existing topic or overlooking a triggered dead end (filter large registries with `--domain`, `--status`, or `--dead-ends-only`):
    ```bash
    python3 <mallet>/tools/mallet.py research lookup "<topic-keywords>" --domain <domain> --status active --repo <target>
    python3 <mallet>/tools/mallet.py research lookup "" --dead-ends-only --repo <target>
@@ -28,7 +28,7 @@ description: Survey external algorithms, RFCs, papers, and production patterns t
 
 ## 3. Execution Loop
 
-1. **Check canonical topic ID (`domain/slug`)**: If a matching topic already exists in `.mallet/research/`, you MUST append to its `evidence[]` or `dead_ends[]` (or supersede it via `supersedes`) rather than creating a duplicate file.
+1. **Check canonical topic ID (`domain/slug`)**: If a matching topic already exists in `.mallet/research/`, you MUST append to its `evidence[]` or `dead_ends[]`. Supersede it via `supersedes` rather than creating a duplicate file.
 2. **Gather primary-source evidence** in a bounded, fresh context (Ralph hygiene):
    - Inspect RFCs, papers, official docs, benchmark suites, and mature open-source implementations.
    - Compare constraints against the target repo's actual workload, language, and dependency budget.

@@ -9,7 +9,7 @@ description: Convert a strategic AREA from mallet-autocritique into a tracked mu
 
 - **Trigger**: Translating a high-leverage AREA from [`mallet-autocritique`](../mallet-autocritique/SKILL.md) into a structured, multi-milestone execution plan tracked in `.mallet/campaigns/`.
 - **Archetype**: Strategic Work-Specification (Meta-Skill — bridges `mallet-autocritique` to concrete lens execution and `mallet-multiplayer`).
-- **Scope**: Defining a measurable `north_star`, initializing a tracked campaign (`mallet campaign init`), decomposing it into 2–6 concrete milestones (`mallet campaign add-milestone`), and scaffolding `major` or `breakthrough` issues that pass the repository's `min_impact_tier` floor.
+- **Scope**: Define a measurable `north_star`, initialize a tracked campaign (`mallet campaign init`), and decompose it into 2–6 concrete milestones (`mallet campaign add-milestone`). Scaffold `major` or `breakthrough` issues that pass the repository's `min_impact_tier` floor.
 - **Reference**: [`docs/architecture.md`](../../docs/architecture.md), [`docs/learnings/ambition-and-work-generation.md`](../../docs/learnings/ambition-and-work-generation.md), [`schemas/campaign.schema.json`](../../schemas/campaign.schema.json).
 
 ## 2. Pre-flight
@@ -57,7 +57,7 @@ description: Convert a strategic AREA from mallet-autocritique into a tracked mu
 5. **3-Tier Plateau Escalation** (if a campaign milestone stalls):
    - **Tier 1 (Prior-Art Research)**: Run [`mallet-prior-art`](../mallet-prior-art/SKILL.md) to unlock a stronger structural approach.
    - **Tier 2 (Island Branch)**: Fork an isolated branch to test an alternative milestone decomposition without discarding prior landed milestones.
-   - **Tier 3 (Stop & Log Dead Ends)**: Close or pause the blocked campaign cleanly (`mallet campaign close`), log the blocker in `.mallet/research/` (`dead_ends[]`), and return to `mallet-autocritique` for the next AREA.
+   - **Tier 3 (Stop & Log Dead Ends)**: Close or pause the blocked campaign cleanly (`mallet campaign close`). Log the blocker in `.mallet/research/` (`dead_ends[]`) and return to `mallet-autocritique` for the next AREA.
 
 ## 4. Verification Gate
 

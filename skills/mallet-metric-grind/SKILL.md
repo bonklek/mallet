@@ -61,7 +61,7 @@ Follow the strict **commit-on-win / reset-on-loss** loop with fresh context per 
      python3 <mallet>/tools/mallet.py verify-lock run .mallet/locks/<run-id>.lock.json --timeout 300 --repo <target>
      ```
    - Confirm correctness oracle passes 100% (no reward hacking, no skipped edge cases, no test overfitting).
-   - **Interleaved A/B Benchmark Discipline**: To eliminate thermal throttling and background-load drift, collect at least 5 interleaved baseline/candidate runs (`A, B, A, B, ...`) into JSON sample files and compare via the statistical gate:
+   - **Interleaved A/B Benchmark Discipline**: Collect at least 5 interleaved baseline/candidate runs (`A, B, A, B, ...`) to eliminate thermal throttling and background-load drift. Save them into JSON sample files and compare via the statistical gate:
      ```bash
      python3 <mallet>/tools/mallet.py verify-lock compare \
        --baseline /tmp/baseline.json \
@@ -82,7 +82,7 @@ Follow the strict **commit-on-win / reset-on-loss** loop with fresh context per 
        --hypothesis "<concise hypothesis>" \
        --repo <target>
      ```
-   - **Loss, Noise, or Crash**: Immediately `git checkout -- .` / `git reset --hard` to clean state, record `--status revert` (or `crash`) in `mallet experiment record`, and log the failed idea in `.mallet/research/` (`dead_ends[]`) with the commit/attempt summary and failure reason.
+   - **Loss, Noise, or Crash**: Immediately `git checkout -- .` / `git reset --hard` to clean state and record `--status revert` (or `crash`) in `mallet experiment record`. Log the failed idea in `.mallet/research/` (`dead_ends[]`) with the commit/attempt summary and failure reason.
 6. **3-Tier Plateau Escalation** (driven deterministically by `mallet experiment status --run-id <run-id>` when `plateau_triggered: true`):
    - **Tier 1 (`tier1_prior_art`)**: Run [`mallet-prior-art`](../mallet-prior-art/SKILL.md) to discover fundamentally new algorithms or representations.
    - **Tier 2 (`tier2_island_branch`)**: Fork an isolated island branch (MAP-Elites / OpenEvolve style) and pass `--island <branch-name>` + `--parent-iteration <N>` to `mallet experiment record` to track independent island lineage. Compare competing islands directly with:

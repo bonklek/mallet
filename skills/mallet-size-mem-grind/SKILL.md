@@ -56,7 +56,7 @@ Use [templates/lenses/size-mem-bench.sh](../../templates/lenses/size-mem-bench.s
 ## 3. Execution Loop (Profile-Guided Ralph Hygiene)
 
 1. **Profile BEFORE editing:** Identify the largest actual contributors (`bloaty`, `cargo-bloat`, `webpack-bundle-analyzer`, `esbuild --metafile`, `dive`, `tracemalloc`, `/usr/bin/time -l` / `-v`, `python3 -X importtime`). Never guess.
-2. **Apply one focused optimization** inside `--allow-mutable` (e.g., remove heavy transitive import on startup path, stream large payload instead of buffering, split cold code into lazy chunk, replace bloated struct layout).
+2. **Apply one focused optimization** inside `--allow-mutable`. For example, remove a heavy transitive import on startup, stream a large payload instead of buffering, split cold code into a lazy chunk, or shrink a bloated struct.
 3. **Run correctness oracle + lock check first:**
    - All existing unit/integration tests must pass (never trade away correctness, safety checks, or required functionality for smaller size).
    - Run `python3 <mallet>/tools/mallet.py verify-lock check .mallet/locks/<run-id>.lock.json --repo .`.
@@ -83,7 +83,7 @@ Use [templates/lenses/size-mem-bench.sh](../../templates/lenses/size-mem-bench.s
 
 **3-Tier Plateau Escalation** (driven by `experiment status` `recommended_escalation`):
 - **Tier 1 (`tier1_prior_art`):** Re-profile the updated artifact/memory map and check `.mallet/research/` for architectural footprint patterns.
-- **Tier 2 (`tier2_island_branch`):** Test a structural change (e.g., swapping a heavy dependency, switching to streaming parser, or reorganizing module boundaries) on a new `--island <name>` and compare via `mallet experiment diff`.
+- **Tier 2 (`tier2_island_branch`):** Test a structural change on a new `--island <name>` (e.g., swapping a heavy dependency, switching to a streaming parser, or reorganizing module boundaries). Compare islands via `mallet experiment diff`.
 - **Tier 3 (`tier3_stop_and_log`):** Close the ledger (`mallet experiment close --run-id <run-id>`), record `dead_ends[]` in `.mallet/research/`, and ship verified wins.
 
 ---

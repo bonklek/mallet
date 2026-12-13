@@ -60,7 +60,7 @@ A `query-perf` change is **ONLY** accepted when ALL of the following hold:
 - **Locked Seed & Plan Evidence**: Before/after `EXPLAIN ANALYZE` plans and interleaved timings on realistic locked seed cardinality pass `verify-lock compare` (`IMPROVED`).
 - **Exact Result Equivalence**: Locked equivalence oracle confirms identical rows, ordering, pagination boundaries, and NULL semantics.
 - **Write-Amplification & Migration Safety**: Any added index is justified against write throughput and uses non-blocking migration practices.
-- *(In Generation Mode)*: Filed query-perf issues include the `EXPLAIN ANALYZE` plan, seed cardinality, repro command, and pass `python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>`.
+- *(In Generation Mode)*: Filed query-perf issues include the `EXPLAIN ANALYZE` plan, seed cardinality, and repro command. Validate them via `python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>`.
 
 ## 5. Provenance & Multiplayer Exit
 

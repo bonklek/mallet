@@ -9,7 +9,7 @@ description: Audit and harden error handling, timeouts, retries, idempotency, re
 
 - **Trigger**: Hardening production resilience, eliminating flaky or silent failure modes, auditing I/O and distributed boundaries, or resolving validated `reliability` issues.
 - **Archetype**: Exhaustible / Discovery.
-- **Scope**: Missing timeouts on network/IPC/disk calls, non-idempotent retries, unjittered retry storms, leaked file descriptors/locks/goroutines/connections, partial-write corruption (missing atomic rename/fsync), unhandled backpressure, and unclean shutdown/crash recovery.
+- **Scope**: Missing timeouts on network/IPC/disk calls, non-idempotent retries, unjittered retry storms, and leaked file descriptors/locks/goroutines/connections. Also cover partial-write corruption (missing atomic rename/fsync), unhandled backpressure, and unclean shutdown/crash recovery.
 - **Reference**: [`docs/audit-provenance.md`](../../docs/audit-provenance.md), [`docs/learnings/ralph-mode.md`](../../docs/learnings/ralph-mode.md), [`templates/lenses/reliability-a11y-checklist.md`](../../templates/lenses/reliability-a11y-checklist.md).
 
 ## 2. Pre-flight
@@ -35,7 +35,7 @@ description: Audit and harden error handling, timeouts, retries, idempotency, re
    - Process crash mid-write (truncated or corrupted state file).
    - Resource exhaustion (unclosed handles, unbounded queues/buffers).
 3. **Write a deterministic fault-injection reproduction test FIRST**:
-   - Inject the fault (mocked timeout, forced mid-write failure, simulated retry, closed socket) and confirm the test **fails** on the current code (hangs, corrupts state, leaks, or duplicates side effects).
+   - Inject the fault (mocked timeout, forced mid-write failure, simulated retry, closed socket). Confirm the test **fails** on the current code (hangs, corrupts state, leaks, or duplicates side effects).
 4. **Implement the resilience fix**:
    - Add bounded timeouts/context cancellation, exponential backoff with jitter + retry budget, idempotency keys, atomic write-temp-and-rename, or deterministic cleanup (`defer`/`try-finally`/RAII).
 5. **Re-run the fault-injection test and full test suite**; verify deterministic pass without introducing test flakiness.
@@ -50,7 +50,7 @@ A `reliability` fix is **ONLY** accepted when ALL of the following hold:
 - **Fault-Injection Repro Failing → Passing**: A deterministic automated test reproduces the failure mode before the fix and passes cleanly after the fix.
 - **Bounded & Deterministic**: New tests do not rely on brittle long wall-clock sleeps; timeouts/retries are bounded and configurable.
 - **Zero Regressions**: Existing test suite passes with no leaked resources or new flakiness.
-- *(In Generation Mode)*: Filed reliability issues include the failure scenario, affected boundary, repro command, and pass `python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>`.
+- *(In Generation Mode)*: Filed reliability issues include the failure scenario, affected boundary, and repro command. Validate via `python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>`.
 
 ## 5. Provenance & Multiplayer Exit
 

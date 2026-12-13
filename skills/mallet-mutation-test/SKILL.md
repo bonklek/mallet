@@ -45,7 +45,7 @@ A `mutation-test` change is **ONLY** accepted when ALL of the following hold:
 - **Mutant Killed**: The newly added or strengthened test demonstrably **fails** when the target mutant is applied and **passes** on unmodified production code.
 - **Zero Production Regressions**: Production code is unchanged (unless a real latent bug was uncovered and fixed with its own repro test) and the full test suite passes.
 - **Non-Trivial Assertion**: Tests validate meaningful behavioral invariants, not tautologies or mock-echoes.
-- *(In Generation Mode)*: Filed test-gap issues specify the exact surviving mutant, line/branch, and pass `python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>`.
+- *(In Generation Mode)*: Filed test-gap issues specify the exact surviving mutant and line/branch. Validate them via `python3 <mallet>/tools/mallet.py issue validate <issue-file> --forge-json /tmp/open_issues.json --prs-json /tmp/open_prs.json --repo <target>`.
 
 ## 5. Provenance & Multiplayer Exit
 
