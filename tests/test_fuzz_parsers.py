@@ -335,6 +335,7 @@ def _gen_issue_payload(rng: random.Random) -> tuple[str, bytes]:
     if kind == 2:
         # Markdown with frontmatter (possibly unclosed) and headings
         fm_close = "---\n" if rng.random() < 0.7 else ""
+        claim_payload = rng.choice(["{}", "{bad json", '{"agent":"a"}', "[]"])
         md = (
             f"---\n"
             f"lens: {rng.choice(['bug-audit', '', '  '])}\n"
@@ -343,7 +344,7 @@ def _gen_issue_payload(rng: random.Random) -> tuple[str, bytes]:
             f"{fm_close}"
             f"# {_rand_unicode_chunk(rng, 20)}\n\n"
             f"## Evidence\n{_rand_unicode_chunk(rng, 30)}\n\n"
-            f"<!-- mallet-claim: {rng.choice(['{}', '{bad json', '{\"agent\":\"a\"}', '[]'])} -->\n"
+            f"<!-- mallet-claim: {claim_payload} -->\n"
         )
         return ".md", md.encode("utf-8")
     # Arbitrary markdown / JSON-like text
