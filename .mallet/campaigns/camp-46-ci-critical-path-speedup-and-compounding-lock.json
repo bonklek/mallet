@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "campaign_id": "camp-46-ci-critical-path-speedup-and-compounding-lock",
+  "title": "CI Critical-Path Test Parallelism, next_action Decomposition, 2nd Verifier Lock & Live Evolve Archive (Campaign 46)",
+  "area": "test_report.py (31.75s) and test_wrappers.py (25.84s) dominate test wall-clock, next_action.py (873 LOC) is the #1 remaining CLI monolith, and mallet has only 1 verifier lock and 0 live evolve archives.",
+  "north_star": "Split test_report.py and test_wrappers.py to cut wall-clock latency, drop next_action.py below 600 LOC, lock a 2nd immutable verifier contract (mallet-compounding-invariants), and dogfood a live GEPA Pareto evolve archive.",
+  "impact_tier": "major",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "ci-perf",
+    "loc-reduction",
+    "reliability"
+  ],
+  "target_paths": [
+    "tests/test_report.py",
+    "tests/test_wrappers.py",
+    "tools/mallet_cli/next_action.py",
+    ".mallet/locks/"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Split 31.75s tests/test_report.py into test_report.py + test_report_dashboard.py (0 dropped assertions)",
+      "lens": "ci-perf",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Split 31.75s tests/test_report.py into test_report.py (13.09s) + test_report_dashboard.py (9.08s), 7/7 OK",
+      "created_at": "2026-12-13T04:08:54Z",
+      "updated_at": "2026-12-13T04:13:12Z"
+    },
+    {
+      "index": 1,
+      "title": "Split 25.84s tests/test_wrappers.py into test_wrappers.py + test_wrappers_integrations.py (0 dropped assertions)",
+      "lens": "ci-perf",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Split 25.84s tests/test_wrappers.py into test_wrappers.py (8.34s) + test_wrappers_integrations.py (10.85s), 7/7 OK",
+      "created_at": "2026-12-13T04:08:54Z",
+      "updated_at": "2026-12-13T04:13:12Z"
+    },
+    {
+      "index": 2,
+      "title": "Extract helpers from tools/mallet_cli/next_action.py into next_action_helpers.py (873 -> <600 LOC)",
+      "lens": "loc-reduction",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Extracted helpers into next_action_helpers.py (next_action.py 873 -> 598 LOC, 11/11 OK), locked 2nd verifier contract & dogfooded live GEPA evolve archive",
+      "created_at": "2026-12-13T04:08:54Z",
+      "updated_at": "2026-12-13T04:13:12Z"
+    }
+  ],
+  "closed_at": "2026-12-13T04:13:12Z",
+  "close_reason": "All 3 milestones + 2nd verifier lock + live GEPA evolve archive verified (51/51 test modules, 2/2 strict locks, 4/4 playbooks)",
+  "created_at": "2026-12-13T04:08:54Z",
+  "updated_at": "2026-12-13T04:13:12Z"
+}
