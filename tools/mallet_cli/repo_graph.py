@@ -445,7 +445,7 @@ def build_repo_graph(
     graph: dict[str, Any] = {
         "version": MALLET_VERSION,
         "generated_at": utc_now_iso(),
-        "repo": str(root),
+        "repo": ".",
         "file_count": len(nodes),
         "edge_count": edge_count,
         "total_lines": total_lines,
