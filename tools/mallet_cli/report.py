@@ -11,6 +11,7 @@ from .ambition_policy import explain_ambition_policy
 from .campaign import list_campaigns
 from .experiment_ledger import list_experiments, summarize_experiment
 from .git_audit import atomic_write_text, load_config, resolve_repo_root, resolve_state_dir, utc_now_iso
+from .greenfield import list_greenfield_proposals
 from .issue_validator import list_issues
 from .redact import redact_text
 from .research_dedup import check_stale_dead_ends, lookup_research
@@ -107,6 +108,27 @@ def generate_report(
         "items": campaign_items,
     }
 
+    gf_res = list_greenfield_proposals(repo=root, state_dir=resolved_state)
+    gf_items = [
+        {
+            "opportunity_id": str(p.get("opportunity_id", "")),
+            "title": str(p.get("title", "")),
+            "archetype": str(p.get("archetype", "")),
+            "status": str(p.get("status", "proposed")),
+            "promoted_campaign_id": p.get("promoted_campaign_id"),
+            "validation_spike": str(p.get("validation_spike", "")),
+        }
+        for p in gf_res.get("proposals", [])
+        if isinstance(p, dict)
+    ]
+    greenfield_summary: dict[str, Any] = {
+        "total_count": len(gf_items),
+        "proposed_count": sum(1 for p in gf_items if p["status"] == "proposed"),
+        "promoted_count": sum(1 for p in gf_items if p["status"] == "promoted_to_campaign"),
+        "rejected_count": sum(1 for p in gf_items if p["status"] == "rejected_dead_end"),
+        "items": gf_items,
+    }
+
     return {
         "generated_at": utc_now_iso(),
         "repo": str(root),
@@ -114,6 +136,7 @@ def generate_report(
         "status": status_data,
         "ambition_policy": ambition_summary,
         "campaigns": campaigns_summary,
+        "greenfield": greenfield_summary,
         "experiments": exp_summaries,
         "issue_queue": {
             "total_count": issue_queue["total_count"],
@@ -190,6 +213,32 @@ def render_report_markdown(report: dict[str, Any]) -> str:
                 f"| `{c.get('impact_tier', '')}` | `{c.get('blast_radius', '')}` "
                 f"| {c.get('completed_milestones', 0)}/{c.get('total_milestones', 0)} "
                 f"| {c.get('north_star', '')} |"
+            )
+
+    lines.extend(["", "## Greenfield Proposals", ""])
+    gf = report.get("greenfield") or {}
+    gf_items = gf.get("items", [])
+    if not gf_items:
+        lines.append("_No greenfield proposals recorded._")
+    else:
+        lines.append(
+            f"Proposals: **{gf.get('proposed_count', 0)}** proposed, "
+            f"**{gf.get('promoted_count', 0)}** promoted, "
+            f"**{gf.get('rejected_count', 0)}** rejected "
+            f"({gf.get('total_count', len(gf_items))} total)."
+        )
+        lines.extend(
+            [
+                "",
+                "| Opportunity | Status | Archetype | Title | Campaign |",
+                "|---|---|---|---|---|",
+            ]
+        )
+        for p in gf_items:
+            cid = p.get("promoted_campaign_id") or "-"
+            lines.append(
+                f"| `{p.get('opportunity_id', '')}` | `{p.get('status', 'proposed')}` "
+                f"| `{p.get('archetype', '')}` | {p.get('title', '')} | `{cid}` |"
             )
 
     lines.extend(["", "## Per-Lens Coverage", ""])
@@ -303,6 +352,31 @@ def render_report_html(report: dict[str, Any]) -> str:
         else "<p class='muted'>No campaigns recorded.</p>"
     )
 
+    gf = report.get("greenfield") or {}
+    gf_items = gf.get("items", [])
+    gf_rows = []
+    for p in gf_items:
+        cid = p.get("promoted_campaign_id") or "-"
+        gf_rows.append(
+            f"<tr>"
+            f"<td><code>{esc(str(p.get('opportunity_id', '')))}</code></td>"
+            f"<td><span class='badge'>{esc(str(p.get('status', 'proposed')))}</span></td>"
+            f"<td><code>{esc(str(p.get('archetype', '')))}</code></td>"
+            f"<td>{esc(str(p.get('title', '')))}</td>"
+            f"<td><code>{esc(str(cid))}</code></td>"
+            f"</tr>"
+        )
+    gf_table = (
+        f"<p class='muted'>{gf.get('proposed_count', 0)} proposed &middot; "
+        f"{gf.get('promoted_count', 0)} promoted &middot; "
+        f"{gf.get('rejected_count', 0)} rejected ({gf.get('total_count', len(gf_items))} total)</p>"
+        "<table><thead><tr><th>Opportunity</th><th>Status</th><th>Archetype</th>"
+        "<th>Title</th><th>Campaign</th></tr></thead>"
+        f"<tbody>{''.join(gf_rows)}</tbody></table>"
+        if gf_rows
+        else "<p class='muted'>No greenfield proposals recorded.</p>"
+    )
+
     lens_rows = []
     for lens, info in audits.get("by_lens", {}).items():
         pct = max(0.0, min(100.0, float(info.get("coverage_pct", 0.0))))
@@ -412,9 +486,11 @@ def render_report_html(report: dict[str, Any]) -> str:
     <div class="card"><div class="label">Active Experiments</div><div class="kpi">{len(report['experiments'])}</div></div>
     <div class="card"><div class="label">Research Dead Ends</div><div class="kpi">{research['dead_ends_active']} ({de['stale_count']} stale)</div></div>
     <div class="card"><div class="label">Active Campaigns</div><div class="kpi">{camp.get('active_count', 0)}/{camp.get('total_count', 0)}</div></div>
+    <div class="card"><div class="label">Greenfield Proposals</div><div class="kpi">{gf.get('total_count', 0)} ({gf.get('promoted_count', 0)} promoted)</div></div>
     <div class="card"><div class="label">Active Verifier Locks</div><div class="kpi">{locks['active_count']}</div></div>
   </div>
   <div class="section"><h2>Control Plane &amp; Campaigns</h2>{policy_html}{camp_table}</div>
+  <div class="section"><h2>Greenfield Proposals</h2>{gf_table}</div>
   <div class="section"><h2>Per-Lens Coverage</h2>{lens_table}</div>
   <div class="section"><h2>Experiment Leaderboards</h2>{exp_html}</div>
   <div class="section"><h2>Multiplayer Issue Queue</h2>{issue_table}</div>

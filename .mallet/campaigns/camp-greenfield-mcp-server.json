@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "campaign_id": "camp-greenfield-mcp-server",
+  "title": "Zero-dependency stdio MCP Server exposing Mallet's control plane as native agent tools",
+  "area": "greenfield/ecosystem-bridge",
+  "north_star": "Cuts agent-to-mallet integration friction by >=80% (zero shell wrappers needed) and exposes 8 structured read/plan/verify tools natively to any MCP client.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "efficiency"
+  ],
+  "target_paths": [],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Validation spike: Build stdlib-only tools/mallet_mcp.py (JSON-RPC 2.0 stdio initialize, tools/list, tools/call for 8 mallet tools) + pyproject.toml mallet-mcp entrypoint + end-to-end stdio subprocess test suite.",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Validated stdlib JSON-RPC 2.0 stdio MCP handshake and 8 tools via subprocess test suite (tests/test_mcp_server.py).",
+      "created_at": "2026-12-13T01:34:46Z",
+      "updated_at": "2026-12-13T01:37:47Z"
+    },
+    {
+      "index": 1,
+      "title": "Build zero-dep stdio JSON-RPC 2.0 MCP server tools/mallet_cli/mcp_server.py + tools/mallet_mcp.py + tests/test_mcp_server.py",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Built zero-dependency stdio JSON-RPC 2.0 MCP server tools/mallet_cli/mcp_server.py + tools/mallet_mcp.py exposing 8 tools + tests/test_mcp_server.py (3/3 OK).",
+      "created_at": "2026-12-13T01:34:46Z",
+      "updated_at": "2026-12-13T01:37:47Z"
+    },
+    {
+      "index": 2,
+      "title": "Register mallet-mcp entrypoint in pyproject.toml and document MCP client setup in integrations/mcp/README.md + integrations/README.md (0 prose issues)",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Registered mallet-mcp entrypoint in pyproject.toml and documented MCP client setup in integrations/mcp/README.md + integrations/README.md (0 prose issues).",
+      "created_at": "2026-12-13T01:34:46Z",
+      "updated_at": "2026-12-13T01:37:47Z"
+    },
+    {
+      "index": 3,
+      "title": "Add greenfield proposals section to mallet report (JSON, Markdown, HTML) + tests/test_report.py",
+      "lens": "efficiency",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added Greenfield Proposals summary to mallet report across JSON, Markdown, and HTML outputs + tests/test_report.py (5/5 OK).",
+      "created_at": "2026-12-13T01:34:47Z",
+      "updated_at": "2026-12-13T01:37:47Z"
+    }
+  ],
+  "closed_at": "2026-12-13T01:37:47Z",
+  "close_reason": "First greenfield-promoted breakthrough capability shipped: zero-dep stdio MCP server (mallet-mcp) + greenfield report visibility; 38/38 test modules pass.",
+  "created_at": "2026-12-13T01:34:46Z",
+  "updated_at": "2026-12-13T01:37:47Z"
+}
