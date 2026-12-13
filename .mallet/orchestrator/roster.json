@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repo": ".",
-  "updated_at": "2026-12-13T16:14:58Z",
+  "updated_at": "2026-12-13T17:13:39Z",
   "workers": {
     "scout-1": {
       "worker_id": "scout-1",
@@ -699,6 +699,111 @@
       "retire_reason": "completed",
       "registered_at": "2026-12-13T16:13:36Z",
       "updated_at": "2026-12-13T16:14:58Z"
+    },
+    "fix-terminal-pulse-and-progress": {
+      "worker_id": "fix-terminal-pulse-and-progress",
+      "role": "implementer",
+      "objective_area": "exploit",
+      "assigned_paths": [
+        "tools/mallet_cli/orchestrator.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T17:11:26Z",
+      "retired_at": "2026-12-13T17:11:26Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T17:05:32Z",
+      "updated_at": "2026-12-13T17:11:26Z"
+    },
+    "fix-verify-lock-text-renderer": {
+      "worker_id": "fix-verify-lock-text-renderer",
+      "role": "implementer",
+      "objective_area": "exploit",
+      "assigned_paths": [
+        "tools/mallet_cli/cli_renderers.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T17:07:00Z",
+      "retired_at": "2026-12-13T17:07:00Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T17:05:32Z",
+      "updated_at": "2026-12-13T17:07:00Z"
+    },
+    "impl-path-overlap-guard": {
+      "worker_id": "impl-path-overlap-guard",
+      "role": "implementer",
+      "objective_area": "exploit",
+      "assigned_paths": [
+        "tools/mallet_cli/orchestrator_paths.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T17:07:00Z",
+      "retired_at": "2026-12-13T17:07:00Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T17:05:32Z",
+      "updated_at": "2026-12-13T17:07:00Z"
+    },
+    "impl-review-queue": {
+      "worker_id": "impl-review-queue",
+      "role": "implementer",
+      "objective_area": "exploit",
+      "assigned_paths": [
+        "tools/mallet_cli/orchestrator_reviews.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T17:07:10Z",
+      "retired_at": "2026-12-13T17:07:10Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T17:05:32Z",
+      "updated_at": "2026-12-13T17:07:10Z"
+    },
+    "rev-tier1": {
+      "worker_id": "rev-tier1",
+      "role": "verifier-reviewer",
+      "objective_area": "verify",
+      "assigned_paths": [
+        "tools/mallet_cli"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T17:13:39Z",
+      "retired_at": "2026-12-13T17:13:39Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T17:11:52Z",
+      "updated_at": "2026-12-13T17:13:39Z"
     }
   }
 }

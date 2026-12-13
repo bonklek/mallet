@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "run_id": "20261213-bug-audit-aebe37",
+  "lens": "bug-audit",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T17:13:40Z",
+  "head_commit": "0d27093e357b6dfed2bc5a7203073c989aeeb5d1",
+  "files": {
+    "README.md": "17eb3e228525bbb6aeafb760664f26767c1aceba",
+    "schemas/orchestrator-goal.schema.json": "6279b02c87cd3512b5a6a2177f9016ece50ef8c7",
+    "tests/test_orchestrator_paths.py": "44673a68d35a20631269c31cb8a04df7c138a050",
+    "tests/test_orchestrator_reviews.py": "f1227b735d3c2a352aa253e994d93e54299af6f2",
+    "tests/test_orchestrator_step.py": "465b395ac590a46a74f8f67d59682c051e31bb36",
+    "tests/test_verifier_and_issues.py": "8d184520c94964fee6b484e755cb370ddcf77805",
+    "tools/mallet_cli/cli_compounding.py": "717f06172118c267d9d2fe0ebcaff98bed14a8bb",
+    "tools/mallet_cli/cli_parser_compounding.py": "d7d8c66eb7962bfc9fcfc495cd5a2db082907cf1",
+    "tools/mallet_cli/cli_renderers.py": "22201314c0c7a9477160c05a38e75cb46a45aba0",
+    "tools/mallet_cli/mcp_tools_orchestrator.py": "2aa6b97c6ca00477095f83e94241b95fe5f7a47b",
+    "tools/mallet_cli/orchestrator.py": "22c6c4cc6fd9860a1f68ac02b71c6168cfb5deab",
+    "tools/mallet_cli/orchestrator_paths.py": "abbf9d1b0f5246b5b28acd33e2b3758973512c6d",
+    "tools/mallet_cli/orchestrator_reviews.py": "05d1d6b28a9bfc2e53c6f8f95562b4a8f7672e96",
+    "tools/mallet_cli/orchestrator_step.py": "f00e848dea46d5ed50ea7f9d581bb4c1ce83abca"
+  },
+  "contract_blobs": {
+    "tools/mallet_cli/mcp_tools_compounding.py": "bdcf555c2b4e2ea5bac87db00a1d5692a8deed90"
+  },
+  "findings_summary": "Fixed all 5 Tier 1 field-reported bugs (goal step progress, terminal pulse actions, verify-lock text renderer, roster path overlap, persistent review queue)"
+}

@@ -15,6 +15,7 @@ def build_orchestrator_step(
     repo: Path | None = None,
     check: bool = False,
     advance_cycle: bool = False,
+    progress: bool = False,
     max_workers: int = 4,
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
@@ -23,6 +24,8 @@ def build_orchestrator_step(
         raise ValueError(f"check must be a boolean, got {check!r}")
     if not isinstance(advance_cycle, bool):
         raise ValueError(f"advance_cycle must be a boolean, got {advance_cycle!r}")
+    if not isinstance(progress, bool):
+        raise ValueError(f"progress must be a boolean, got {progress!r}")
     if isinstance(max_workers, bool) or not isinstance(max_workers, int) or max_workers < 1:
         raise ValueError(f"max_workers must be an integer >= 1, got {max_workers!r}")
 
@@ -34,6 +37,7 @@ def build_orchestrator_step(
         goal_doc = check_goal(
             root,
             advance_cycle=advance_cycle,
+            made_progress=True if progress else None,
             state_dir=resolved_state,
         )
 
@@ -155,6 +159,9 @@ def build_orchestrator_step(
                     }
                 )
 
+    stalled_cycles = int(goal_doc.get("stalled_cycles", 0)) if isinstance(goal_doc, dict) else 0
+    max_stalled_cycles = int(goal_doc.get("max_stalled_cycles", 0)) if isinstance(goal_doc, dict) else 0
+
     return {
         "repo": ".",
         "decision": decision,
@@ -162,6 +169,8 @@ def build_orchestrator_step(
         "retire_workers": retire_workers,
         "dispatch_slots": dispatch_slots,
         "failed_criteria": failed_criteria,
+        "stalled_cycles": stalled_cycles,
+        "max_stalled_cycles": max_stalled_cycles,
         "goal": goal_summary,
         "s_curve_phase": str(pulse.get("s_curve_phase", "insufficient_history")),
         "recommended_axis": str(portfolio.get("recommended_axis", "exploit")),
@@ -187,7 +196,8 @@ def render_orchestrator_step_text(step: dict[str, Any]) -> str:
         lines.append(
             f"Goal: {goal.get('goal_id')} [{goal.get('status')}] "
             f"criteria={goal.get('criteria_passed', 0)}/{goal.get('criteria_total', 0)} "
-            f"cycles={goal.get('cycles_completed', 0)}/{goal.get('max_cycles', 0)}"
+            f"cycles={goal.get('cycles_completed', 0)}/{goal.get('max_cycles', 0)} "
+            f"stalled={step.get('stalled_cycles', 0)}/{step.get('max_stalled_cycles', 0)}"
         )
     retire_list = step.get("retire_workers") or []
     if retire_list:

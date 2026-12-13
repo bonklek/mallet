@@ -304,6 +304,68 @@ class TestVerifierLock(unittest.TestCase):
             )
             self.assertNotEqual(bad_lk.returncode, 0)
 
+    def test_verify_lock_check_all_text_and_json_for_intact_drifted_and_missing(self) -> None:
+        create_res = json.loads(
+            run_mallet(
+                "verify-lock", "create", "--run-id", "checkall-text-1",
+                "bench/verifier.sh", "--repo", str(self.repo), "--format", "json",
+            ).stdout
+        )
+        lockfile_name = Path(create_res["lockfile_abs"]).name
+
+        # 1. Intact lock: both text and json exit 0 cleanly
+        ok_txt = run_mallet("verify-lock", "check-all", "--repo", str(self.repo), "--format", "text")
+        self.assertEqual(ok_txt.returncode, 0)
+        self.assertIn("OK: checked 1 verifier lock(s)", ok_txt.stdout)
+        ok_json = run_mallet("verify-lock", "check-all", "--repo", str(self.repo), "--format", "json")
+        self.assertEqual(ok_json.returncode, 0)
+        self.assertTrue(json.loads(ok_json.stdout)["ok"])
+
+        # 2. Modified/drifted locked file: exit non-zero, clean text naming lock & drifted file, no traceback
+        verifier = self.repo / "bench" / "verifier.sh"
+        verifier.write_text("#!/bin/sh\necho tampered\n", encoding="utf-8")
+        drift_txt = run_mallet(
+            "verify-lock", "check-all", "--repo", str(self.repo), "--format", "text", check=False
+        )
+        self.assertNotEqual(drift_txt.returncode, 0)
+        self.assertNotIn("Traceback", drift_txt.stderr)
+        self.assertNotIn("AttributeError", drift_txt.stderr)
+        self.assertIn("FAILED (lock_violations_found):", drift_txt.stdout)
+        self.assertIn(lockfile_name, drift_txt.stdout)
+        self.assertIn("bench/verifier.sh", drift_txt.stdout)
+        drift_json = run_mallet(
+            "verify-lock", "check-all", "--repo", str(self.repo), "--format", "json", check=False
+        )
+        self.assertNotEqual(drift_json.returncode, 0)
+        drift_payload = json.loads(drift_json.stdout)
+        self.assertFalse(drift_payload["ok"])
+        self.assertEqual(drift_payload["reason"], "lock_violations_found")
+
+        # 3. Deleted/missing locked file: exit non-zero, clean text naming missing file, no traceback
+        verifier.unlink()
+        miss_txt = run_mallet(
+            "verify-lock", "check-all", "--repo", str(self.repo), "--format", "text", check=False
+        )
+        self.assertNotEqual(miss_txt.returncode, 0)
+        self.assertNotIn("Traceback", miss_txt.stderr)
+        self.assertNotIn("AttributeError", miss_txt.stderr)
+        self.assertIn("FAILED (lock_violations_found):", miss_txt.stdout)
+        self.assertIn(lockfile_name, miss_txt.stdout)
+        self.assertIn("bench/verifier.sh", miss_txt.stdout)
+        miss_json = run_mallet(
+            "verify-lock", "check-all", "--repo", str(self.repo), "--format", "json", check=False
+        )
+        self.assertNotEqual(miss_json.returncode, 0)
+        self.assertFalse(json.loads(miss_json.stdout)["ok"])
+
+        # 4. Missing required lock: exit non-zero, clean text naming missing lock
+        req_txt = run_mallet(
+            "verify-lock", "check-all", "--require-lock", "nonexistent-lock",
+            "--repo", str(self.repo), "--format", "text", check=False,
+        )
+        self.assertNotEqual(req_txt.returncode, 0)
+        self.assertIn("[missing_required_lock] nonexistent-lock", req_txt.stdout)
+
 
 class TestIssueValidator(unittest.TestCase):
     def setUp(self) -> None:

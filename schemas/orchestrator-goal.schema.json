@@ -72,6 +72,9 @@
     "stop_reason": {
       "type": ["string", "null"]
     },
+    "terminal_reason": {
+      "type": ["string", "null"]
+    },
     "success_criteria": {
       "type": "array",
       "minItems": 1,
