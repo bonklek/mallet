@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "id": "compounding/dora-space-devex-metr-velocity",
+  "domain": "compounding",
+  "slug": "dora-space-devex-metr-velocity",
+  "title": "DORA, SPACE, DevEx & METR Counterfactual Engineering Velocity Telemetry",
+  "status": "active",
+  "summary": "Combining DORA (Lead Time, Change Failure Rate, Deploy Frequency, MTTR), SPACE, DevEx feedback-loop latency, METR counterfactual evaluation, First-Pass Acceptance Rate (FPAR), and Lead-Time Compression Ratio separates genuine compounding acceleration from AI-inflated churn.",
+  "applicability_tags": [
+    "compounding",
+    "dora",
+    "space",
+    "devex",
+    "metr",
+    "velocity",
+    "rework",
+    "fpar"
+  ],
+  "aliases": [
+    "compounding/velocity-telemetry",
+    "compounding/rework-rate"
+  ],
+  "sources": [
+    "DORA Accelerate State of DevOps; Forsgren et al. SPACE (2021); Noda et al. DevEx (2023); METR RCT methodology"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-13T02:14:24Z",
+      "summary": "Tracking 48h same-file fix/revert Rework Rate, First-Pass Acceptance Rate (FPAR), median verification latency, and counterfactual before/after window comparisons detects AI churn that raw commit volume hides.",
+      "source": "DORA Accelerate State of DevOps; Forsgren et al. SPACE (2021); Noda et al. DevEx (2023); METR RCT methodology",
+      "commit_sha": "9aa68d9"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-13T02:14:24Z",
+      "approach": "Count raw LOC written or raw commit count as autonomous agent productivity",
+      "reason": "Agents can emit high commit/LOC volume while thrashing the same files with rapid fix/revert rework and inflating cognitive load.",
+      "tested_at_commit": "9aa68d9",
+      "invalidated_when": {
+        "files_changed": [
+          "tools/mallet_cli/meta_compounding.py",
+          "schemas/meta-telemetry.schema.json"
+        ],
+        "condition": "Repository telemetry adopts full CI/deployment pipeline instrumentation replacing git-window proxies"
+      },
+      "status": "active",
+      "watched_file_hashes": {
+        "tools/mallet_cli/meta_compounding.py": "0006c083b5368618da9e1b07992d6b30af354dd9c2dd03824d9ee2c3648e6c17",
+        "schemas/meta-telemetry.schema.json": "missing"
+      },
+      "commit_sha": "9aa68d9",
+      "lens": "compounding"
+    }
+  ],
+  "supersedes": null,
+  "linked_issues": [],
+  "created_at": "2026-12-13T02:14:24Z",
+  "updated_at": "2026-12-13T02:14:24Z"
+}

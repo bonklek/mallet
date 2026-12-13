@@ -291,8 +291,16 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
 
         if args.command == "meta":
-            from .cli_renderers import _render_meta_measure_text
-            from .meta_compounding import measure_compounding
+            from .cli_renderers import (
+                _render_meta_compare_text,
+                _render_meta_measure_text,
+                _render_meta_record_text,
+            )
+            from .meta_compounding import (
+                compare_compounding,
+                measure_compounding,
+                record_telemetry_event,
+            )
 
             if args.meta_cmd == "measure":
                 res = measure_compounding(
@@ -302,6 +310,36 @@ def main(argv: list[str] | None = None) -> int:
                     rework_window_hours=args.rework_window_hours,
                 )
                 _emit(res, args.format, _render_meta_measure_text)
+                return 0
+            if args.meta_cmd == "record":
+                res = record_telemetry_event(
+                    repo=args.repo,
+                    campaign_id=args.campaign_id,
+                    lens=args.lens,
+                    verified_win=args.verified_win,
+                    first_pass=args.first_pass,
+                    wall_clock_sec=args.wall_clock_sec,
+                    verify_sec=args.verify_sec,
+                    attempts=args.attempts,
+                    rework_within_48h=args.rework,
+                    tokens_used=args.tokens_used,
+                    substrate_hits=args.substrate_hits,
+                    milestone_index=args.milestone_index,
+                    notes=args.notes,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_meta_record_text)
+                return 0
+            if args.meta_cmd == "compare":
+                res = compare_compounding(
+                    repo=args.repo,
+                    before_ref=args.before_ref,
+                    after_ref=args.after_ref,
+                    window_commits=args.window_commits,
+                    rework_window_hours=args.rework_window_hours,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_meta_compare_text)
                 return 0
 
         if args.command == "audit-compact":

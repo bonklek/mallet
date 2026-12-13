@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "campaign_id": "camp-35-empirical-telemetry-and-learning-curves",
+  "title": "Empirical Process Telemetry, Wright's Law Learning Curves, S-Curve Detection & Reusable Research Substrate (Campaign 35)",
+  "area": "meta_compounding.py currently compares only two small git windows without longitudinal telemetry, Wright's Law slope, FPAR, S-curve phase detection, counterfactual before/after comparisons, or persisted compounding prior-art research.",
+  "north_star": "Persist all 5 external compounding research lineages into .mallet/research/compounding/, codify Reusable Research Philosophy in skills/docs, and ship append-only meta telemetry + Wright's Law OLS slope + S-curve phase classifier + counterfactual mallet meta compare.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "prior-art",
+    "architecture",
+    "observability-feedback",
+    "prose-audit"
+  ],
+  "target_paths": [
+    ".mallet/research/",
+    "tools/mallet_cli/meta_compounding.py",
+    "tools/mallet_cli/cli_parser.py",
+    "skills/mallet-prior-art/SKILL.md"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Persist all 5 external compounding research lineages into .mallet/research/compounding/ with evidence, dead_ends, watch_files, and invalidation triggers",
+      "lens": "prior-art",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Persisted all 5 compounding research lineages into .mallet/research/compounding/ (11 total entries)",
+      "created_at": "2026-12-13T02:13:30Z",
+      "updated_at": "2026-12-13T02:18:39Z"
+    },
+    {
+      "index": 1,
+      "title": "Codify Reusable Research Philosophy in skills/mallet-prior-art/SKILL.md & docs/remispec-research-format.md and expand docs/learnings/compounding-and-meta-hillclimbing.md (0 prose issues)",
+      "lens": "prose-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Codified Reusable Research Philosophy in mallet-prior-art/SKILL.md & remispec-research-format.md and expanded compounding-and-meta-hillclimbing.md (0 prose issues)",
+      "created_at": "2026-12-13T02:13:30Z",
+      "updated_at": "2026-12-13T02:18:39Z"
+    },
+    {
+      "index": 2,
+      "title": "Build .mallet/meta/telemetry.jsonl ledger, Wright's Law OLS estimator, FPAR/SLR, S-curve phase classifier, and compare_compounding in meta_compounding.py + schema + tests",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Built .mallet/meta/telemetry.jsonl, Wright's Law OLS slope, FPAR/SLR, S-curve classifier, and compare_compounding + schema + 12/12 tests",
+      "created_at": "2026-12-13T02:13:31Z",
+      "updated_at": "2026-12-13T02:18:39Z"
+    },
+    {
+      "index": 3,
+      "title": "Wire mallet meta record and mallet meta compare CLI subcommands + mallet_meta_compare MCP tool + tests",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Wired mallet meta record/compare CLI + 14th MCP tool mallet_meta_compare + updated demo & README",
+      "created_at": "2026-12-13T02:13:31Z",
+      "updated_at": "2026-12-13T02:18:40Z"
+    }
+  ],
+  "closed_at": "2026-12-13T02:18:40Z",
+  "close_reason": "All 4 milestones verified (39/39 test modules, strict locks, 55-doc prose gate, 14-tool MCP demo)",
+  "created_at": "2026-12-13T02:13:30Z",
+  "updated_at": "2026-12-13T02:18:40Z"
+}

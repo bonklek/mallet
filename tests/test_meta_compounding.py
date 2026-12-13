@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -11,19 +12,28 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TOOLS_DIR = REPO_ROOT / "tools"
-if str(TOOLS_DIR) not in sys.path:
-    sys.path.insert(0, str(TOOLS_DIR))
+TESTS_DIR = REPO_ROOT / "tests"
+for _p in (TOOLS_DIR, TESTS_DIR):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 
 from mallet_cli.campaign import close_campaign, init_campaign
 from mallet_cli.git_audit import init_repo
 from mallet_cli.greenfield import propose_greenfield
 from mallet_cli.meta_compounding import (
     VALID_LEVERAGE_CATEGORIES,
+    VALID_S_CURVE_PHASES,
     VALID_TRAJECTORIES,
+    compare_compounding,
+    load_telemetry_events,
     measure_compounding,
+    record_telemetry_event,
 )
 from mallet_cli.research_dedup import add_research_entry
 from mallet_cli.verifier_guard import create_lock
+from test_schemas import validate_against_schema
+
+TELEMETRY_SCHEMA_PATH = REPO_ROOT / "schemas" / "meta-telemetry.schema.json"
 
 
 def _git(repo: Path, *args: str, ts: int | None = None) -> None:
@@ -247,6 +257,193 @@ class TestMetaCompounding(unittest.TestCase):
             self.assertEqual(res["prior"]["verified_wins"], 0)
             self.assertEqual(res["recent"]["verified_wins"], 2)
             self.assertEqual(res["acceleration"]["trajectory"], "superlinear_compounding")
+
+    def test_telemetry_record_load_schema_fpar_and_substrate_leverage(self) -> None:
+        schema = json.loads(TELEMETRY_SCHEMA_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(schema.get("$schema"), "https://json-schema.org/draft/2020-12/schema")
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = _init_git_repo(Path(td))
+            state_dir = Path(td) / "ext-state"
+            init_repo(repo, state_dir=state_dir)
+
+            # Empty load returns []
+            self.assertEqual(load_telemetry_events(repo, state_dir=state_dir), [])
+
+            ev1 = record_telemetry_event(
+                repo,
+                campaign_id="camp-35",
+                lens="architecture",
+                verified_win=True,
+                first_pass=True,
+                wall_clock_sec=100.0,
+                verify_sec=12.5,
+                attempts=1,
+                tokens_used=4500,
+                substrate_hits=["compounding/wrights-law-and-s-curve-dynamics"],
+                milestone_index=0,
+                notes="First pass win",
+                state_dir=state_dir,
+            )
+            ev2 = record_telemetry_event(
+                repo,
+                campaign_id="camp-35",
+                lens="architecture",
+                verified_win=True,
+                first_pass=False,
+                wall_clock_sec=60.0,
+                verify_sec=8.0,
+                attempts=2,
+                substrate_hits=[],
+                milestone_index=1,
+                state_dir=state_dir,
+            )
+            self.assertEqual(validate_against_schema(ev1, schema), [])
+            self.assertEqual(validate_against_schema(ev2, schema), [])
+
+            # Inject malformed JSONL line to verify graceful skipping
+            telem_file = state_dir / "meta" / "telemetry.jsonl"
+            with telem_file.open("a", encoding="utf-8") as fh:
+                fh.write("{corrupted json line\n[]\n")
+
+            loaded = load_telemetry_events(repo, state_dir=state_dir)
+            self.assertEqual(len(loaded), 2)
+
+            # Validation rejects bad inputs
+            with self.assertRaises(ValueError):
+                record_telemetry_event(repo, campaign_id=" ", lens="bug-audit", state_dir=state_dir)
+            with self.assertRaises(ValueError):
+                record_telemetry_event(repo, campaign_id="c1", lens="bug-audit", attempts=0, state_dir=state_dir)
+            with self.assertRaises(ValueError):
+                record_telemetry_event(
+                    repo, campaign_id="c1", lens="bug-audit", wall_clock_sec=-1.0, state_dir=state_dir
+                )
+
+            measured = measure_compounding(repo=repo, state_dir=state_dir, window_commits=2)
+            telem = measured["telemetry"]
+            self.assertEqual(telem["event_count"], 2)
+            self.assertEqual(telem["fpar_pct"], 50.0)
+            self.assertEqual(telem["median_wall_clock_sec"], 80.0)
+            self.assertEqual(telem["median_verify_sec"], 10.25)
+            self.assertEqual(telem["substrate_leverage_ratio"], 0.5)
+            self.assertEqual(measured["wrights_law"]["interpretation"], "insufficient_data")
+
+    def test_wrights_law_ols_slopes_and_s_curve_phases(self) -> None:
+        # 1. Superlinear learning curve: C_n = 100 * n^(-0.5) -> slope_b ~= 0.5, r_squared ~= 1.0
+        with tempfile.TemporaryDirectory() as td:
+            repo = _init_git_repo(Path(td))
+            init_repo(repo)
+            for n in range(1, 6):
+                cost = 100.0 * (n ** -0.5)
+                record_telemetry_event(
+                    repo,
+                    campaign_id="camp-learn",
+                    lens="architecture",
+                    verified_win=True,
+                    first_pass=True,
+                    wall_clock_sec=cost,
+                    verify_sec=5.0,
+                )
+            res = measure_compounding(repo=repo, window_commits=2)
+            wl = res["wrights_law"]
+            self.assertEqual(wl["effort_metric"], "telemetry_wall_clock_sec")
+            self.assertEqual(wl["sample_points"], 5)
+            self.assertAlmostEqual(wl["slope_b"], 0.5, places=3)
+            self.assertGreater(wl["r_squared"], 0.99)
+            self.assertEqual(wl["interpretation"], "superlinear_learning")
+            self.assertEqual(res["s_curve"]["phase"], "superlinear_ascent")
+            self.assertIn(res["s_curve"]["phase"], VALID_S_CURVE_PHASES)
+
+        # 2. Regressing effort curve: C_n = 20 * n^(+0.4) -> slope_b ~= -0.4 -> regressing
+        with tempfile.TemporaryDirectory() as td:
+            repo = _init_git_repo(Path(td))
+            init_repo(repo)
+            for n in range(1, 6):
+                cost = 20.0 * (n ** 0.4)
+                record_telemetry_event(
+                    repo,
+                    campaign_id="camp-regress",
+                    lens="bug-audit",
+                    verified_win=True,
+                    first_pass=False,
+                    wall_clock_sec=cost,
+                )
+            res = measure_compounding(repo=repo, window_commits=2)
+            wl = res["wrights_law"]
+            self.assertAlmostEqual(wl["slope_b"], -0.4, places=3)
+            self.assertEqual(wl["interpretation"], "regressing_effort")
+            self.assertEqual(res["s_curve"]["phase"], "regressing")
+
+        # 3. Flat plateau cost -> slope_b == 0.0 -> flat_plateau
+        with tempfile.TemporaryDirectory() as td:
+            repo = _init_git_repo(Path(td))
+            init_repo(repo)
+            for _ in range(4):
+                record_telemetry_event(
+                    repo,
+                    campaign_id="camp-flat",
+                    lens="architecture",
+                    wall_clock_sec=50.0,
+                )
+            res = measure_compounding(repo=repo, window_commits=2)
+            self.assertEqual(res["wrights_law"]["slope_b"], 0.0)
+            self.assertEqual(res["wrights_law"]["interpretation"], "flat_plateau")
+
+    def test_compare_compounding_before_after_refs(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = _init_git_repo(Path(td))
+            init_repo(repo)
+            base_ts = 1700000000
+
+            # Before ref: 3 commits (0 verified wins, 1 rework)
+            f = repo / "svc.py"
+            f.write_text("v = 0\n", encoding="utf-8")
+            _git(repo, "add", f.name)
+            _git(repo, "commit", "-m", "feat: init svc", ts=base_ts)
+
+            f.write_text("v = 1\n", encoding="utf-8")
+            _git(repo, "add", f.name)
+            _git(repo, "commit", "-m", "fix: hotfix svc", ts=base_ts + 3600)
+
+            (repo / "other.py").write_text("x = 1\n", encoding="utf-8")
+            _git(repo, "add", "other.py")
+            _git(repo, "commit", "-m", "chore: other", ts=base_ts + 7200)
+            _git(repo, "tag", "v-before")
+
+            # After ref: 3 clean verified wins spaced 72h apart
+            for idx in range(3):
+                p = repo / f"win_{idx}.py"
+                p.write_text(f"w = {idx}\n", encoding="utf-8")
+                _git(repo, "add", p.name)
+                _git(
+                    repo,
+                    "commit",
+                    "-m",
+                    f"feat: win {idx}\n\nMallet-Version: 1\nMallet-Lens: architecture",
+                    ts=base_ts + (idx + 2) * 72 * 3600,
+                )
+
+            cmp_res = compare_compounding(
+                repo,
+                before_ref="v-before",
+                after_ref="HEAD",
+                window_commits=3,
+                rework_window_hours=48.0,
+            )
+            self.assertEqual(cmp_res["before_ref"], "v-before")
+            self.assertEqual(cmp_res["after_ref"], "HEAD")
+            self.assertEqual(cmp_res["before"]["verified_wins"], 0)
+            self.assertEqual(cmp_res["after"]["verified_wins"], 3)
+            self.assertEqual(cmp_res["deltas"]["verified_wins_delta"], 3)
+            self.assertGreater(cmp_res["deltas"]["throughput_delta_pct"], 0.0)
+            self.assertLess(cmp_res["deltas"]["rework_delta_pct"], 0.0)
+            self.assertEqual(cmp_res["deltas"]["verdict"], "improved")
+
+            # Invalid / option-injection refs rejected
+            with self.assertRaises(ValueError):
+                compare_compounding(repo, before_ref="--all")
+            with self.assertRaises(ValueError):
+                compare_compounding(repo, before_ref="nonexistent-ref-xyz")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mallet.local/schemas/meta-telemetry.schema.json",
+  "title": "Mallet Meta-Compounding Telemetry Event",
+  "description": "Append-only JSONL record capturing empirical per-task velocity, first-pass acceptance, verification latency, and knowledge substrate leverage.",
+  "type": "object",
+  "required": [
+    "version",
+    "recorded_at",
+    "campaign_id",
+    "lens",
+    "verified_win",
+    "first_pass",
+    "wall_clock_sec",
+    "verify_sec",
+    "attempts",
+    "rework_within_48h",
+    "tokens_used",
+    "substrate_hits",
+    "milestone_index",
+    "notes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "recorded_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "campaign_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "lens": {
+      "type": "string",
+      "minLength": 1
+    },
+    "verified_win": {
+      "type": "boolean"
+    },
+    "first_pass": {
+      "type": "boolean"
+    },
+    "wall_clock_sec": {
+      "type": ["number", "null"],
+      "minimum": 0
+    },
+    "verify_sec": {
+      "type": ["number", "null"],
+      "minimum": 0
+    },
+    "attempts": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "rework_within_48h": {
+      "type": "boolean"
+    },
+    "tokens_used": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "substrate_hits": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "milestone_index": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "notes": {
+      "type": "string"
+    }
+  }
+}

@@ -513,6 +513,33 @@ def _render_meta_measure_text(data: dict[str, Any]) -> str:
             f"density={ks.get('knowledge_density_per_campaign', 0.0)}/campaign"
         ),
     ]
+    tel = data.get("telemetry")
+    if isinstance(tel, dict):
+        fpar_str = f"{tel['fpar_pct']}%" if tel.get("fpar_pct") is not None else "n/a"
+        wc_str = f"{tel['median_wall_clock_sec']}s" if tel.get("median_wall_clock_sec") is not None else "n/a"
+        vf_str = f"{tel['median_verify_sec']}s" if tel.get("median_verify_sec") is not None else "n/a"
+        lev_str = str(tel["substrate_leverage_ratio"]) if tel.get("substrate_leverage_ratio") is not None else "n/a"
+        lines.append(
+            f"  Telemetry: events={tel.get('event_count', 0)}, "
+            f"fpar={fpar_str}, "
+            f"median_wall_clock={wc_str}, "
+            f"median_verify={vf_str}, "
+            f"substrate_leverage={lev_str}"
+        )
+    wl = data.get("wrights_law")
+    if isinstance(wl, dict):
+        lines.append(
+            f"  Wright's Law: slope_b={wl.get('slope_b')}, "
+            f"r_squared={wl.get('r_squared')}, "
+            f"points={wl.get('sample_points', 0)} "
+            f"({wl.get('effort_metric', 'n/a')}) — {wl.get('interpretation', 'n/a')}"
+        )
+    sc = data.get("s_curve")
+    if isinstance(sc, dict):
+        lines.append(
+            f"  S-Curve: phase={sc.get('phase', 'insufficient_history')} "
+            f"(confidence={sc.get('confidence', 'low')}) — {sc.get('rationale', '')}"
+        )
     opps = data.get("meta_leverage_opportunities", [])
     if opps:
         lines.append(f"\nMeta-Leverage Opportunities ({len(opps)}):")
@@ -521,4 +548,41 @@ def _render_meta_measure_text(data: dict[str, Any]) -> str:
                 f"  {idx}. [{opp['category']}] ({opp['expected_multiplier']}) {opp['evidence']}"
             )
             lines.append(f"     Action: {opp['recommended_action']}")
+    return "\n".join(lines)
+
+
+render_meta_measure_text = _render_meta_measure_text
+
+
+def _render_meta_record_text(data: dict[str, Any]) -> str:
+    return (
+        f"Recorded meta telemetry event: campaign={data.get('campaign_id')}, "
+        f"lens={data.get('lens')}, verified_win={data.get('verified_win')}, "
+        f"first_pass={data.get('first_pass')}, attempts={data.get('attempts')}"
+    )
+
+
+def _render_meta_compare_text(data: dict[str, Any]) -> str:
+    before = data.get("before", {})
+    after = data.get("after", {})
+    deltas = data.get("deltas", {})
+    lines = [
+        f"Mallet Meta Compare: {data.get('before_ref')} -> {data.get('after_ref')}",
+        (
+            f"  Before ({data.get('before_ref')}): commits={before.get('commit_count', 0)}, "
+            f"verified_wins={before.get('verified_wins', 0)}, "
+            f"rework={before.get('rework_commits', 0)} ({before.get('rework_rate_pct', 0.0)}%)"
+        ),
+        (
+            f"  After ({data.get('after_ref')}): commits={after.get('commit_count', 0)}, "
+            f"verified_wins={after.get('verified_wins', 0)}, "
+            f"rework={after.get('rework_commits', 0)} ({after.get('rework_rate_pct', 0.0)}%)"
+        ),
+        (
+            f"  Deltas: verified_wins_delta={deltas.get('verified_wins_delta')}, "
+            f"throughput_delta={deltas.get('throughput_delta_pct')}%, "
+            f"rework_delta={deltas.get('rework_delta_pct')}%, "
+            f"verdict={deltas.get('verdict')}"
+        ),
+    ]
     return "\n".join(lines)

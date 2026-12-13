@@ -32,11 +32,25 @@ Raw commit count and LOC churn are broken metrics in the AI era: an agent can em
 - **SPACE / DevEx Feedback-Loop Latency**: Wall-clock time from edit to deterministic test/oracle verdict directly governs iteration throughput and context-switch cost.
 - **Token Efficiency Per Verified Win**: Track verified wins (`Mallet-*` provenance commits) against repeat-churn files and knowledge-substrate growth across consecutive commit windows ($W_t$ vs. $W_{t-1}$).
 
+### 5. Five Foundational Research Lineages (Operationalized in Campaigns 35–40)
+Five external research lineages ground Mallet's self-accelerating program (persisted as reusable assets under `.mallet/research/compounding/`):
+- **Wright's Law & Foster S-Curves** (`compounding/wrights-law-and-s-curve-dynamics`): Experience curves ($C_n = C_1 n^{-b}$) require institutionalized artifacts. Saturated S-curves demand deliberate regime jumps rather than grinding two short commit windows.
+- **DORA, SPACE, DevEx & METR Velocity** (`compounding/dora-space-devex-metr-velocity`): Track Lead Time, CFR, First-Pass Acceptance Rate (FPAR), feedback-loop latency, and counterfactual before/after comparisons. Never treat raw LOC or commit counts as velocity while rework rises.
+- **CoALA Memory & Repo Knowledge Graphs** (`compounding/coala-memory-and-repo-knowledge-graphs`): Separate Working, Episodic, Semantic, and Procedural memory. Pack minimal, AST/symbol-grounded context instead of flat keyword notes or full-repo dumps.
+- **Voyager, Reflexion, ExpeL & GSE Skill Libraries** (`compounding/voyager-expel-gse-procedural-skills`): Distill verified solutions into executable skills and verbal failure lessons. Prune skills via Skill Relation Graphs to prevent unbounded bloat.
+- **DGM, ADAS, AlphaEvolve & GEPA Harness Evolution** (`compounding/dgm-adas-alphaevolve-gepa-harness-evolution`): Evolve prompts, harnesses, and workflows using empirical archives, natural-language trace reflection, and Pareto frontiers. Never collapse quality, cost, and safety into one fragile scalar.
+
+**Program Roadmap (Campaigns 35–40)**:
+- **C35 (Empirical Telemetry & Learning Curves)**: Append-only `.mallet/meta/telemetry.jsonl`, OLS Wright's Law slope, S-curve phase classification, FPAR, and counterfactual `mallet meta compare`.
+- **C36–C37 (CoALA Memory & Repo Knowledge Graph)**: Typed semantic/procedural retrieval, AST/symbol dependency graphs, and minimal high-precision context packing for fresh Ralph turns.
+- **C38 (Verified Procedural Skill Library)**: Automated skill distillation, verification-gated registration, and GSE-style anti-bloat pruning.
+- **C39–C40 (GEPA / DGM Pareto Harness Evolution)**: Reflective trace analysis and locked multi-objective Pareto evolution of agent prompts, routing policies, and workflows.
+
 ---
 
 ## Concrete Patterns Mallet Adopts
 
-1. **Automated Compounding Telemetry (`mallet meta measure`)**:
+1. **Automated Compounding Telemetry (`mallet meta measure|record|compare`)**:
    - Inspects two consecutive git commit windows (`recent` $W_t$ vs. `prior` $W_{t-1}$, default `window_commits=20`) in a single `git log` pass.
    - Measures `verified_wins`, `rework_commits`, `rework_rate_pct` (48h same-file `fix`/`revert` window), and `repeat_churn_files` (files touched `>= 3` times per window).
    - Audits `knowledge_substrate` (`research_entries`, `active_dead_ends`, `verifier_locks`, `contract_dependencies`, `completed_campaigns`, `greenfield_proposals`, `knowledge_density_per_campaign`).
@@ -66,6 +80,8 @@ Raw commit count and LOC churn are broken metrics in the AI era: an agent can em
 - **Meta-Compounding Skill**: [mallet-compounding](../../skills/mallet-compounding/SKILL.md)
 - **CLI Commands**:
   - `mallet meta measure [--window-commits 20] [--rework-window-hours 48] [--repo PATH] [--state-dir PATH] [--format text|json]`
+  - `mallet meta record --campaign-id <id> --lens <lens> [--verified-win|--no-verified-win] [--first-pass|--no-first-pass] [--wall-clock-sec S] [--verify-sec S] [--repo PATH]`
+  - `mallet meta compare --before <ref> [--after HEAD] [--window-commits 20] [--rework-window-hours 48] [--repo PATH]`
   - `mallet next --lens compounding --repo .` (routes to `run_meta_compounding`)
   - `mallet ambition set --compounding-ratio 0.15 --repo .`
 - **Companion Guides**: [ambition-and-work-generation.md](./ambition-and-work-generation.md), [ralph-mode.md](./ralph-mode.md), [token-roi-and-stopping.md](./token-roi-and-stopping.md), and [ci-optimization.md](./ci-optimization.md).
