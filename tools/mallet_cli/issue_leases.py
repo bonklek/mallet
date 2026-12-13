@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
+import hashlib
 import json
+import os
+import tempfile
+import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +60,48 @@ def _lease_response(
     return res
 
 
+def _issue_lock_path(issue_path: Path) -> Path:
+    key = hashlib.sha256(str(issue_path.resolve()).encode("utf-8")).hexdigest()[:24]
+    lock_dir = Path(tempfile.gettempdir()) / "mallet-issue-locks"
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    return lock_dir / f"{key}.lock"
+
+
+@contextlib.contextmanager
+def _issue_lock(
+    issue_path: Path,
+    timeout_s: float = 5.0,
+    stale_after_s: float = 30.0,
+) -> Iterator[None]:
+    """Cross-thread/cross-process atomic O_CREAT|O_EXCL per-issue lock with stale-lock recovery."""
+    lock_file = _issue_lock_path(issue_path)
+    deadline = time.monotonic() + timeout_s
+    while True:
+        try:
+            fd = os.open(str(lock_file), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            try:
+                os.write(fd, f"{os.getpid()}\n".encode("ascii"))
+            finally:
+                os.close(fd)
+            break
+        except FileExistsError:
+            try:
+                age = time.time() - lock_file.stat().st_mtime
+                if age > stale_after_s:
+                    lock_file.unlink(missing_ok=True)
+                    continue
+            except FileNotFoundError:
+                continue
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"Timed out acquiring issue lock for {issue_path}: {lock_file}")
+            time.sleep(0.01)
+
+    try:
+        yield
+    finally:
+        lock_file.unlink(missing_ok=True)
+
+
 def _resolve_issue_target(issue_file: Path, repo: Path | None, state_dir: Path | None) -> tuple[Path, Path]:
     target = issue_file.resolve()
     if not target.is_file():
@@ -79,7 +127,7 @@ def claim_issue(
 
     target, resolved_state = _resolve_issue_target(issue_file, repo, state_dir)
 
-    with state_lock(resolved_state, "issues"):
+    with state_lock(resolved_state, "issues"), _issue_lock(target):
         fmt, container, existing_claim, scope_files = _read_claim_and_scope(target)
 
         if fmt == "json" and isinstance(container, dict):
@@ -155,7 +203,7 @@ def release_issue(
     norm_pr_url = pr_url.strip() if (pr_url and pr_url.strip()) else None
     target, resolved_state = _resolve_issue_target(issue_file, repo, state_dir)
 
-    with state_lock(resolved_state, "issues"):
+    with state_lock(resolved_state, "issues"), _issue_lock(target):
         fmt, container, existing_claim, _ = _read_claim_and_scope(target)
 
         history: list[dict[str, Any]] = []

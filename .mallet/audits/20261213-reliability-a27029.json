@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "run_id": "20261213-reliability-a27029",
+  "lens": "reliability",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T00:26:02Z",
+  "head_commit": "c25b70e33b51874b732012a7b83ab17b99039749",
+  "files": {
+    "templates/loops/ralph-loop.sh": "2f404782777c5a493332b5bf7f7ce3ae9e8281d8",
+    "tools/mallet_cli/autocritique.py": "6e2db7d2d2953d090444595827a3617e881ab915",
+    "tools/mallet_cli/issue_leases.py": "8ef238459bdb9af7e8ba14ff19ada11403ce0fab"
+  },
+  "findings_summary": "Added atomic issue lease locks, monorepo workspace detection, BSD mktemp fix, and 3-way test_git_audit split"
+}

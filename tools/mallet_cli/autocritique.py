@@ -7,8 +7,11 @@ Computes subsystem-level hotspots, git co-change coupling clusters, detected tec
 from __future__ import annotations
 
 import itertools
+import json
+import re
 import shlex
 import subprocess
+import tomllib
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
@@ -121,6 +124,188 @@ def _compute_churn_and_cochange(
     return dict(churn), coupled_pairs[:8]
 
 
+def _clean_workspace_pattern(raw: str) -> str:
+    pat = raw.strip().strip("'\"")
+    while pat.startswith("./"):
+        pat = pat[2:]
+    return pat.strip("/").replace("\\", "/")
+
+
+def _workspace_glob_regex(pattern: str) -> re.Pattern[str] | None:
+    core = _clean_workspace_pattern(pattern)
+    if not core:
+        return None
+    out: list[str] = []
+    i = 0
+    n = len(core)
+    while i < n:
+        if core[i : i + 2] == "**":
+            out.append(".+")
+            i += 2
+        elif core[i] == "*":
+            out.append("[^/]+")
+            i += 1
+        elif core[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(core[i]))
+            i += 1
+    return re.compile("^" + "".join(out) + "$")
+
+
+def _parse_pnpm_workspace_yaml(text: str) -> list[str]:
+    patterns: list[str] = []
+    in_packages = False
+    for raw_line in text.splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if not raw_line[0].isspace():
+            in_packages = stripped.startswith("packages:")
+            continue
+        if in_packages and stripped.startswith("-"):
+            val = stripped[1:].split("#", 1)[0].strip().strip("'\"")
+            if val:
+                patterns.append(val)
+    return patterns
+
+
+def _parse_go_work(text: str) -> list[str]:
+    patterns: list[str] = []
+    in_use_block = False
+    for raw_line in text.splitlines():
+        line = raw_line.split("//", 1)[0].strip()
+        if not line:
+            continue
+        if in_use_block:
+            if line == ")":
+                in_use_block = False
+                continue
+            val = line.strip("'\"")
+            if val:
+                patterns.append(val)
+            continue
+        if line.startswith("use ") and "(" in line:
+            in_use_block = True
+            continue
+        if line == "use(":
+            in_use_block = True
+            continue
+        if line.startswith("use "):
+            val = line[4:].strip().strip("'\"")
+            if val:
+                patterns.append(val)
+    return patterns
+
+
+def _detect_monorepo_workspaces(
+    repo: Path,
+    tracked_files: list[str],
+) -> tuple[bool, list[str], list[str]]:
+    """Detect monorepo workspace manifests and expand workspace globs against tracked_files."""
+    tracked_set = set(tracked_files)
+    dir_prefixes: set[str] = set()
+    for rel in tracked_files:
+        parts = rel.split("/")
+        for idx in range(1, len(parts)):
+            dir_prefixes.add("/".join(parts[:idx]))
+
+    manifests: list[str] = []
+    raw_patterns: list[str] = []
+
+    def _read_safe(rel_name: str) -> str | None:
+        if rel_name not in tracked_set:
+            return None
+        full = repo / rel_name
+        if full.is_symlink() or not full.is_file():
+            return None
+        try:
+            return full.read_text(encoding="utf-8")
+        except OSError:
+            return None
+
+    pkg_text = _read_safe("package.json")
+    if pkg_text is not None:
+        try:
+            pkg_data = json.loads(pkg_text)
+        except json.JSONDecodeError:
+            pkg_data = {}
+        ws = pkg_data.get("workspaces") if isinstance(pkg_data, dict) else None
+        ws_list: list[str] = []
+        if isinstance(ws, list):
+            ws_list = [str(x) for x in ws if isinstance(x, str) and x.strip()]
+        elif isinstance(ws, dict) and isinstance(ws.get("packages"), list):
+            ws_list = [str(x) for x in ws["packages"] if isinstance(x, str) and x.strip()]
+        if ws_list:
+            manifests.append("package.json")
+            raw_patterns.extend(ws_list)
+
+    pnpm_text = _read_safe("pnpm-workspace.yaml")
+    if pnpm_text is not None:
+        manifests.append("pnpm-workspace.yaml")
+        raw_patterns.extend(_parse_pnpm_workspace_yaml(pnpm_text))
+
+    cargo_text = _read_safe("Cargo.toml")
+    if cargo_text is not None:
+        try:
+            cargo_data = tomllib.loads(cargo_text)
+        except (tomllib.TOMLDecodeError, ValueError):
+            cargo_data = {}
+        ws_tbl = cargo_data.get("workspace") if isinstance(cargo_data, dict) else None
+        if isinstance(ws_tbl, dict):
+            manifests.append("Cargo.toml")
+            for m in ws_tbl.get("members") or []:
+                if isinstance(m, str) and m.strip():
+                    raw_patterns.append(m)
+            for ex in ws_tbl.get("exclude") or []:
+                if isinstance(ex, str) and ex.strip():
+                    raw_patterns.append("!" + ex.lstrip("!"))
+
+    gowork_text = _read_safe("go.work")
+    if gowork_text is not None:
+        manifests.append("go.work")
+        raw_patterns.extend(_parse_go_work(gowork_text))
+
+    for marker in ("nx.json", "turbo.json", "lerna.json"):
+        if marker in tracked_set:
+            manifests.append(marker)
+
+    inc_rxs: list[re.Pattern[str]] = []
+    exc_rxs: list[re.Pattern[str]] = []
+    for raw in raw_patterns:
+        s = raw.strip()
+        if not s:
+            continue
+        if s.startswith("!"):
+            rx = _workspace_glob_regex(s[1:])
+            if rx is not None:
+                exc_rxs.append(rx)
+        else:
+            rx = _workspace_glob_regex(s)
+            if rx is not None:
+                inc_rxs.append(rx)
+
+    matched_pkgs: set[str] = set()
+    if inc_rxs:
+        for d in dir_prefixes:
+            if any(rx.match(d) for rx in inc_rxs) and not any(rx.match(d) for rx in exc_rxs):
+                matched_pkgs.add(d)
+
+    if not matched_pkgs:
+        conventional = {
+            f"{p.split('/')[0]}/{p.split('/')[1]}"
+            for p in tracked_files
+            if p.startswith(("packages/", "apps/", "services/", "crates/", "libs/")) and p.count("/") >= 2
+        }
+        if len(conventional) >= 2 or (manifests and conventional):
+            matched_pkgs = conventional
+
+    workspace_packages = sorted(matched_pkgs)
+    is_monorepo = bool(manifests) or len(workspace_packages) >= 2
+    return is_monorepo, workspace_packages, sorted(dict.fromkeys(manifests))
+
+
 def _detect_stack_and_oracles(
     repo: Path,
     tracked_files: list[str],
@@ -167,10 +352,7 @@ def _detect_stack_and_oracles(
         Path(f).name.startswith("Dockerfile") or Path(f).name.startswith("docker-compose")
         for f in tracked_files
     )
-    has_monorepo = (
-        any(f in ("pnpm-workspace.yaml", "turbo.json", "nx.json", "lerna.json") for f in tracked_files)
-        or len({p.split("/")[1] for p in tracked_files if p.startswith(("packages/", "apps/", "services/", "crates/")) and "/" in p}) >= 2
-    )
+    has_monorepo, workspace_packages, workspace_manifests = _detect_monorepo_workspaces(repo, tracked_files)
     locks_dir = state_dir / "locks"
     locks = sorted(locks_dir.glob("*.json")) if locks_dir.is_dir() else []
 
@@ -200,6 +382,8 @@ def _detect_stack_and_oracles(
     return {
         "languages": languages,
         "monorepo": has_monorepo,
+        "workspace_packages": workspace_packages,
+        "workspace_manifests": workspace_manifests,
         "has_ci": has_ci,
         "has_tests": has_tests,
         "has_benchmarks": has_benchmarks,
@@ -647,6 +831,35 @@ def generate_autocritique_dossier(
     if strat_boost:
         filtered_areas.sort(key=lambda a: -strat_boost.get(a.get("area_id", ""), 0))
 
+    # Recommend per-package path policies for multi-package monorepos
+    recommended_path_policies: list[dict[str, Any]] = []
+    ws_pkgs = stack.get("workspace_packages") or []
+    if len(ws_pkgs) >= 2:
+        sub_by_name = {s["subsystem"]: s for s in subsystems}
+        scored_pkgs: list[tuple[int, int, str]] = []
+        for pkg in ws_pkgs:
+            if pkg in sub_by_name:
+                sub = sub_by_name[pkg]
+                scored_pkgs.append((sub["leverage_score"], sub["source_loc"], pkg))
+            else:
+                prefix = pkg + "/"
+                pkg_files = [f for f in tracked_files if f.startswith(prefix)]
+                pkg_churn = sum(churn_map.get(f, 0) for f in pkg_files)
+                pkg_loc = sum(_count_source_loc(root, f) for f in pkg_files)
+                scored_pkgs.append((pkg_churn * 3 + min(pkg_loc // 400, 40), pkg_loc, pkg))
+        scored_pkgs.sort(key=lambda item: (-item[0], -item[1], item[2]))
+        for score, _loc, pkg in scored_pkgs[:5]:
+            pat = f"{pkg}/**"
+            recommended_path_policies.append(
+                {
+                    "package": pkg,
+                    "pattern": pat,
+                    "recommended_tier": "high",
+                    "leverage_score": score,
+                    "command": f"mallet ambition set-path {shlex.quote(pat)} --tier high",
+                }
+            )
+
     return {
         "repo": str(root),
         "state_dir": str(resolved_state),
@@ -674,4 +887,5 @@ def generate_autocritique_dossier(
         "top_monoliths": god_files[:6],
         "cochange_clusters": coupled_pairs[:6],
         "candidate_areas": filtered_areas[:max_areas],
+        "recommended_path_policies": recommended_path_policies,
     }
