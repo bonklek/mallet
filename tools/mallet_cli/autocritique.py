@@ -53,6 +53,39 @@ SOURCE_EXTENSIONS = {
 MAX_COCHANGE_COMMIT_FILES = 25
 MAX_LOC_FILE_BYTES = 512 * 1024
 
+_TEST_DIR_NAMES = frozenset({"tests", "test", "__tests__"})
+_TEST_FILE_SUFFIXES = (
+    "_test.py",
+    "_test.go",
+    "_test.rs",
+    ".test.ts",
+    ".test.tsx",
+    ".test.js",
+    ".test.jsx",
+    ".test.mjs",
+    ".test.cjs",
+    ".spec.ts",
+    ".spec.tsx",
+    ".spec.js",
+    ".spec.jsx",
+    ".spec.mjs",
+    ".spec.cjs",
+)
+
+
+def _is_test_file(rel: str) -> bool:
+    """Return True if a repo-relative path matches common test directory or filename conventions."""
+    norm = rel.replace("\\", "/").strip("/")
+    if not norm:
+        return False
+    parts = norm.lower().split("/")
+    if any(part in _TEST_DIR_NAMES for part in parts[:-1]):
+        return True
+    name = parts[-1]
+    if name.startswith("test_") and name.endswith(".py"):
+        return True
+    return name.endswith(_TEST_FILE_SUFFIXES)
+
 
 def _subsystem_key(rel_path: str) -> str:
     """Group files into a meaningful 1- or 2-level subsystem bucket."""
@@ -114,7 +147,7 @@ def _compute_churn_and_cochange(
     _flush()
 
     coupled_pairs: list[dict[str, Any]] = []
-    for (a, b), shared in pair_counts.most_common(12):
+    for (a, b), shared in pair_counts.items():
         if shared < 2:
             continue
         union = churn[a] + churn[b] - shared
@@ -128,7 +161,7 @@ def _compute_churn_and_cochange(
             }
         )
     coupled_pairs.sort(key=lambda item: (-item["shared_commits"], -item["jaccard"], item["file_a"], item["file_b"]))
-    return dict(churn), coupled_pairs[:8]
+    return dict(churn), coupled_pairs
 
 
 def _detect_stack_and_oracles(
@@ -310,6 +343,7 @@ def generate_autocritique_dossier(
     max_areas: int = 5,
     ambition: str | None = None,
     strategy: str | None = None,
+    separate_test_coupling: bool = False,
 ) -> dict[str, Any]:
     """Build a deterministic strategic repository dossier and 3-5 candidate AREAS."""
     root = resolve_repo_root(repo, require_git=False)
@@ -366,7 +400,20 @@ def generate_autocritique_dossier(
     )
     policy = explained["effective_policy"]
 
-    churn_map, coupled_pairs = _compute_churn_and_cochange(root, set(tracked_files))
+    churn_map, raw_coupled_pairs = _compute_churn_and_cochange(root, set(tracked_files))
+    if separate_test_coupling:
+        coupled_pairs: list[dict[str, Any]] = []
+        test_coupled_pairs: list[dict[str, Any]] = []
+        for pair in raw_coupled_pairs:
+            if _is_test_file(pair["file_a"]) or _is_test_file(pair["file_b"]):
+                test_coupled_pairs.append(pair)
+            else:
+                coupled_pairs.append(pair)
+        coupled_pairs = coupled_pairs[:8]
+        test_coupled_pairs = test_coupled_pairs[:8]
+    else:
+        coupled_pairs = raw_coupled_pairs[:8]
+        test_coupled_pairs = []
     stack = _detect_stack_and_oracles(root, tracked_files, resolved_state, snapshot=snapshot)
     active_strategy = str(policy.get("strategy") or "balanced")
     if active_strategy != "balanced" and policy.get("prioritize_lenses"):
@@ -715,6 +762,7 @@ def generate_autocritique_dossier(
         "unmatched_paths": unmatched_paths,
         "scoped_owners": scoped_owners,
         "unmatched_owners": unmatched_owners,
+        "separate_test_coupling": separate_test_coupling,
         "warnings": warnings,
         "summary": {
             "total_files": len(tracked_files),
@@ -722,12 +770,15 @@ def generate_autocritique_dossier(
             "subsystem_count": len(subsystems),
             "monolith_file_count": len(god_files),
             "coupled_pair_count": len(coupled_pairs),
+            "test_coupled_pair_count": len(test_coupled_pairs),
             "candidate_area_count": len(filtered_areas[:max_areas]),
         },
         "stack": stack,
         "top_subsystems": subsystems[:6],
         "top_monoliths": god_files[:6],
         "cochange_clusters": coupled_pairs[:6],
+        "cochange_pairs": coupled_pairs[:6],
+        "test_cochange_pairs": test_coupled_pairs[:6],
         "candidate_areas": filtered_areas[:max_areas],
         "recommended_path_policies": recommended_path_policies,
     }

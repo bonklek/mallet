@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "campaign_id": "camp-interactive-report-and-source-test-coupling",
+  "title": "Zero-dependency interactive Mission Control HTML dashboard for mallet report",
+  "area": "greenfield/interactive-surface",
+  "north_star": "Cuts maintainer triage time on large repos by >=50% via instant client-side filtering, campaign status toggles, and dark/light theme in a single self-contained HTML file.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "a11y-ux",
+    "architecture",
+    "ci-perf"
+  ],
+  "target_paths": [],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Validation spike: Add zero-dep inline JS/CSS filter bar, status tabs, and theme toggle to render_report_html in tools/mallet_cli/report.py while keeping strict HTML escaping and home-path redaction.",
+      "lens": "a11y-ux",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Validated zero-dep interactive HTML dashboard spike with strict XSS escaping and zero CDN URLs in tests/test_report.py.",
+      "created_at": "2026-12-13T01:39:35Z",
+      "updated_at": "2026-12-13T01:42:37Z"
+    },
+    {
+      "index": 1,
+      "title": "Upgrade render_report_html in tools/mallet_cli/report.py with zero-dep interactive search/filter, status tabs, dark/light toggle, and tests",
+      "lens": "a11y-ux",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Upgraded render_report_html with accessible filter toolbar, campaign status pills, and Dark/Light theme toggle + tests (6/6 OK).",
+      "created_at": "2026-12-13T01:39:35Z",
+      "updated_at": "2026-12-13T01:42:38Z"
+    },
+    {
+      "index": 2,
+      "title": "Add --separate-test-coupling option to autocritique.py (separating source/test co-change pairs from production coupling) + tests",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added opt-in --separate-test-coupling to mallet autocritique separating source/test co-change pairs into test_cochange_pairs + tests (10/10 OK).",
+      "created_at": "2026-12-13T01:39:35Z",
+      "updated_at": "2026-12-13T01:42:38Z"
+    },
+    {
+      "index": 3,
+      "title": "Verify mallet-mcp entrypoint and 52-doc prose gate (incl. integrations/mcp/README.md) in .github/workflows/ci.yml",
+      "lens": "ci-perf",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added mallet-mcp --version and 52-doc prose gate to .github/workflows/ci.yml + synced README.md at 0 prose issues.",
+      "created_at": "2026-12-13T01:39:35Z",
+      "updated_at": "2026-12-13T01:42:38Z"
+    }
+  ],
+  "closed_at": "2026-12-13T01:42:38Z",
+  "close_reason": "Second greenfield-promoted breakthrough capability shipped: interactive HTML dashboard, --separate-test-coupling, and CI MCP/52-doc verification; 38/38 modules pass.",
+  "created_at": "2026-12-13T01:39:35Z",
+  "updated_at": "2026-12-13T01:42:38Z"
+}

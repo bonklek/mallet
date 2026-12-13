@@ -80,6 +80,14 @@ def _render_autocritique_text(data: dict[str, Any]) -> str:
                 f"  - {pair['file_a']} <-> {pair['file_b']} "
                 f"({pair['shared_commits']} shared commits, jaccard={pair['jaccard']})"
             )
+    test_pairs = data.get("test_cochange_pairs") or []
+    if test_pairs:
+        lines.append("\nSource-Test Co-Change Pairs (separated):")
+        for pair in test_pairs[:5]:
+            lines.append(
+                f"  - {pair['file_a']} <-> {pair['file_b']} "
+                f"({pair['shared_commits']} shared commits, jaccard={pair['jaccard']})"
+            )
     if data["candidate_areas"]:
         lines.append(f"\nCandidate Strategic AREAS ({len(data['candidate_areas'])}):")
         for idx, area in enumerate(data["candidate_areas"], 1):
