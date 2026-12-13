@@ -1,19 +1,25 @@
 """Deterministic property-based fuzz tests for Mallet's untrusted-input parsers (`fuzz-pbt` lens).
 
-Exercises 6 untrusted-input boundaries with 120 adversarial cases each (720+ total)
-using a fixed seed (`random.Random(20261212)`) and bounded runtime (<5s):
+Exercises 11 untrusted-input boundaries (920+ adversarial cases total)
+using a fixed seed (`random.Random(20261212)`) and bounded runtime:
   1. `codeowners.parse_codeowners` + `owners_for_file`
   2. `redact.redact_text` + `redact_obj`
   3. `prose_audit_oracle.analyze_prose_text` + `check_meaning_preservation`
   4. `forge_sync.normalize_forge_issue` + `normalize_open_pr`
   5. `issue_parser.parse_issue_file`
   6. `mcp_server.handle_raw_line` + `handle_jsonrpc_message`
+  7. `repo_graph.build_repo_graph` + `compute_graph_impact` + `pack_graph_context`
+  8. `playbooks.add_playbook` + `verify_playbooks`
+  9. `evolve.record_evolve_candidate` + `get_pareto_frontier`
+ 10. `readme_visual_oracle.audit_markdown_file`
+ 11. `resources.get_resource_pack` + `match_repo_resources`
 """
 
 from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import random
 import sys
 import tempfile
@@ -28,22 +34,27 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 from mallet_cli.codeowners import CodeownersRule, owners_for_file, parse_codeowners
+from mallet_cli.evolve import get_pareto_frontier, init_evolve_archive, record_evolve_candidate
 from mallet_cli.forge_sync import normalize_forge_issue, normalize_open_pr
 from mallet_cli.issue_parser import parse_issue_file
 from mallet_cli.mcp_server import handle_jsonrpc_message, handle_raw_line
+from mallet_cli.playbooks import add_playbook, verify_playbooks
 from mallet_cli.redact import redact_obj, redact_text
+from mallet_cli.repo_graph import build_repo_graph, compute_graph_impact, pack_graph_context
+from mallet_cli.resources import get_resource_pack, match_repo_resources
 
 
-def _load_prose_oracle() -> Any:
-    oracle_path = REPO_ROOT / "templates" / "lenses" / "prose_audit_oracle.py"
-    spec = importlib.util.spec_from_file_location("prose_audit_oracle", oracle_path)
+def _load_oracle_module(name: str, filename: str) -> Any:
+    oracle_path = REPO_ROOT / "templates" / "lenses" / filename
+    spec = importlib.util.spec_from_file_location(name, oracle_path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-PROSE_ORACLE = _load_prose_oracle()
+PROSE_ORACLE = _load_oracle_module("prose_audit_oracle", "prose_audit_oracle.py")
+README_VISUAL_ORACLE = _load_oracle_module("readme_visual_oracle", "readme_visual_oracle.py")
 
 FUZZ_SEED = 20261212
 TRIALS_PER_PARSER = 120
@@ -616,6 +627,312 @@ class TestFuzzParsers(unittest.TestCase):
                 json.dumps(resp)
 
         self.assertLess(time.monotonic() - t0, 2.0)
+
+    def test_fuzz_repo_graph_adversarial_sources(self) -> None:
+        """40 malformed/adversarial Python/JS/TS/Go/Rust files never crash repo_graph."""
+        rng = random.Random(FUZZ_SEED + 7)
+        t0 = time.monotonic()
+        extensions = [".py", ".js", ".ts", ".go", ".rs"]
+        malformed_snippets = [
+            "def broken(:\n  from ....... import ???\n",
+            "import \x00\x01\x02\nfrom . import (unclosed\n",
+            'import { x } from "";\nrequire("../../../etc/passwd");\n',
+            'import "broken\npackage main\nfunc () {{{',
+            "use crate::super::self::日本語::*;\nmod ;\n",
+            "from 日本語 import 関数\n" + "(" * 40 + "\n",
+            "",
+            "\x00" * 64,
+        ]
+
+        with tempfile.TemporaryDirectory(prefix="mallet-fuzz-graph-") as tmp:
+            root = Path(tmp) / "repo"
+            state_dir = Path(tmp) / "state"
+            (root / "src").mkdir(parents=True)
+            created: list[str] = []
+            for idx in range(40):
+                ext = extensions[idx % len(extensions)]
+                rel = f"src/mod_{idx}{ext}"
+                body = rng.choice(malformed_snippets) + "\n" + _rand_unicode_chunk(rng, 24)
+                (root / rel).write_bytes(body.encode("utf-8", errors="replace"))
+                created.append(rel)
+
+            graph = build_repo_graph(root, state_dir=state_dir, write=True)
+            self.assertIsInstance(graph, dict)
+            self.assertGreaterEqual(int(graph.get("file_count", 0)), 0)
+            json.dumps(graph)
+
+            impact = compute_graph_impact(root, files=created[:5], max_depth=3, state_dir=state_dir)
+            self.assertIsInstance(impact, dict)
+            json.dumps(impact)
+
+            ctx = pack_graph_context(root, target=created[0], budget_lines=40, state_dir=state_dir)
+            self.assertIsInstance(ctx, dict)
+            json.dumps(ctx)
+
+        self.assertLess(time.monotonic() - t0, 5.0)
+
+    def test_fuzz_playbooks_adversarial_ids_and_cycles(self) -> None:
+        """40 adversarial playbook_id / path traversal / cyclic composes[] inputs reject cleanly."""
+        rng = random.Random(FUZZ_SEED + 8)
+        t0 = time.monotonic()
+        bad_ids = [
+            "",
+            "   ",
+            "../escape",
+            "..\\escape",
+            "a/b",
+            "a\\b",
+            "-leading-dash",
+            "_leading_under",
+            "UPPERCASE",
+            "has space",
+            "has.dot",
+            "null\x00byte",
+            "日本語-id",
+            "x",
+            "a" * 80,
+            "semi;colon",
+            "$(whoami)",
+            "../../etc/passwd",
+            ".hidden",
+            "foo/bar/baz",
+        ]
+
+        with tempfile.TemporaryDirectory(prefix="mallet-fuzz-pb-") as tmp:
+            root = Path(tmp) / "repo"
+            state_dir = Path(tmp) / "state"
+            root.mkdir()
+
+            # 30 adversarial playbook_id / path-traversal cases -> ValueError
+            for idx in range(30):
+                bad_id = bad_ids[idx] if idx < len(bad_ids) else f"../bad-{idx}-{rng.randint(1, 999)}"
+                with self.assertRaises(ValueError, msg=f"Expected ValueError for playbook_id={bad_id!r}"):
+                    add_playbook(
+                        root,
+                        playbook_id=bad_id,
+                        title="Adversarial",
+                        command="echo ok",
+                        state_dir=state_dir,
+                    )
+
+            # 10 cyclic composes[] cases -> rejected cleanly via ValueError or ok=False without hanging
+            for idx in range(10):
+                pb_a = f"cyc-a-{idx}"
+                pb_b = f"cyc-b-{idx}"
+                if idx % 2 == 0:
+                    # Self-cycle
+                    try:
+                        add_playbook(
+                            root,
+                            playbook_id=pb_a,
+                            title="Self cycle",
+                            command="true",
+                            composes=[pb_a],
+                            state_dir=state_dir,
+                        )
+                    except ValueError:
+                        continue
+                    try:
+                        res = verify_playbooks(root, playbook_id=pb_a, timeout=5, state_dir=state_dir)
+                        self.assertFalse(res.get("ok"), f"Self-cycle must not pass verify: {res}")
+                    except ValueError:
+                        pass
+                else:
+                    # 2-node cycle A -> B -> A
+                    add_playbook(
+                        root,
+                        playbook_id=pb_a,
+                        title="Cycle A",
+                        command="true",
+                        composes=[pb_b],
+                        state_dir=state_dir,
+                    )
+                    add_playbook(
+                        root,
+                        playbook_id=pb_b,
+                        title="Cycle B",
+                        command="true",
+                        composes=[pb_a],
+                        state_dir=state_dir,
+                    )
+                    try:
+                        res = verify_playbooks(root, playbook_id=pb_a, timeout=5, state_dir=state_dir)
+                        self.assertFalse(res.get("ok"), f"2-cycle must not pass verify: {res}")
+                    except ValueError:
+                        pass
+
+        self.assertLess(time.monotonic() - t0, 5.0)
+
+    def test_fuzz_evolve_adversarial_scores_and_pareto_invariant(self) -> None:
+        """40 adversarial evolve score inputs reject non-finite/bool and preserve Pareto non-dominance."""
+        rng = random.Random(FUZZ_SEED + 9)
+        t0 = time.monotonic()
+
+        with tempfile.TemporaryDirectory(prefix="mallet-fuzz-evolve-") as tmp:
+            root = Path(tmp) / "repo"
+            state_dir = Path(tmp) / "state"
+            root.mkdir()
+            (root / "README.md").write_text("# Fuzz\n", encoding="utf-8")
+            init_evolve_archive(
+                root,
+                run_id="fuzz-ev",
+                target_artifact="README.md",
+                state_dir=state_dir,
+            )
+
+            # 20 invalid triples (NaN, Inf, -Inf, bool, strings, None, list) -> ValueError
+            invalid_vals: list[Any] = [
+                float("nan"),
+                float("inf"),
+                float("-inf"),
+                True,
+                False,
+                "0.5",
+                None,
+                [],
+                {},
+                "nan",
+            ]
+            for idx in range(20):
+                bad = invalid_vals[idx % len(invalid_vals)]
+                axis = idx % 3
+                scores: list[Any] = [0.5, 0.5, 0.5]
+                scores[axis] = bad
+                with self.assertRaises(ValueError, msg=f"Expected ValueError for scores={scores!r}"):
+                    record_evolve_candidate(
+                        root,
+                        run_id="fuzz-ev",
+                        candidate_id=f"bad-{idx}",
+                        quality=scores[0],
+                        efficiency=scores[1],
+                        safety=scores[2],
+                        check_lock=False,
+                        state_dir=state_dir,
+                    )
+
+            # 20 valid random triples -> Pareto frontier satisfies non-dominance invariant
+            recorded: dict[str, tuple[float, float, float]] = {}
+            for idx in range(20):
+                q = round(rng.uniform(-10.0, 100.0), 3)
+                e = round(rng.uniform(-10.0, 100.0), 3)
+                s = round(rng.uniform(-10.0, 100.0), 3)
+                cid = f"cand-{idx}"
+                record_evolve_candidate(
+                    root,
+                    run_id="fuzz-ev",
+                    candidate_id=cid,
+                    quality=q,
+                    efficiency=e,
+                    safety=s,
+                    check_lock=False,
+                    state_dir=state_dir,
+                )
+                recorded[cid] = (q, e, s)
+
+            frontier_res = get_pareto_frontier(root, run_id="fuzz-ev", state_dir=state_dir)
+            frontier_ids = {item["candidate_id"] for item in frontier_res["frontier"]}
+            self.assertGreaterEqual(len(frontier_ids), 1)
+
+            def dominates(a: tuple[float, float, float], b: tuple[float, float, float]) -> bool:
+                return all(x >= y for x, y in zip(a, b)) and any(x > y for x, y in zip(a, b))
+
+            for fid in frontier_ids:
+                f_vec = recorded[fid]
+                for oid, o_vec in recorded.items():
+                    if oid == fid:
+                        continue
+                    self.assertFalse(
+                        dominates(o_vec, f_vec),
+                        f"Frontier candidate {fid}={f_vec} is dominated by {oid}={o_vec}",
+                    )
+            for cid, c_vec in recorded.items():
+                if cid not in frontier_ids:
+                    self.assertTrue(
+                        any(dominates(recorded[fid], c_vec) for fid in frontier_ids),
+                        f"Non-frontier candidate {cid}={c_vec} is not dominated by frontier",
+                    )
+
+        self.assertLess(time.monotonic() - t0, 5.0)
+
+    def test_fuzz_readme_visual_oracle_malformed_markdown(self) -> None:
+        """40 malformed Markdown/HTML/unclosed <details>/weird URL inputs never crash readme_visual_oracle."""
+        rng = random.Random(FUZZ_SEED + 10)
+        t0 = time.monotonic()
+        chunks = [
+            "# Quickstart\n```bash\necho ok\n```",
+            "```mermaid\nflowchart LR\n  A --> B\n```",
+            "```mermaid\nunclosed mermaid fence",
+            "<details><summary>Open</summary>\n```python\n" + "x = 1\n" * 40,
+            "</details></details><details>",
+            '<img src="" alt="empty" /><img src="http://[::1" />',
+            "![broken](../../../etc/passwd?x=1#frag)",
+            "[weird](%ZZ%invalid path.md#sec)",
+            "[scheme](javascript:alert(1)) [mail](mailto:a@b.c) [data](data:text/plain,hi)",
+            " ".join(["word"] * 135) + ".",
+            "---\nbroken: frontmatter",
+            "<!-- unclosed html comment",
+            "\x00\x01\x02 日本語 🚀",
+        ]
+
+        with tempfile.TemporaryDirectory(prefix="mallet-fuzz-rvo-") as tmp:
+            root = Path(tmp)
+            for idx in range(40):
+                md_path = root / f"doc_{idx}.md"
+                doc = "\n\n".join(rng.choices(chunks, k=rng.randint(1, 5))) + "\n" + _rand_unicode_chunk(rng, 20)
+                md_path.write_bytes(doc.encode("utf-8", errors="replace"))
+                report = README_VISUAL_ORACLE.audit_markdown_file(
+                    md_path,
+                    repo_root=root,
+                    require_quickstart=bool(idx % 2 == 0),
+                )
+                self.assertIsInstance(report, dict)
+                for key in ("ok", "visual_count", "broken_local_links", "issues", "issue_count"):
+                    self.assertIn(key, report)
+                self.assertEqual(report["issue_count"], len(report["issues"]))
+                json.dumps(report)
+
+        self.assertLess(time.monotonic() - t0, 5.0)
+
+    def test_fuzz_resources_adversarial_pack_ids_and_trees(self) -> None:
+        """40 adversarial resource pack_id lookups and synthetic repo trees never crash resources."""
+        rng = random.Random(FUZZ_SEED + 11)
+        t0 = time.monotonic()
+        bad_pack_ids: list[Any] = [
+            "",
+            "   ",
+            "../catalog.json",
+            "nonexistent-pack",
+            "readme/and/docs",
+            "null\x00pack",
+            "日本語",
+            "*" * 100,
+            None,
+            123,
+        ]
+
+        # 25 adversarial pack_id lookups -> ValueError or FileNotFoundError
+        for idx in range(25):
+            pid = bad_pack_ids[idx] if idx < len(bad_pack_ids) else f"missing-{idx}-{_rand_unicode_chunk(rng, 8)}"
+            with self.assertRaises((ValueError, FileNotFoundError), msg=f"Unexpected pass for pack_id={pid!r}"):
+                get_resource_pack(pid)
+
+        # 15 adversarial synthetic repo trees -> match_repo_resources never crashes
+        manifest_names = ["package.json", "pyproject.toml", "Cargo.toml", "README.md", "go.mod", "schema.sql"]
+        with tempfile.TemporaryDirectory(prefix="mallet-fuzz-res-") as tmp:
+            for idx in range(15):
+                root = Path(tmp) / f"repo_{idx}"
+                state_dir = Path(tmp) / f"state_{idx}"
+                root.mkdir(parents=True)
+                for mname in rng.sample(manifest_names, k=rng.randint(1, 4)):
+                    content = rng.choice(["{corrupt json", "[[[bad toml", "\x00\x01binary", "# Title\n" + _rand_unicode_chunk(rng, 30)])
+                    (root / mname).write_bytes(content.encode("utf-8", errors="replace"))
+                res = match_repo_resources(root, state_dir=state_dir)
+                self.assertIsInstance(res, dict)
+                self.assertIn("matched_packs", res)
+                self.assertIsInstance(res["matched_packs"], list)
+                json.dumps(res)
+
+        self.assertLess(time.monotonic() - t0, 5.0)
 
 
 if __name__ == "__main__":

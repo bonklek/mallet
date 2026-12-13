@@ -814,3 +814,39 @@ def _render_resources_text(data: dict[str, Any]) -> str:
         for r in rubric:
             lines.append(f"    - {r.get('criterion')}: PASS={r.get('pass_anchor')} | FAIL={r.get('fail_anchor')}")
     return "\n".join(lines)
+
+
+def _render_kickoff_text(data: dict[str, Any]) -> str:
+    doc = data.get("doctor") or {}
+    graph = data.get("repo_graph") or {}
+    port = data.get("portfolio") or {}
+    alloc = port.get("allocation") or {}
+    nxt = data.get("next_action") or {}
+    lines = [
+        f"Mallet Kickoff ({data.get('repo', '.')}, initialized={data.get('initialized', False)})",
+        f"  Doctor: {'OK' if doc.get('ok') else 'FAIL'} (failed_checks={len(doc.get('failed_checks', []))})",
+        f"  Repo Graph: files={graph.get('file_count', 0)}, edges={graph.get('edge_count', 0)}",
+    ]
+    top_rsc = data.get("top_resources") or []
+    if top_rsc:
+        ids = ", ".join(str(r.get("pack_id")) for r in top_rsc)
+        lines.append(f"  Top Resources: {ids}")
+    top_areas = data.get("top_areas") or []
+    if top_areas:
+        lines.append(f"  Top Strategic AREAS ({len(top_areas)}):")
+        for idx, area in enumerate(top_areas, 1):
+            title = area.get("title") or area.get("area_id") or str(area)
+            lines.append(f"    {idx}. {title}")
+    if alloc:
+        lines.append(
+            f"  Portfolio: axis={port.get('recommended_axis', 'exploit')} "
+            f"(exploit={alloc.get('exploit_pct', 0.0)}%, "
+            f"explore={alloc.get('explore_pct', 0.0)}%, "
+            f"compound={alloc.get('compound_pct', 0.0)}%)"
+        )
+    if nxt:
+        lines.append(
+            f"  Next Action: {nxt.get('action', 'stop')} (lens={nxt.get('lens', 'n/a')}) -> "
+            f"{nxt.get('recommended_command', '')}"
+        )
+    return "\n".join(lines)

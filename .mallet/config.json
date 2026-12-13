@@ -89,6 +89,35 @@
         "architecture",
         "bug-audit"
       ]
+    },
+    {
+      "name": "cli-contract-to-readme",
+      "contracts": [
+        "tools/mallet_cli/cli_parser.py",
+        "tools/mallet_cli/cli.py"
+      ],
+      "dependents": [
+        "README.md",
+        "tools/mallet_cli/cli_renderers.py"
+      ],
+      "lenses": [
+        "architecture",
+        "prose-audit"
+      ]
+    },
+    {
+      "name": "resources-catalog-to-tests",
+      "contracts": [
+        "resources/catalog.json",
+        "schemas/resource-pack.schema.json"
+      ],
+      "dependents": [
+        "tests/test_resources.py"
+      ],
+      "lenses": [
+        "architecture",
+        "bug-audit"
+      ]
     }
   ]
 }
