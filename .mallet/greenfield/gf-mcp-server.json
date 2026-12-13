@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "opportunity_id": "gf-mcp-server",
+  "title": "Zero-dependency stdio MCP Server exposing Mallet's control plane as native agent tools",
+  "archetype": "ecosystem-bridge",
+  "status": "promoted_to_campaign",
+  "why_absent": "Mallet is currently CLI-only; agents must shell out and parse text/JSON, and no existing lens or autocritique checks for an MCP protocol surface.",
+  "orthogonal_to": "Orthogonal to CLI refactoring, bug audits, and shell loop adapters \u2014 adds a new protocol surface (Model Context Protocol JSON-RPC 2.0 over stdio).",
+  "user_value_hypothesis": "Cuts agent-to-mallet integration friction by >=80% (zero shell wrappers needed) and exposes 8 structured read/plan/verify tools natively to any MCP client.",
+  "validation_spike": "Build stdlib-only tools/mallet_mcp.py (JSON-RPC 2.0 stdio initialize, tools/list, tools/call for 8 mallet tools) + pyproject.toml mallet-mcp entrypoint + end-to-end stdio subprocess test suite.",
+  "kill_criteria": "Reject if stdlib JSON-RPC stdio framing fails MCP initialize/tools-list/tools-call handshake or requires external dependencies.",
+  "target_lenses": [
+    "architecture",
+    "efficiency"
+  ],
+  "promoted_campaign_id": "camp-greenfield-mcp-server",
+  "rejection_reason": null,
+  "dead_end_research_id": null,
+  "created_at": "2026-12-13T01:34:46Z",
+  "updated_at": "2026-12-13T01:34:46Z"
+}

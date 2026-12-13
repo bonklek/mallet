@@ -1,0 +1,51 @@
+# Mallet MCP Server (`mallet-mcp`)
+
+Zero-dependency Model Context Protocol (MCP) JSON-RPC 2.0 stdio server for Mallet. Connect Claude Code, Cursor, Codex, Antigravity, or Gemini CLI directly to Mallet's read, planning, and verification tools without shelling out.
+
+## Client Configuration
+
+Add one entry to your MCP client configuration (`.mcp.json`, `mcp.json`, or `~/.gemini/antigravity/mcp_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "mallet": {
+      "command": "mallet-mcp"
+    }
+  }
+}
+```
+
+If you have not installed `mallet` with `pip install -e <mallet>`, point directly to the bundled stdio script:
+
+```json
+{
+  "mcpServers": {
+    "mallet": {
+      "command": "python3",
+      "args": ["/path/to/mallet/tools/mallet_mcp.py"]
+    }
+  }
+}
+```
+
+For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE_DIR` under `"env"`.
+
+## Exposed Tools (8 Read / Plan / Verify Tools)
+
+| Tool | Purpose | Key Parameters |
+|---|---|---|
+| `mallet_next` | Route the next bounded action under the active policy. | `repo`, `state_dir`, `lens`, `ambition`, `strategy`, `snapshot`, `paths`, `owners` |
+| `mallet_autocritique` | Surface structural high-leverage AREAS and policy telemetry. | `repo`, `state_dir`, `ambition`, `strategy`, `snapshot`, `paths`, `owners` |
+| `mallet_greenfield_scan` | Scan repository negative space for orthogonal capability proposals. | `repo`, `state_dir`, `snapshot` |
+| `mallet_status` | Inspect cross-lens coverage, research, locks, experiments, and issue budget. | `repo`, `state_dir`, `snapshot` |
+| `mallet_doctor` | Verify Python, git, config schema, state integrity, and locks. | `repo`, `state_dir`, `strict_locks`, `required_locks` |
+| `mallet_scan` | List unaudited, modified, or stale files for a lens. | `repo`, `state_dir`, `lens`, `snapshot`, `paths`, `limit` |
+| `mallet_research_lookup` | Query shared `evidence[]` and active `dead_ends[]` entries. | `repo`, `state_dir`, `query`, `dead_ends_only` |
+| `mallet_verify_lock_check_all` | Check every active SHA-256 verifier lockfile (fail-closed). | `repo`, `state_dir`, `strict`, `required_locks` |
+
+## Transport Notes
+
+- Uses newline-delimited JSON-RPC 2.0 over stdin and stdout (`protocolVersion: "2024-11-05"`).
+- Writes diagnostics to stderr only so stdout stays strictly protocol-clean.
+- Returns structured `isError: true` responses on validation failures without crashing the server loop.

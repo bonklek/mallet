@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "run_id": "20261213-architecture-953c42",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T01:37:47Z",
+  "head_commit": "8825345b4e21f18fc5cd00401bd1d0454a1bc8fb",
+  "files": {
+    "pyproject.toml": "d1b9b8bcfaa8e483ba476ddac777bd82335d0537",
+    "tools/mallet_cli/mcp_server.py": "4cdcc5d9a6af4abb38036848ff009e8266579c3e",
+    "tools/mallet_cli/report.py": "15d5c012f01a6776ce3b29604b6ca56ac3aba900",
+    "tools/mallet_mcp.py": "2db04e07ab04f792dd0ed16eb5ae3dcd495aa06b"
+  },
+  "findings_summary": "Shipped zero-dependency stdio MCP server (mallet-mcp) promoted from gf-mcp-server + greenfield proposals in mallet report"
+}

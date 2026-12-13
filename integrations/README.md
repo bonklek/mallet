@@ -6,6 +6,7 @@ Drop-in outer-loop adapters, prompt templates, GitHub Actions workflows, and swa
 
 | Component | Path | Purpose |
 |---|---|---|
+| **MCP Stdio Server (`mallet-mcp`)** | [`mcp/README.md`](mcp/README.md) | Zero-dep JSON-RPC 2.0 MCP server exposing 8 Mallet read/plan/verify tools to Claude Code, Cursor, Codex, Antigravity, and Gemini CLI. |
 | **Cross-Platform Generic Ralph Loop** | [`generic/run-mallet-loop.py`](generic/run-mallet-loop.py) | Zero-dep Python 3 Ralph runner (macOS, Linux, Windows — no bash required) with `mallet doctor`, `mallet next --format json`, custom `--agent-cmd`, fail-closed `verify-lock check`, and `mallet status`. |
 | **Claude Code Ralph Loop** | [`claude-code/run-mallet-ralph.sh`](claude-code/run-mallet-ralph.sh) | Fresh-context outer loop: `mallet next --format json` -> render prompt -> `claude -p` -> `mallet verify-lock check` -> `mallet status`. |
 | **Gemini CLI Ralph Loop** | [`gemini-cli/run-mallet-ralph.sh`](gemini-cli/run-mallet-ralph.sh) | Fresh-context outer loop with `mallet doctor` preflight: `mallet next --format json` -> render prompt -> `gemini -p` -> `mallet verify-lock check` -> `mallet status`. |
@@ -143,6 +144,10 @@ Pass `--prompt-template /path/to/custom-prompt.md` to `claude-code/run-mallet-ra
 - `{{MALLET_ROOT}}`, `{{TARGET_REPO}}`, `{{STATE_DIR}}`, `{{STATE_ARGS}}`
 - `{{LENS}}`, `{{MODE}}`, `{{ACTION}}`, `{{REASON}}`, `{{TARGETS}}`, `{{RECOMMENDED_COMMAND}}`
 - `{{NEXT_JSON}}`, `{{ITERATION}}`, `{{MAX_ITERATIONS}}`, `{{WORKER_ID}}`
+
+### 7. Native MCP Server (`mcp/README.md`)
+
+Run `mallet-mcp` (or `python3 <mallet>/tools/mallet_mcp.py`) as a zero-dependency stdio MCP server. See [`mcp/README.md`](mcp/README.md) for the client configuration snippet and the 8 exposed tools.
 
 ---
 
