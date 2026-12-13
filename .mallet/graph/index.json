@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "generated_at": "2026-12-13T17:30:11Z",
+  "generated_at": "2026-12-13T22:51:36Z",
   "repo": ".",
-  "file_count": 151,
-  "edge_count": 332,
-  "total_lines": 48399,
+  "file_count": 152,
+  "edge_count": 333,
+  "total_lines": 48606,
   "nodes": {
     "examples/audit-demo/src/__init__.py": {
       "path": "examples/audit-demo/src/__init__.py",
@@ -1897,6 +1897,34 @@
       "imported_by": [],
       "related_tests": []
     },
+    "tests/test_partial_flow_audit.py": {
+      "path": "tests/test_partial_flow_audit.py",
+      "language": "python",
+      "is_test": true,
+      "line_count": 171,
+      "classes": [
+        "TestPartialFlowAudit"
+      ],
+      "functions": [
+        "_git",
+        "_run_mallet"
+      ],
+      "raw_imports": [
+        "__future__",
+        "json",
+        "subprocess",
+        "sys",
+        "tempfile",
+        "unittest",
+        "pathlib",
+        "mallet_cli.git_audit"
+      ],
+      "imports": [
+        "tools/mallet_cli/git_audit.py"
+      ],
+      "imported_by": [],
+      "related_tests": []
+    },
     "tests/test_playbooks.py": {
       "path": "tests/test_playbooks.py",
       "language": "python",
@@ -2595,6 +2623,7 @@
         "tests/test_monorepo_feedback.py",
         "tests/test_next_scope_and_snapshot.py",
         "tests/test_orchestrator.py",
+        "tests/test_partial_flow_audit.py",
         "tests/test_portfolio.py",
         "tests/test_portfolio_confidence.py",
         "tests/test_schemas.py"
@@ -2658,6 +2687,7 @@
         "tests/test_next_action.py",
         "tests/test_next_scope_and_snapshot.py",
         "tests/test_orchestrator.py",
+        "tests/test_partial_flow_audit.py",
         "tests/test_portfolio.py",
         "tests/test_portfolio_confidence.py",
         "tests/test_repo_graph.py",
@@ -2875,7 +2905,7 @@
       "path": "tools/mallet_cli/cli_compounding.py",
       "language": "python",
       "is_test": false,
-      "line_count": 675,
+      "line_count": 680,
       "classes": [],
       "functions": [
         "_emit",
@@ -2903,6 +2933,7 @@
         ".orchestrator",
         ".orchestrator_lifecycle",
         ".dashboard",
+        ".ticket_planner",
         "inspect",
         ".episodic_memory",
         ".portfolio",
@@ -3029,7 +3060,7 @@
       "path": "tools/mallet_cli/cli_parser_compounding.py",
       "language": "python",
       "is_test": false,
-      "line_count": 625,
+      "line_count": 656,
       "classes": [],
       "functions": [
         "register_compounding_subparsers"
@@ -3546,6 +3577,7 @@
         "tests/test_monorepo_feedback.py",
         "tests/test_next_scope_and_snapshot.py",
         "tests/test_orchestrator.py",
+        "tests/test_partial_flow_audit.py",
         "tests/test_portfolio.py",
         "tests/test_portfolio_confidence.py",
         "tests/test_schemas.py",
@@ -3620,6 +3652,7 @@
         "tests/test_orchestrator_reviews.py",
         "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py",
+        "tests/test_partial_flow_audit.py",
         "tests/test_playbooks.py",
         "tests/test_portfolio.py",
         "tests/test_portfolio_confidence.py",
@@ -3676,6 +3709,7 @@
         "tests/test_monorepo_feedback.py",
         "tests/test_next_scope_and_snapshot.py",
         "tests/test_orchestrator.py",
+        "tests/test_partial_flow_audit.py",
         "tests/test_portfolio.py",
         "tests/test_portfolio_confidence.py",
         "tests/test_schemas.py"
@@ -3747,6 +3781,7 @@
         "tests/test_monorepo_feedback.py",
         "tests/test_next_scope_and_snapshot.py",
         "tests/test_orchestrator.py",
+        "tests/test_partial_flow_audit.py",
         "tests/test_portfolio.py",
         "tests/test_portfolio_confidence.py",
         "tests/test_schemas.py"

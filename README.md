@@ -79,15 +79,16 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 - **Native MCP Server (26 Tools)**: [`integrations/mcp/README.md`](integrations/mcp/README.md) exposes 26 planning, discovery, compounding, resource-matching, kickoff, dashboard, goal-contract, and verification tools over stdio JSON-RPC 2.0 via `mallet-mcp`.
 - **Runnable Examples**: [`examples/README.md`](examples/README.md) ships zero-dependency sandboxes including `audit-demo`, `metric-grind-demo`, [`formal-verify-demo`](examples/formal-verify-demo/README.md), [`math-proof-demo`](examples/math-proof-demo/README.md), [`multiplayer-swarm-demo`](examples/multiplayer-swarm-demo/README.md), and [`security-and-mutation-demo`](examples/security-and-mutation-demo/README.md).
 
-## Skill Catalog (30 Skills)
+## Skill Catalog (31 Skills)
 
-### Orchestration, Exploration & Meta-Compounding Skills (7)
+### Orchestration, Exploration & Meta-Compounding Skills (8)
 - [`skills/mallet-goal-loop/SKILL.md`](skills/mallet-goal-loop/SKILL.md) — Core thin-orchestrator backbone (`mallet pulse`, elastic worker rosters with hysteresis, strict 10-line Summary Envelopes, and review separation).
 - [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md) — Onboard any target repo, choose archetype and lens, and launch the first loop.
 - [`skills/mallet-autocritique/SKILL.md`](skills/mallet-autocritique/SKILL.md) — AREAS-only strategic critic that zooms out to surface 3–5 structural 10x reward opportunities.
 - [`skills/mallet-greenfield/SKILL.md`](skills/mallet-greenfield/SKILL.md) — Negative-space discovery across 7 archetypes with falsifiable 1-PR validation spikes and kill criteria.
 - [`skills/mallet-compounding/SKILL.md`](skills/mallet-compounding/SKILL.md) — Second-order meta-hillclimbing (`d²Q/dt²`) using Wright's Law telemetry, graphs, playbooks, and GEPA Pareto evolution.
 - [`skills/mallet-campaign/SKILL.md`](skills/mallet-campaign/SKILL.md) — Converts a strategic AREA into a tracked multi-milestone campaign (`mallet campaign`) passing `min_impact_tier`.
+- [`skills/mallet-ticket-planner/SKILL.md`](skills/mallet-ticket-planner/SKILL.md) — Pure-planning, zero-execution ticket generator (`mallet plan`) publishing deduplicated tickets to GitHub, Linear, PaperTiger, Jira, `local-json`, or a custom CLI.
 - [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md) — Dual-Mode Issues ↔ PRs coordination protocol for swarms.
 
 ### 23 Improvement & Explainer Lenses
@@ -212,6 +213,10 @@ python3 <mallet>/tools/mallet.py goal amend [--objective TEXT] [--criterion "ID:
 python3 <mallet>/tools/mallet.py goal template list [--format text|json]
 python3 <mallet>/tools/mallet.py goal template apply --template ID [--goal-id ID] [--max-cycles N] [--max-stalled-cycles N] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py goal history [--limit N] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py plan detect [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py plan generate [--lens LENS] [--paths P...] [--ambition TIER] [--max-tickets N] [--tracker auto|github|linear|papertiger|jira|local-json|custom] [--snapshot head|worktree] [--repo PATH] [--state-dir PATH] [--format text|json|markdown]
+python3 <mallet>/tools/mallet.py plan publish --plan-id ID [--tracker auto|github|linear|papertiger|jira|local-json|custom] [--dry-run|--apply] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py plan list [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py issue list [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue create --lens <lens> --title <text> --scope <file...> --evidence <text> --acceptance <text> --verify-cmd <cmd> [--priority P0|P1|P2] [--impact-tier breakthrough|major|incremental] [--blast-radius repo|subsystem|file] [--expected-reward TEXT] [--campaign-id ID] [--min-impact breakthrough|major|incremental] [--evidence-type TYPE] [--out-of-scope TEXT] [--ignore-budget] [--output PATH] [--format json|markdown] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue validate <issue-file> [--min-impact breakthrough|major|incremental] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]

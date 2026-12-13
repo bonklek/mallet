@@ -87,6 +87,7 @@ Mallet resolves policy left to right from tier preset to path overlay and CLI fl
 | `ambition_policy` | `object` | `{}` | Repo-wide overrides on top of `default_ambition`. Managed via `mallet ambition set`. |
 | `path_policies` | `Record<glob, object>` | `{}` | Glob-keyed monorepo overlays (most-specific matching glob wins). Managed via `mallet ambition set-path` / `rm-path` and inspected with `mallet ambition explain --path <p>`. |
 | `contract_dependencies` | `Record<glob, glob[]>` | `{}` | Opt-in dependency-aware audit invalidation: when any listed contract file's blob SHA changes, dependent files are reopened as `stale_dependency` in `scan`, `status`, and `next`. |
+| `tracker` | `object` | `{"adapter": "auto"}` | Pure-planning ticket tracker settings (`adapter`, `create_cmd`, `default_labels`, `linear_team`, `jira_project`) used by `mallet plan`. |
 | `ignore_patterns` | `string[]` | built-in list | Repo-relative globs excluded from scanning and profiling (combined with optional `.malletignore`). |
 
 ## Ambition Tier Presets
@@ -131,3 +132,27 @@ When `--strategy` (or `MALLET_STRATEGY`) is set on `mallet next` or any of the 6
 - **Strict Lock Enforcement**: `mallet verify-lock check-all --strict` fails closed with `EMPTY_LOCK_CONTRACT` whenever zero lockfiles exist in the target state directory.
 - **Exploration Dial & Greenfield Discovery (`mallet greenfield`)**: `allow_greenfield` (strict `bool`) and `exploration_ratio` (float in `[0.0, 1.0]`) control periodic negative-space exploration in `mallet next`. When `allow_greenfield` is `true` and completed exploitation campaigns reach the cadence threshold, `mallet next` routes to `run_greenfield_discovery`. Use `mallet greenfield scan|propose|list|promote|reject` (guided by [`skills/mallet-greenfield/SKILL.md`](../skills/mallet-greenfield/SKILL.md)) to validate orthogonal 1-PR spikes or log rejected ideas as dead ends.
 - **Meta-Compounding Acceleration (`compounding_ratio` & `mallet meta measure`)**: `compounding_ratio` (float in `[0.0, 1.0]`) sets the target share of second-order substrate upgrades. Run `mallet meta measure --repo .` (or `mallet next --lens compounding`) to compare recent vs. prior commit windows. It tracks 48h DORA `rework_rate_pct` and ranks `meta_leverage_opportunities` (see [`docs/learnings/compounding-and-meta-hillclimbing.md`](learnings/compounding-and-meta-hillclimbing.md)).
+
+## Tracker Configuration (`tracker`)
+
+Configure `tracker` in `.mallet/config.json` so `mallet plan detect|generate|publish` targets the repository's native issue tracker without editing code.
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `adapter` | `"auto" \| "github" \| "linear" \| "papertiger" \| "jira" \| "local-json" \| "custom"` | `"auto"` | Tracker adapter. `"auto"` detects `.papertiger/`, GitHub remotes (`gh`), Linear, or Jira, falling back to `"local-json"`. |
+| `create_cmd` | `string \| string[] \| null` | `null` | Bring-your-own CLI command template used when `adapter` is `"custom"`. |
+| `default_labels` | `string[]` | `[]` | Default labels attached to every published ticket. |
+| `linear_team` | `string \| null` | `null` | Linear team key or ID used by the `linear` adapter and MCP `save_issue` payloads. |
+| `jira_project` | `string \| null` | `null` | Jira project key used by the `jira` adapter. |
+
+```json
+{
+  "tracker": {
+    "adapter": "auto",
+    "create_cmd": null,
+    "default_labels": ["mallet", "tech-debt"],
+    "linear_team": "ENG",
+    "jira_project": "PLAT"
+  }
+}
+```
