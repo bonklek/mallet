@@ -342,6 +342,60 @@ class TestReport(unittest.TestCase):
         self.assertIn("Harden &lt;img onerror=alert(1)&gt; UX", html_out)
         self.assertNotIn("<img onerror=alert(1)>", html_out)
 
+    def test_report_includes_meta_compounding_scorecard_and_escaping(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+        from mallet_cli.report import generate_report, render_report_html, render_report_markdown
+
+        common = ["--repo", str(self.repo), "--state-dir", str(self.state)]
+        json_out = json.loads(run_mallet("report", "--format", "json", *common).stdout)
+        mc = json_out["meta_compounding"]
+        self.assertIn(
+            mc["trajectory"],
+            ("superlinear_compounding", "linear_steady", "diminishing_returns", "insufficient_history"),
+        )
+        self.assertIsInstance(mc["recent_verified_wins"], int)
+        self.assertIsInstance(mc["prior_verified_wins"], int)
+        self.assertIsInstance(mc["recent_rework_rate_pct"], float)
+        self.assertIsInstance(mc["knowledge_density_per_campaign"], float)
+
+        # Synthetic escaping + redaction check on meta_compounding fields
+        report = generate_report(repo=self.repo, state_dir=self.state)
+        report["meta_compounding"] = {
+            "trajectory": "superlinear_compounding",
+            "recent_verified_wins": 12,
+            "prior_verified_wins": 6,
+            "throughput_delta_pct": 100.0,
+            "recent_rework_rate_pct": 8.3,
+            "rework_delta_pct": -12.5,
+            "knowledge_density_per_campaign": 2.5,
+            "top_opportunity": {
+                "category": "evaluator-hardening",
+                "expected_multiplier": "2-4x",
+                "recommended_action": "Lock <script>xss</script> verifier in /Users/alice/repo",
+            },
+        }
+
+        md = render_report_markdown(report)
+        self.assertIn("## Meta-Compounding Acceleration", md)
+        self.assertIn("`superlinear_compounding`", md)
+        self.assertIn("12 recent vs 6 prior (+100.0%)", md)
+        self.assertIn("8.3% (delta -12.5%)", md)
+        self.assertIn("2.50/campaign", md)
+        self.assertIn("`evaluator-hardening` (2-4x)", md)
+        self.assertIn("~/repo", md)
+        self.assertNotIn("/Users/alice", md)
+
+        html_doc = render_report_html(report)
+        self.assertIn("Meta-Compounding", html_doc)
+        self.assertIn("<h2>Meta-Compounding Acceleration</h2>", html_doc)
+        self.assertIn("superlinear_compounding", html_doc)
+        self.assertIn("12 / 6 (+100.0%)", html_doc)
+        self.assertIn("Lock &lt;script&gt;xss&lt;/script&gt; verifier in ~/repo", html_doc)
+        self.assertNotIn("<script>xss</script>", html_doc)
+        self.assertNotIn("/Users/alice", html_doc)
+
 
 if __name__ == "__main__":
     unittest.main()
