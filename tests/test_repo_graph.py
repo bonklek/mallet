@@ -183,6 +183,62 @@ class TestRepoGraph(unittest.TestCase):
             self.assertLessEqual(ctx["used_lines"], 200)
             self.assertGreaterEqual(ctx["reduction_pct"], 60.0)
 
+    def test_hub_aware_signature_preservation_under_tight_budget(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td) / "repo"
+            state_dir = Path(td) / "state"
+            (repo / "src" / "pkg").mkdir(parents=True)
+            _git(repo, "init")
+            _git(repo, "config", "user.email", "test@example.com")
+            _git(repo, "config", "user.name", "Test User")
+            (repo / "src" / "pkg" / "__init__.py").write_text("", encoding="utf-8")
+
+            # Large 80-line hub module whose key public APIs live at the tail
+            body_lines = ['"""Large hub module."""', ""] + [f"CONST_{i} = {i}" for i in range(60)] + [
+                "",
+                "class TailHubService:",
+                "    pass",
+                "",
+                "def tail_public_api(x: int) -> int:",
+                "    return x * 2",
+                "",
+                '__all__ = ["TailHubService", "tail_public_api"]',
+                "",
+            ]
+            (repo / "src" / "pkg" / "hub.py").write_text("\n".join(body_lines), encoding="utf-8")
+
+            # 5 direct 1-hop importers so hub.py is a high-in-degree hub
+            for idx in range(1, 6):
+                (repo / "src" / "pkg" / f"consumer_{idx}.py").write_text(
+                    f"from .hub import TailHubService, tail_public_api\n\n"
+                    f"def handle_{idx}(v):\n    return tail_public_api(v)\n",
+                    encoding="utf-8",
+                )
+
+            _git(repo, "add", ".")
+            _git(repo, "commit", "-m", "synthetic hub repo")
+            build_repo_graph(repo, state_dir=state_dir, write=True)
+
+            ctx = pack_graph_context(
+                repo, target="src/pkg/hub.py", budget_lines=20, state_dir=state_dir
+            )
+            self.assertLessEqual(ctx["used_lines"], 20)
+            self.assertTrue(ctx["hub_aware"])
+
+            target_slice = next(s for s in ctx["slices"] if s["role"] == "target")
+            self.assertIn("# ... [hub signatures preserved]", target_slice["excerpt"])
+            self.assertIn("class TailHubService:", target_slice["excerpt"])
+            self.assertIn("def tail_public_api(x: int) -> int:", target_slice["excerpt"])
+            self.assertIn('__all__ = ["TailHubService", "tail_public_api"]', target_slice["excerpt"])
+
+            # All 5 1-hop importers fit via compact 1-line symbol headers without tail truncation
+            importer_slices = [s for s in ctx["slices"] if s["role"] == "imported_by"]
+            self.assertEqual(len(importer_slices), 5)
+            for idx in range(1, 6):
+                expected = f"src/pkg/consumer_{idx}.py"
+                s = next(item for item in importer_slices if item["path"] == expected)
+                self.assertIn(f"handle_{idx}", s["excerpt"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -237,7 +237,41 @@ def check_home_path_leak(repo: Path, files: list[str] | None = None) -> list[dic
     return findings
 
 
-def run_checks(repo: Path, check: str = "all") -> dict[str, Any]:
+def check_cli_loc_cap(
+    repo: Path,
+    files: list[str] | None = None,
+    max_loc: int = 700,
+) -> list[dict[str, Any]]:
+    """Flag any Python module under `tools/mallet_cli/*.py` exceeding `max_loc` lines."""
+    repo = repo.resolve()
+    rel_files = files if files is not None else list_repo_files(repo)
+    findings: list[dict[str, Any]] = []
+
+    for rel in rel_files:
+        parts = Path(rel).parts
+        if len(parts) != 3 or parts[0] != "tools" or parts[1] != "mallet_cli" or not rel.endswith(".py"):
+            continue
+        path = repo / rel
+        if not path.is_file():
+            continue
+        try:
+            loc = len(path.read_text(encoding="utf-8", errors="replace").splitlines())
+        except OSError:
+            continue
+        if loc > max_loc:
+            findings.append(
+                {
+                    "check": "cli-loc-cap",
+                    "path": rel,
+                    "line": loc,
+                    "detail": f"Module exceeds {max_loc} LOC cap ({loc} LOC > {max_loc})",
+                    "snippet": f"{loc} LOC",
+                }
+            )
+    return findings
+
+
+def run_checks(repo: Path, check: str = "all", max_loc: int = 700) -> dict[str, Any]:
     """Execute one or all hygiene checks against `repo` and return structured JSON payload."""
     repo = repo.resolve()
     files = list_repo_files(repo)
@@ -248,6 +282,8 @@ def run_checks(repo: Path, check: str = "all") -> dict[str, Any]:
         findings.extend(check_bsd_mktemp(repo, files))
     if check in ("home-path-leak", "all"):
         findings.extend(check_home_path_leak(repo, files))
+    if check in ("cli-loc-cap", "all"):
+        findings.extend(check_cli_loc_cap(repo, files, max_loc=max_loc))
     findings.sort(key=lambda item: (item["check"], item["path"], item["line"]))
     return {
         "ok": len(findings) == 0,
@@ -262,14 +298,20 @@ def run_checks(repo: Path, check: str = "all") -> dict[str, Any]:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="repo_hygiene_oracles",
-        description="Deterministic repository hygiene checks (py311-fstring, bsd-mktemp, home-path-leak).",
+        description="Deterministic repository hygiene checks (py311-fstring, bsd-mktemp, home-path-leak, cli-loc-cap).",
     )
     parser.add_argument("--repo", default=".", help="Target repository directory (default: .).")
     parser.add_argument(
         "--check",
         default="all",
-        choices=("py311-fstring", "bsd-mktemp", "home-path-leak", "all"),
+        choices=("py311-fstring", "bsd-mktemp", "home-path-leak", "cli-loc-cap", "all"),
         help="Hygiene oracle check to run (default: all).",
+    )
+    parser.add_argument(
+        "--max-loc",
+        type=int,
+        default=700,
+        help="Maximum allowed LOC per tools/mallet_cli/*.py module for cli-loc-cap (default: 700).",
     )
     parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON output.")
     return parser
@@ -277,7 +319,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    result = run_checks(Path(args.repo), check=args.check)
+    result = run_checks(Path(args.repo), check=args.check, max_loc=args.max_loc)
     if args.json:
         print(json.dumps(result, indent=2, sort_keys=True))
     else:

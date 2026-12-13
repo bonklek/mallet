@@ -15,6 +15,7 @@ from .git_audit import (
     resolve_state_dir,
 )
 from .next_action import compute_next_action
+from .orchestrator_templates import apply_goal_template
 from .portfolio import allocate_portfolio
 from .repo_graph import build_repo_graph
 from .resources import match_repo_resources
@@ -26,6 +27,7 @@ def run_kickoff(
     ambition: str | None = None,
     strategy: str | None = None,
     snapshot: str = "head",
+    goal_template: str | None = None,
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Run one-command onboarding and orientation without dirtying the target repository."""
@@ -113,7 +115,18 @@ def run_kickoff(
             "recommended_command": "mallet doctor --repo .",
         }
 
-    return {
+    goal_summary: dict[str, Any] | None = None
+    if goal_template:
+        applied = apply_goal_template(root, goal_template, state_dir=resolved_state)
+        goal_summary = {
+            "goal_id": str(applied.get("goal_id", "")),
+            "template_id": str(applied.get("template_id", goal_template)),
+            "status": str(applied.get("status", "active")),
+            "max_cycles": int(applied.get("max_cycles", 6)),
+            "criteria_count": len(applied.get("success_criteria") or []),
+        }
+
+    result: dict[str, Any] = {
         "repo": str(root),
         "state_dir": str(resolved_state),
         "initialized": initialized,
@@ -124,3 +137,6 @@ def run_kickoff(
         "portfolio": portfolio,
         "next_action": next_act,
     }
+    if goal_summary is not None:
+        result["goal"] = goal_summary
+    return result

@@ -360,6 +360,11 @@ def register_compounding_subparsers(
         strategy_help="Optional strategy profile override (balanced|speed|hardening|modernize|cost).",
     )
     add_snapshot_arg(p_kick, default="head", help_text="Snapshot mode for repo profiling: head (default) or worktree.")
+    p_kick.add_argument(
+        "--goal-template",
+        default=None,
+        help="Optional built-in Goal Contract template ID to initialize during kickoff (e.g. sub-700-loc).",
+    )
     add_common_state_args(p_kick)
 
     # mallet pulse

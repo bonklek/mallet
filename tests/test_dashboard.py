@@ -14,7 +14,9 @@ sys.path.insert(0, str(ROOT / "tools"))
 from mallet_cli.dashboard import (  # noqa: E402
     build_mission_control_data,
     render_mission_control_html,
+    render_step_summary_markdown,
     write_mission_control_dashboard,
+    write_step_summary_markdown,
 )
 from mallet_cli.evolve import init_evolve_archive, record_evolve_candidate  # noqa: E402
 from mallet_cli.git_audit import init_repo  # noqa: E402
@@ -236,6 +238,59 @@ class TestMissionControlDashboard(unittest.TestCase):
         self.assertNotIn("<svg onload=alert(2)>", html_doc)
         self.assertIn("&lt;script&gt;alert(&quot;obj&quot;)&lt;/script&gt;", html_doc)
         self.assertIn("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;", html_doc)
+
+    def test_step_summary_markdown_empty_populated_write_and_zero_home_leak(self) -> None:
+        tmp, root, state = self._make_repo()
+        try:
+            # 1. Empty state safety
+            empty_data = build_mission_control_data(root, state_dir=state)
+            empty_md = render_step_summary_markdown(empty_data)
+            self.assertIn("# Mallet Mission Control", empty_md)
+            self.assertIn("## Goal Contract", empty_md)
+            self.assertIn("No active Goal Contract configured", empty_md)
+            self.assertIn("## 3-Axis Portfolio & Guards", empty_md)
+            self.assertNotIn("/Users/", empty_md)
+            self.assertNotIn("/home/", empty_md)
+
+            # 2. Populated state + write_step_summary_markdown + home-path redaction
+            set_goal(
+                root,
+                goal_id="goal-ci-bridge",
+                objective="Verify CI step summary",
+                criteria=[
+                    {"id": "c-ok", "description": "Passes cleanly in /Users/alice/repo", "check_cmd": "python3 -c 'import sys; sys.exit(0)'"},
+                    {"id": "c-no", "description": "Fails cleanly in /home/bob/work", "check_cmd": "python3 -c 'import sys; sys.exit(1)'"},
+                ],
+                max_cycles=4,
+                max_stalled_cycles=2,
+                state_dir=state,
+            )
+            check_goal(root, advance_cycle=True, made_progress=True, state_dir=state)
+            register_worker(root, worker_id="w-1", role="implementer", objective_area="CI", state_dir=state)
+            add_playbook(root, playbook_id="pb-ci", title="CI check", command="python3 -c 'print(1)'", applies_to=["*.py"], state_dir=state)
+            create_lock("ci-lock", ["test_app.py"], repo=root, state_dir=state)
+
+            out_rel = Path("docs/step-summary.md")
+            res = write_step_summary_markdown(root, out_rel, state_dir=state)
+            self.assertEqual(res["repo"], ".")
+            self.assertEqual(res["output"], "docs/step-summary.md")
+            self.assertEqual(res["goal_id"], "goal-ci-bridge")
+            self.assertTrue(res["locks_ok"])
+
+            md = (root / out_rel).read_text(encoding="utf-8")
+            self.assertIn("# Mallet Mission Control", md)
+            self.assertIn("`goal-ci-bridge`", md)
+            self.assertIn("| `c-ok` | `PASS` |", md)
+            self.assertIn("| `c-no` | `FAIL` |", md)
+            self.assertIn("`1` active / `0` retired", md)
+            self.assertIn("| Playbooks | `1` |", md)
+            self.assertIn("| Strict Verifier Locks | `1` (`OK`) |", md)
+            self.assertNotIn("/Users/", md)
+            self.assertNotIn("/home/", md)
+            self.assertIn("~/repo", md)
+            self.assertIn("~/work", md)
+        finally:
+            tmp.cleanup()
 
 
 if __name__ == "__main__":
