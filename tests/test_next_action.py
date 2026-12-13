@@ -384,6 +384,22 @@ class TestNextActionRouter(unittest.TestCase):
         r_after = compute_next_action(ambition="moonshot", repo=self.repo)
         self.assertEqual(r_after["action"], "run_autocritique")
 
+    def test_next_routes_meta_compounding_via_explicit_lenses(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.next_action import compute_next_action
+
+        for lens_name in ("compounding", "meta"):
+            res = compute_next_action(lens=lens_name, ambition="high", repo=self.repo)
+            self.assertEqual(res["action"], "run_meta_compounding")
+            self.assertEqual(res["lens"], "compounding")
+            self.assertEqual(res["targets"], ["skills/mallet-compounding/SKILL.md"])
+            self.assertEqual(res["recommended_command"], "mallet meta measure --repo .")
+            self.assertEqual(res["details"]["trigger"], "explicit_lens")
+            self.assertEqual(res["details"]["compounding_ratio"], 0.15)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -186,6 +186,7 @@ def main(argv: list[str] | None = None) -> int:
                     allow_new_dependencies=args.allow_new_dependencies,
                     allow_greenfield=args.allow_greenfield,
                     exploration_ratio=args.exploration_ratio,
+                    compounding_ratio=args.compounding_ratio,
                     max_files_per_pr=args.max_files_per_pr,
                     required_gates=args.required_gates,
                     min_churn_90d=args.min_churn,
@@ -215,6 +216,7 @@ def main(argv: list[str] | None = None) -> int:
                     allow_new_dependencies=args.allow_new_dependencies,
                     allow_greenfield=args.allow_greenfield,
                     exploration_ratio=args.exploration_ratio,
+                    compounding_ratio=args.compounding_ratio,
                     max_files_per_pr=args.max_files_per_pr,
                     required_gates=args.required_gates,
                     min_churn_90d=args.min_churn,
@@ -286,6 +288,20 @@ def main(argv: list[str] | None = None) -> int:
                     state_dir=state_dir,
                 )
                 _emit(res, args.format, _render_greenfield_text)
+                return 0
+
+        if args.command == "meta":
+            from .cli_renderers import _render_meta_measure_text
+            from .meta_compounding import measure_compounding
+
+            if args.meta_cmd == "measure":
+                res = measure_compounding(
+                    repo=args.repo,
+                    state_dir=state_dir,
+                    window_commits=args.window_commits,
+                    rework_window_hours=args.rework_window_hours,
+                )
+                _emit(res, args.format, _render_meta_measure_text)
                 return 0
 
         if args.command == "audit-compact":

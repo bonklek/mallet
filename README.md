@@ -153,6 +153,7 @@ python3 <mallet>/tools/mallet.py greenfield propose --opportunity-id ID --title 
 python3 <mallet>/tools/mallet.py greenfield list [--status proposed|promoted_to_campaign|rejected_dead_end] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py greenfield promote --opportunity-id ID [--campaign-id ID] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py greenfield reject --opportunity-id ID --reason TEXT [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py meta measure [--window-commits 20] [--rework-window-hours 48] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py issue list [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue create --lens <lens> --title <text> --scope <file...> --evidence <text> --acceptance <text> --verify-cmd <cmd> [--priority P0|P1|P2] [--impact-tier breakthrough|major|incremental] [--blast-radius repo|subsystem|file] [--expected-reward TEXT] [--campaign-id ID] [--min-impact breakthrough|major|incremental] [--evidence-type TYPE] [--out-of-scope TEXT] [--ignore-budget] [--output PATH] [--format json|markdown] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue validate <issue-file> [--min-impact breakthrough|major|incremental] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
@@ -178,6 +179,7 @@ python3 <mallet>/tools/mallet.py issue release <issue-file> --worker <id> [--pr-
   - [`benchmarks-and-evals.md`](docs/learnings/benchmarks-and-evals.md)
   - [`token-roi-and-stopping.md`](docs/learnings/token-roi-and-stopping.md)
   - [`ambition-and-work-generation.md`](docs/learnings/ambition-and-work-generation.md)
+  - [`compounding-and-meta-hillclimbing.md`](docs/learnings/compounding-and-meta-hillclimbing.md)
   - [`security-and-sandboxing.md`](docs/learnings/security-and-sandboxing.md)
   - [`multi-agent-coordination.md`](docs/learnings/multi-agent-coordination.md)
   - [`expanded-domains.md`](docs/learnings/expanded-domains.md)

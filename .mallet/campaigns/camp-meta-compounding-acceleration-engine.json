@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "campaign_id": "camp-meta-compounding-acceleration-engine",
+  "title": "Add Second-Order Compounding & Meta-Hillclimbing engine (mallet meta measure, compounding_ratio dial, skill, and research learnings)",
+  "area": "Mallet measures first-order output (dQ/dt) and greenfield exploration, but lacks a second-order meta-hillclimbing axis (d2Q/dt2) to measure acceleration/rework/knowledge-leverage and systematically improve the development process itself.",
+  "north_star": "Ship tools/mallet_cli/meta_compounding.py (mallet meta measure) + tests, add compounding_ratio dial to ambition_policy & next_action, and ship docs/learnings/compounding-and-meta-hillclimbing.md + skills/mallet-compounding/SKILL.md at 0 prose-audit issues.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "prior-art",
+    "prose-audit"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/meta_compounding.py",
+    "tools/mallet_cli/ambition_policy.py",
+    "docs/learnings/compounding-and-meta-hillclimbing.md",
+    "skills/mallet-compounding/SKILL.md"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Build tools/mallet_cli/meta_compounding.py (rolling-window dQ/dt, rework rate, knowledge density, S-curve classifier) + tests/test_meta_compounding.py",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Built tools/mallet_cli/meta_compounding.py (rolling-window dQ/dt, 48h rework rate, knowledge substrate density, S-curve trajectory classifier) + tests/test_meta_compounding.py (5/5 OK) + CLI wiring.",
+      "created_at": "2026-12-13T01:57:43Z",
+      "updated_at": "2026-12-13T02:01:03Z"
+    },
+    {
+      "index": 1,
+      "title": "Add compounding_ratio dial to ambition_policy.py and run_meta_compounding routing in next_action.py + tests",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added compounding_ratio dial (0.0/0.05/0.15/0.25) to ambition_policy.py and run_meta_compounding routing in next_action.py + tests (18/18 OK).",
+      "created_at": "2026-12-13T01:57:43Z",
+      "updated_at": "2026-12-13T02:01:03Z"
+    },
+    {
+      "index": 2,
+      "title": "Write docs/learnings/compounding-and-meta-hillclimbing.md (DGM/ADAS/STOP/Voyager/DORA/DevEx) and update docs/config-reference.md (0 prose issues)",
+      "lens": "prior-art",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Authored docs/learnings/compounding-and-meta-hillclimbing.md (DGM/ADAS/STOP/Voyager/Compound Engineering/DORA/DevEx) and updated docs/config-reference.md + README.md (0 prose issues).",
+      "created_at": "2026-12-13T01:57:43Z",
+      "updated_at": "2026-12-13T02:01:03Z"
+    },
+    {
+      "index": 3,
+      "title": "Author skills/mallet-compounding/SKILL.md and register skill + learnings doc in AGENTS.md (0 prose issues)",
+      "lens": "prose-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Authored skills/mallet-compounding/SKILL.md and registered skill + learnings doc in AGENTS.md (0 prose issues across all 55 core docs & skills).",
+      "created_at": "2026-12-13T01:57:43Z",
+      "updated_at": "2026-12-13T02:01:03Z"
+    }
+  ],
+  "closed_at": "2026-12-13T02:01:03Z",
+  "close_reason": "Second-Order Compounding & Meta-Hillclimbing engine (mallet meta measure), compounding_ratio dial, research doc, and skill shipped; 39/39 test modules green.",
+  "created_at": "2026-12-13T01:57:43Z",
+  "updated_at": "2026-12-13T02:01:03Z"
+}
