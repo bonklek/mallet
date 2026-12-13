@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "id": "compounding/coala-memory-and-repo-knowledge-graphs",
+  "domain": "compounding",
+  "slug": "coala-memory-and-repo-knowledge-graphs",
+  "title": "CoALA 4-Tier Agent Memory and AST/Symbol Repository Knowledge Graphs",
+  "status": "active",
+  "summary": "CoALA structures agent cognition into Working, Episodic, Semantic, and Procedural memory; pairing structured non-parametric memory with AST/symbol Repository Knowledge Graphs enables minimal, high-precision context packing across fresh-context Ralph iterations.",
+  "applicability_tags": [
+    "compounding",
+    "coala",
+    "memory",
+    "knowledge-graph",
+    "context-packing",
+    "ast"
+  ],
+  "aliases": [
+    "compounding/coala-memory",
+    "compounding/repo-knowledge-graph"
+  ],
+  "sources": [
+    "Sumers et al. CoALA (2023); Repository-level code graph context retrieval literature"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-13T02:14:24Z",
+      "summary": "Mapping Mallet artifacts onto CoALA tiers (Working=active prompt, Episodic=audits/experiments/telemetry, Semantic=.mallet/research + symbol graph, Procedural=skills/oracles) shrinks context tokens per verified win.",
+      "source": "Sumers et al. CoALA (2023); Repository-level code graph context retrieval literature",
+      "commit_sha": "9aa68d9"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-13T02:14:24Z",
+      "approach": "Dump full repository contents or flat keyword-only notes into every agent context window",
+      "reason": "Unstructured full-repo dumps trigger lost-in-the-middle attention degradation and waste tokens re-reading unchanged or irrelevant files.",
+      "tested_at_commit": "9aa68d9",
+      "invalidated_when": {
+        "files_changed": [
+          "docs/remispec-research-format.md",
+          "tools/mallet_cli/research_dedup.py"
+        ],
+        "condition": "Native AST/symbol graph indexing is superseded by an external LSP-backed semantic index"
+      },
+      "status": "active",
+      "watched_file_hashes": {
+        "docs/remispec-research-format.md": "02739afee00537569925eb5bc5b119fad1b034f071ce477c4a332db97fabd586",
+        "tools/mallet_cli/research_dedup.py": "0203fc09c10c93df9ae862d410678120d2a01a24456f092fe4828767ce04adc4"
+      },
+      "commit_sha": "9aa68d9",
+      "lens": "compounding"
+    }
+  ],
+  "supersedes": null,
+  "linked_issues": [],
+  "created_at": "2026-12-13T02:14:24Z",
+  "updated_at": "2026-12-13T02:14:24Z"
+}

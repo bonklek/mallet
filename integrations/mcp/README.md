@@ -31,7 +31,7 @@ If you have not installed `mallet` with `pip install -e <mallet>`, point directl
 
 For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE_DIR` under `"env"`.
 
-## Exposed Tools (13 Tools: Read, Plan, Verify, and State Mutation)
+## Exposed Tools (14 Tools: Read, Plan, Verify, and State Mutation)
 
 | Tool | Purpose | Key Parameters |
 |---|---|---|
@@ -48,6 +48,7 @@ For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE
 | `mallet_campaign_update_milestone` | Update a campaign milestone status, outcome, and PR URL. | `repo`, `state_dir`, `campaign_id`, `index`, `status`, `outcome`, `pr_url` |
 | `mallet_greenfield_propose` | Record a falsifiable greenfield proposal with spike and kill criteria. | `repo`, `state_dir`, `opportunity_id`, `title`, `archetype`, `why_absent`, `orthogonal_to`, `user_value_hypothesis`, `validation_spike`, `kill_criteria`, `target_lenses` |
 | `mallet_meta_measure` | Measure second-order compounding acceleration, rework rate, and leverage opportunities. | `repo`, `state_dir`, `window_commits`, `rework_window_hours` |
+| `mallet_meta_compare` | Compare counterfactual compounding windows across two git references. | `repo`, `state_dir`, `before_ref`, `after_ref`, `window_commits`, `rework_window_hours` |
 
 ## Transport Notes
 

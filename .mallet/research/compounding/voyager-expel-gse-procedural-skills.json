@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "id": "compounding/voyager-expel-gse-procedural-skills",
+  "domain": "compounding",
+  "slug": "voyager-expel-gse-procedural-skills",
+  "title": "Voyager, Reflexion, ExpeL & Globalized Skill Evolution (GSE) Procedural Libraries",
+  "status": "active",
+  "summary": "Voyager executable skill libraries, Reflexion verbal failure lessons, ExpeL experiential heuristics, and GSE Skill Relation Graphs with anti-bloat pruning turn repeated problem-solving into compounding procedural capabilities without unbounded script sprawl.",
+  "applicability_tags": [
+    "compounding",
+    "voyager",
+    "reflexion",
+    "expel",
+    "gse",
+    "procedural-skills",
+    "pruning"
+  ],
+  "aliases": [
+    "compounding/skill-libraries",
+    "compounding/procedural-memory"
+  ],
+  "sources": [
+    "Wang et al. Voyager (2023); Shinn et al. Reflexion (2023); Zhao et al. ExpeL (2023); Globalized Skill Evolution (GSE)"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-13T02:14:25Z",
+      "summary": "Crystallizing verified workflows into executable oracles and skills with explicit dependency edges and usage-based pruning raises First-Pass Acceptance Rate while keeping router context compact.",
+      "source": "Wang et al. Voyager (2023); Shinn et al. Reflexion (2023); Zhao et al. ExpeL (2023); Globalized Skill Evolution (GSE)",
+      "commit_sha": "9aa68d9"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-13T02:14:25Z",
+      "approach": "Accumulate unbounded append-only scripts and prose skills with no verification gate or pruning policy",
+      "reason": "Unverified, unpruned skill libraries rot on repo refactors, bloat routing tables, and mislead fresh-context workers with stale recipes.",
+      "tested_at_commit": "9aa68d9",
+      "invalidated_when": {
+        "files_changed": [
+          "skills/mallet-compounding/SKILL.md",
+          "AGENTS.md"
+        ],
+        "condition": "Skill selection moves to automated execution-verified registry ranking with automatic deprecation"
+      },
+      "status": "active",
+      "watched_file_hashes": {
+        "skills/mallet-compounding/SKILL.md": "e19de3980d2c78f0dca441c258cd246c51349e214d142b17806090d2ec21c392",
+        "AGENTS.md": "922281bd57b4a8841982cbfcc5b88668332fb51cdb1d303273b8620c65fd40df"
+      },
+      "commit_sha": "9aa68d9",
+      "lens": "compounding"
+    }
+  ],
+  "supersedes": null,
+  "linked_issues": [],
+  "created_at": "2026-12-13T02:14:25Z",
+  "updated_at": "2026-12-13T02:14:25Z"
+}
