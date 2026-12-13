@@ -382,6 +382,115 @@ class TestOrchestratorStepAndDashboardMarkdown(unittest.TestCase):
         p_budget = compute_pulse(self.repo, max_active_workers=4, state_dir=self.state)
         self.assertEqual([a["action"] for a in p_budget["orchestrator_actions"]], ["stop_goal_loop"])
 
+    def test_goal_pause_resume_amend_deferred_actions_and_broken_pipe(self) -> None:
+        from mallet_cli.orchestrator import amend_goal, pause_goal, resume_goal
+        from mallet_cli.orchestrator_templates import get_goal_history
+
+        set_goal(
+            self.repo,
+            goal_id="goal-life-1",
+            objective="Lifecycle test",
+            criteria=[{"id": "c1", "description": "Fails initially", "check_cmd": "false"}],
+            max_cycles=5,
+            max_stalled_cycles=3,
+            state_dir=self.state,
+        )
+        # Advance 1 cycle so cycles_completed == 1, stalled_cycles == 1
+        check_goal(self.repo, advance_cycle=True, made_progress=False, state_dir=self.state)
+
+        # Pause -> preserves cycles & stalled, pulse emits stop_goal_loop with reason='paused' and ZERO spawn
+        paused = pause_goal(self.repo, reason="maintenance window", state_dir=self.state)
+        self.assertEqual(paused["status"], "paused")
+        self.assertFalse(paused["continue_loop"])
+        self.assertEqual(paused["cycles_completed"], 1)
+        self.assertEqual(paused["stalled_cycles"], 1)
+        self.assertEqual(paused["pause_reason"], "maintenance window")
+        self.assertIsNotNone(paused["paused_at"])
+
+        p_paused = compute_pulse(self.repo, max_active_workers=4, state_dir=self.state)
+        self.assertEqual([a["action"] for a in p_paused["orchestrator_actions"]], ["stop_goal_loop"])
+        self.assertEqual(p_paused["orchestrator_actions"][0]["reason"], "paused")
+
+        # Amend while paused: add criterion + raise max_cycles (never resets cycles/stalled)
+        amended = amend_goal(
+            self.repo,
+            add_criteria=[{"id": "c2", "description": "Second check", "check_cmd": "true"}],
+            max_cycles=8,
+            state_dir=self.state,
+        )
+        self.assertEqual(amended["max_cycles"], 8)
+        self.assertEqual(amended["cycles_completed"], 1)
+        self.assertEqual(amended["stalled_cycles"], 1)
+        self.assertEqual([c["id"] for c in amended["success_criteria"]], ["c1", "c2"])
+
+        # Reject duplicate criterion ID and shrinking max_cycles
+        with self.assertRaises(ValueError):
+            amend_goal(
+                self.repo,
+                add_criteria=[{"id": "c1", "description": "Dup", "check_cmd": "true"}],
+                state_dir=self.state,
+            )
+        with self.assertRaises(ValueError):
+            amend_goal(self.repo, max_cycles=4, state_dir=self.state)
+
+        # Resume -> active, continue_loop=True, history contains paused/amended/resumed
+        resumed = resume_goal(self.repo, state_dir=self.state)
+        self.assertEqual(resumed["status"], "active")
+        self.assertTrue(resumed["continue_loop"])
+        self.assertIsNone(resumed["paused_at"])
+        hist_events = [e["event"] for e in get_goal_history(self.repo, limit=10, state_dir=self.state)["events"]]
+        self.assertIn("paused", hist_events)
+        self.assertIn("amended", hist_events)
+        self.assertIn("resumed", hist_events)
+
+        # CLI & MCP pause/resume/amend smoke check
+        _run_mallet("goal", "pause", "--reason", "cli pause", "--repo", str(self.repo), "--state-dir", str(self.state))
+        mcp_resumed = _dispatch_mallet_goal_manage({"action": "resume", "repo": str(self.repo), "state_dir": str(self.state)})
+        self.assertEqual(mcp_resumed["status"], "active")
+        mcp_amended = _dispatch_mallet_goal_manage(
+            {
+                "action": "amend",
+                "repo": str(self.repo),
+                "state_dir": str(self.state),
+                "criteria": [{"id": "c3", "description": "Third", "check_cmd": "true"}],
+                "max_cycles": 10,
+            }
+        )
+        self.assertEqual(mcp_amended["max_cycles"], 10)
+        self.assertEqual(len(mcp_amended["success_criteria"]), 3)
+
+        # deferred_actions > 0 when > 5 actions generated (6 stalled workers -> 6 retire + 1 spawn = 7 -> deferred >= 2)
+        for i in range(6):
+            register_worker(
+                self.repo,
+                worker_id=f"w-def-{i}",
+                role="implementer",
+                objective_area=f"area-{i}",
+                assigned_paths=[f"pkg_{i}/a.py"],
+                retirement_threshold=1,
+                state_dir=self.state,
+            )
+            heartbeat_worker(self.repo, worker_id=f"w-def-{i}", made_progress=False, state_dir=self.state)
+        p_def = compute_pulse(self.repo, max_active_workers=8, state_dir=self.state)
+        self.assertEqual(len(p_def["orchestrator_actions"]), 5)
+        self.assertGreaterEqual(p_def["deferred_actions"], 2)
+
+        # BrokenPipeError clean exit (0, no Python traceback on stderr)
+        pipe_proc = subprocess.Popen(
+            [sys.executable, str(MALLET_CLI), "status", "--repo", str(self.repo), "--state-dir", str(self.state), "--format", "json"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        assert pipe_proc.stdout is not None and pipe_proc.stderr is not None
+        pipe_proc.stdout.close()
+        err_text = pipe_proc.stderr.read()
+        rc = pipe_proc.wait(timeout=10)
+        pipe_proc.stderr.close()
+        self.assertEqual(rc, 0, msg=f"BrokenPipeError did not exit 0: stderr={err_text!r}")
+        self.assertNotIn("Traceback", err_text)
+        self.assertNotIn("BrokenPipeError", err_text)
+
 
 if __name__ == "__main__":
     unittest.main()

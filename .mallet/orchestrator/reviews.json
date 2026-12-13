@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repo": ".",
-  "updated_at": "2026-12-13T17:11:26Z",
+  "updated_at": "2026-12-13T17:18:27Z",
   "reviews": [
     {
       "review_id": "rev-fix-terminal-pulse-and-p-6114ad3b",
@@ -18,6 +18,70 @@
       "notes": "",
       "created_at": "2026-12-13T17:11:26Z",
       "updated_at": "2026-12-13T17:11:26Z"
+    },
+    {
+      "review_id": "rev-impl-portfolio-confidenc-287b4f3f",
+      "status": "pending",
+      "worker_id": "impl-portfolio-confidence",
+      "assigned_paths": [
+        "tools/mallet_cli/portfolio.py"
+      ],
+      "artifact_digest": "",
+      "campaign_id": "",
+      "milestone_index": null,
+      "reviewer_id": null,
+      "verdict": null,
+      "notes": "",
+      "created_at": "2026-12-13T17:17:13Z",
+      "updated_at": "2026-12-13T17:17:13Z"
+    },
+    {
+      "review_id": "rev-impl-lock-clarity-1ac7b724",
+      "status": "pending",
+      "worker_id": "impl-lock-clarity",
+      "assigned_paths": [
+        "tools/mallet_cli/verifier_lock_check.py"
+      ],
+      "artifact_digest": "",
+      "campaign_id": "",
+      "milestone_index": null,
+      "reviewer_id": null,
+      "verdict": null,
+      "notes": "",
+      "created_at": "2026-12-13T17:17:14Z",
+      "updated_at": "2026-12-13T17:17:14Z"
+    },
+    {
+      "review_id": "rev-impl-next-scope-3ccf0fc3",
+      "status": "pending",
+      "worker_id": "impl-next-scope",
+      "assigned_paths": [
+        "tools/mallet_cli/next_action.py"
+      ],
+      "artifact_digest": "",
+      "campaign_id": "",
+      "milestone_index": null,
+      "reviewer_id": null,
+      "verdict": null,
+      "notes": "",
+      "created_at": "2026-12-13T17:18:15Z",
+      "updated_at": "2026-12-13T17:18:15Z"
+    },
+    {
+      "review_id": "rev-impl-goal-lifecycle-8d6aa04a",
+      "status": "pending",
+      "worker_id": "impl-goal-lifecycle",
+      "assigned_paths": [
+        "tools/mallet_cli/orchestrator.py"
+      ],
+      "artifact_digest": "",
+      "campaign_id": "",
+      "milestone_index": null,
+      "reviewer_id": null,
+      "verdict": null,
+      "notes": "",
+      "created_at": "2026-12-13T17:18:27Z",
+      "updated_at": "2026-12-13T17:18:27Z"
     }
   ]
 }

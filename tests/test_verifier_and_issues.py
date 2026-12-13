@@ -305,6 +305,12 @@ class TestVerifierLock(unittest.TestCase):
             self.assertNotEqual(bad_lk.returncode, 0)
 
     def test_verify_lock_check_all_text_and_json_for_intact_drifted_and_missing(self) -> None:
+        # 0. Non-strict check-all with 0 locks exits 0 and prints explicit UNVERIFIED + --strict hint
+        empty_txt = run_mallet("verify-lock", "check-all", "--repo", str(self.repo), "--format", "text")
+        self.assertEqual(empty_txt.returncode, 0)
+        self.assertIn("UNVERIFIED", empty_txt.stdout)
+        self.assertIn("--strict", empty_txt.stdout)
+
         create_res = json.loads(
             run_mallet(
                 "verify-lock", "create", "--run-id", "checkall-text-1",
@@ -313,13 +319,16 @@ class TestVerifierLock(unittest.TestCase):
         )
         lockfile_name = Path(create_res["lockfile_abs"]).name
 
-        # 1. Intact lock: both text and json exit 0 cleanly
+        # 1. Intact lock: both text and json exit 0 cleanly, and text lists enforced protected paths
         ok_txt = run_mallet("verify-lock", "check-all", "--repo", str(self.repo), "--format", "text")
         self.assertEqual(ok_txt.returncode, 0)
         self.assertIn("OK: checked 1 verifier lock(s)", ok_txt.stdout)
+        self.assertIn("protected (1): bench/verifier.sh", ok_txt.stdout)
         ok_json = run_mallet("verify-lock", "check-all", "--repo", str(self.repo), "--format", "json")
         self.assertEqual(ok_json.returncode, 0)
-        self.assertTrue(json.loads(ok_json.stdout)["ok"])
+        ok_data = json.loads(ok_json.stdout)
+        self.assertTrue(ok_data["ok"])
+        self.assertEqual(ok_data["results"][0]["protected_files"], ["bench/verifier.sh"])
 
         # 2. Modified/drifted locked file: exit non-zero, clean text naming lock & drifted file, no traceback
         verifier = self.repo / "bench" / "verifier.sh"
