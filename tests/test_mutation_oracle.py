@@ -177,6 +177,59 @@ class TestMutationOracle(unittest.TestCase):
         finally:
             tmp.cleanup()
 
+    def test_resolve_parents_sys_path_insert_still_loads_mutated_module(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            root = Path(tmp.name) / "repo"
+            (root / "pkg_root" / "subpkg").mkdir(parents=True)
+            (root / "tests").mkdir(parents=True)
+            (root / "pkg_root" / "subpkg" / "__init__.py").write_text("", encoding="utf-8")
+            target = root / "pkg_root" / "subpkg" / "calc.py"
+            target.write_text(
+                "def in_range(x: int) -> bool:\n    return x > 0 and x < 10\n",
+                encoding="utf-8",
+            )
+            test_file = root / "tests" / "test_calc.py"
+            test_file.write_text(
+                "import sys, unittest\n"
+                "from pathlib import Path\n"
+                "sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'pkg_root'))\n"
+                "from subpkg.calc import in_range\n"
+                "class CalcTests(unittest.TestCase):\n"
+                "    def test_bounds(self) -> None:\n"
+                "        self.assertTrue(in_range(5))\n"
+                "        self.assertFalse(in_range(0))\n"
+                "        self.assertFalse(in_range(10))\n"
+                "        self.assertFalse(in_range(-1))\n",
+                encoding="utf-8",
+            )
+            before_sha = _sha256(target)
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(ORACLE_SCRIPT),
+                    "--repo",
+                    str(root),
+                    "--target",
+                    "pkg_root/subpkg/calc.py",
+                    "--test-cmd",
+                    f"{sys.executable} -m unittest tests/test_calc.py",
+                    "--fail-below",
+                    "0.99",
+                    "--format",
+                    "json",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, f"stderr={proc.stderr}\nstdout={proc.stdout}")
+            data = json.loads(proc.stdout)
+            self.assertEqual(data["killed"], data["total_mutants"])
+            self.assertEqual(data["mutation_score"], 1.0)
+            self.assertEqual(_sha256(target), before_sha)
+        finally:
+            tmp.cleanup()
+
 
 if __name__ == "__main__":
     unittest.main()

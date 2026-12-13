@@ -43,6 +43,11 @@ Each cycle evaluates machine-checked Goal Contract predicates (`mallet goal chec
   - `max_cycles_reached` (`status: "budget_exhausted"`): `cycles_completed >= max_cycles` (`continue_loop: false`).
 - **Continuous Pipelining**: While `continue_loop` is `true`, `mallet pulse` keeps routing work across 3–4 disjoint workers without pausing after a single PR. Once `continue_loop` flips to `false`, `mallet pulse` emits `stop_goal_loop` as action #1.
 
+### 5. One-Call Turn Planning, Reusable Templates & Goal History
+- **1-Call Turn Planner**: `mallet goal step [--progress|--no-progress]` combines `goal check --advance-cycle` and `mallet pulse` into one bounded JSON turn plan (`< 2,500` chars).
+- **Reusable Goal Templates**: `mallet goal template list` and `mallet goal template apply --template ID` scaffold proven contracts (`sub-700-loc`, `visual-docs`, `ci-and-locks`, `coverage-hardening`, and `mutation-gate`) without hand-authoring shell predicates.
+- **Append-Only Audit Trail**: Every goal replacement, terminal transition (`satisfied`, `plateau_stopped`, `budget_exhausted`), and closure appends a portable JSONL record to `.mallet/orchestrator/goal-history.jsonl`, inspectable via `mallet goal history`.
+
 ---
 
 ## Failure Modes & Guardrails
@@ -60,11 +65,12 @@ Each cycle evaluates machine-checked Goal Contract predicates (`mallet goal chec
 
 - **CLI Commands**:
   - `mallet goal set --goal-id ID --objective TEXT --criterion "ID::DESC::CMD" [--max-cycles 20] [--max-stalled-cycles 3] [--repo PATH]`
-  - `mallet goal status|check|close [--advance-cycle] [--progress|--no-progress] [--reason TEXT] [--repo PATH]`
+  - `mallet goal status|check|step|close [--advance-cycle] [--progress|--no-progress] [--reason TEXT] [--repo PATH]`
+  - `mallet goal template list|apply [--template ID] [--goal-id ID] [--repo PATH]` and `mallet goal history [--limit 20] [--repo PATH]`
   - `mallet pulse [--ambition TIER] [--strategy STRATEGY] [--max-active-workers 4] [--repo PATH] [--state-dir PATH] [--format text|json]`
   - `mallet roster register --worker-id ID --role ROLE --objective-area TEXT [--assigned-path P ...] [--retirement-threshold 3] [--repo PATH]`
   - `mallet roster heartbeat --worker-id ID --progress|--no-progress [--metric-delta FLOAT] [--summary TEXT] [--repo PATH]`
   - `mallet roster list [--status active|retired] [--repo PATH]`
   - `mallet roster retire --worker-id ID [--reason TEXT] [--repo PATH]`
-- **Native MCP Tools**: `mallet_goal_manage` (`status|set|check|close`), `mallet_pulse`, and `mallet_roster_manage` (`list|register|heartbeat|retire`).
+- **Native MCP Tools**: `mallet_goal_manage` (`status|set|check|step|close|template_list|template_apply|history`), `mallet_pulse`, and `mallet_roster_manage` (`list|register|heartbeat|retire`).
 - **Companion Guides**: [multi-agent-coordination.md](./multi-agent-coordination.md), [ralph-mode.md](./ralph-mode.md), [compounding-and-meta-hillclimbing.md](./compounding-and-meta-hillclimbing.md), and [mallet-multiplayer](../../skills/mallet-multiplayer/SKILL.md).

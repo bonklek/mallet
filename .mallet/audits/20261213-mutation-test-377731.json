@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "run_id": "20261213-mutation-test-377731",
+  "lens": "mutation-test",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T16:14:59Z",
+  "head_commit": "6532f7645bc6c337e21014a8e047bb3e94f2cde5",
+  "files": {
+    ".github/workflows/ci.yml": "1dec95cf77c5485952c75020e149201417f764fe",
+    "examples/mutation-oracle-demo/run_demo.sh": "949d3732db017a4a2ac250917f1f40966957001f",
+    "examples/orchestrator-goal-loop-demo/run_demo.sh": "e8beb129e4e0e6b0b3e41db6ed162f60647da294",
+    "templates/lenses/mutation_oracle.py": "64c74c27c699b6b26e3bbcc58a7fb04810f48898",
+    "tests/test_meta_compounding.py": "62e8ded27a3331feecca9a6c0f87b90c10f458ac",
+    "tests/test_mutation_oracle.py": "a2affd0c5ec453fe7d911cd56adc4d71d1842a2f",
+    "tests/test_orchestrator_step.py": "8b0fea868e743de049429abb14922d710b138db3",
+    "tests/test_orchestrator_templates.py": "59fad265f8521297241c2480ed5ce882ae1895b0",
+    "tools/mallet_cli/meta_telemetry.py": "1dea7d2bee08fef59c6a7f52cbb03627b2c12e9c",
+    "tools/mallet_cli/orchestrator_templates.py": "1bcbb8882a5100f25af53c66f7b49de92ff424b4"
+  },
+  "findings_summary": "Fixed AST mutation oracle isolation (88% kill rate on orchestrator_step.py), added recent_slope_b trend, 5th mutation-gate Goal Template & 13th CI demo"
+}

@@ -150,7 +150,33 @@ def load_telemetry_events(
     return events
 
 
-def _summarize_telemetry(events: list[dict[str, Any]]) -> dict[str, Any]:
+def _ols_wrights_slope(costs: list[float]) -> tuple[float | None, float | None]:
+    """Compute Wright's Law OLS log-log (slope_b, r_squared) for positive effort costs."""
+    k = len(costs)
+    if k < 3:
+        return None, None
+    xs = [math.log(i) for i in range(1, k + 1)]
+    ys = [math.log(c) for c in costs]
+    x_mean = sum(xs) / k
+    y_mean = sum(ys) / k
+    sxx = sum((x - x_mean) ** 2 for x in xs)
+    sxy = sum((x - x_mean) * (y - y_mean) for x, y in zip(xs, ys))
+    syy = sum((y - y_mean) ** 2 for y in ys)
+    if sxx <= 1e-12:
+        return 0.0, 0.0
+    raw_slope = sxy / sxx
+    slope_b = round(-raw_slope, 4)
+    if syy <= 1e-12:
+        r_squared = 1.0 if abs(raw_slope) <= 1e-12 else 0.0
+    else:
+        r_squared = round(max(0.0, min(1.0, (sxy * sxy) / (sxx * syy))), 4)
+    return slope_b, r_squared
+
+
+def _summarize_telemetry(
+    events: list[dict[str, Any]],
+    recent_window_size: int = 5,
+) -> dict[str, Any]:
     count = len(events)
     if count == 0:
         return {
@@ -159,6 +185,8 @@ def _summarize_telemetry(events: list[dict[str, Any]]) -> dict[str, Any]:
             "median_wall_clock_sec": None,
             "median_verify_sec": None,
             "substrate_leverage_ratio": None,
+            "recent_slope_b": None,
+            "recent_window_size": 0,
         }
 
     first_pass_wins = sum(1 for e in events if e.get("verified_win") is True and e.get("first_pass") is True)
@@ -167,6 +195,7 @@ def _summarize_telemetry(events: list[dict[str, Any]]) -> dict[str, Any]:
         for e in events
         if isinstance(e.get("wall_clock_sec"), (int, float))
         and not isinstance(e.get("wall_clock_sec"), bool)
+        and math.isfinite(e["wall_clock_sec"])
         and e["wall_clock_sec"] >= 0
     ]
     verify_secs = [
@@ -174,11 +203,25 @@ def _summarize_telemetry(events: list[dict[str, Any]]) -> dict[str, Any]:
         for e in events
         if isinstance(e.get("verify_sec"), (int, float))
         and not isinstance(e.get("verify_sec"), bool)
+        and math.isfinite(e["verify_sec"])
         and e["verify_sec"] >= 0
     ]
     hit_events = sum(
         1 for e in events if isinstance(e.get("substrate_hits"), list) and len(e["substrate_hits"]) > 0
     )
+
+    win_costs = [
+        float(e["wall_clock_sec"])
+        for e in events
+        if e.get("verified_win", True) is True
+        and isinstance(e.get("wall_clock_sec"), (int, float))
+        and not isinstance(e.get("wall_clock_sec"), bool)
+        and math.isfinite(e["wall_clock_sec"])
+        and e["wall_clock_sec"] > 0
+    ]
+    win_n = max(3, int(recent_window_size))
+    recent_costs = win_costs[-win_n:] if len(win_costs) >= 3 else win_costs
+    recent_slope_b, _ = _ols_wrights_slope(recent_costs)
 
     return {
         "event_count": count,
@@ -186,13 +229,19 @@ def _summarize_telemetry(events: list[dict[str, Any]]) -> dict[str, Any]:
         "median_wall_clock_sec": round(statistics.median(wall_clocks), 3) if wall_clocks else None,
         "median_verify_sec": round(statistics.median(verify_secs), 3) if verify_secs else None,
         "substrate_leverage_ratio": round(hit_events / count, 4),
+        "recent_slope_b": recent_slope_b,
+        "recent_window_size": len(recent_costs),
     }
+
+
+summarize_telemetry = _summarize_telemetry
 
 
 def _fit_wrights_law(
     events: list[dict[str, Any]],
     commits_newest_first: list[dict[str, Any]],
     rework_shas: set[str],
+    recent_window_size: int = 5,
 ) -> dict[str, Any]:
     """Pure-stdlib OLS log-log regression for Wright's Law C_n = C_1 * n^(-b)."""
     telem_costs = [
@@ -231,31 +280,17 @@ def _fit_wrights_law(
             "sample_points": k,
             "effort_metric": effort_metric,
             "interpretation": "insufficient_data",
+            "recent_slope_b": None,
+            "recent_window_size": k,
         }
 
-    xs = [math.log(i) for i in range(1, k + 1)]
-    ys = [math.log(c) for c in costs]
-    x_mean = sum(xs) / k
-    y_mean = sum(ys) / k
-    sxx = sum((x - x_mean) ** 2 for x in xs)
-    sxy = sum((x - x_mean) * (y - y_mean) for x, y in zip(xs, ys))
-    syy = sum((y - y_mean) ** 2 for y in ys)
-
-    if sxx <= 1e-12:
-        return {
-            "slope_b": 0.0,
-            "r_squared": 0.0,
-            "sample_points": k,
-            "effort_metric": effort_metric,
-            "interpretation": "flat_plateau",
-        }
-
-    raw_slope = sxy / sxx
-    slope_b = round(-raw_slope, 4)
-    if syy <= 1e-12:
-        r_squared = 1.0 if abs(raw_slope) <= 1e-12 else 0.0
-    else:
-        r_squared = round(max(0.0, min(1.0, (sxy * sxy) / (sxx * syy))), 4)
+    slope_b, r_squared = _ols_wrights_slope(costs)
+    assert slope_b is not None and r_squared is not None
+    win_n = max(3, int(recent_window_size))
+    recent_costs = costs[-win_n:]
+    recent_slope_b, _ = _ols_wrights_slope(recent_costs)
+    if recent_slope_b is None:
+        recent_slope_b = slope_b
 
     if slope_b >= 0.15:
         interpretation = "superlinear_learning"
@@ -272,6 +307,8 @@ def _fit_wrights_law(
         "sample_points": k,
         "effort_metric": effort_metric,
         "interpretation": interpretation,
+        "recent_slope_b": recent_slope_b,
+        "recent_window_size": len(recent_costs),
     }
 
 
