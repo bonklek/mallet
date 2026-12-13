@@ -359,6 +359,15 @@ class TestReport(unittest.TestCase):
         self.assertIsInstance(mc["prior_verified_wins"], int)
         self.assertIsInstance(mc["recent_rework_rate_pct"], float)
         self.assertIsInstance(mc["knowledge_density_per_campaign"], float)
+        self.assertIn("wrights_law_slope_b", mc)
+        self.assertIn("s_curve_phase", mc)
+        self.assertIn("fpar_pct", mc)
+        self.assertIn("substrate_leverage_ratio", mc)
+        pa = mc["portfolio_allocation"]
+        self.assertIsInstance(pa, dict)
+        self.assertAlmostEqual(pa["exploit_pct"] + pa["explore_pct"] + pa["compound_pct"], 100.0, places=1)
+        self.assertIn(pa["recommended_axis"], ("exploit", "explore", "compound"))
+        self.assertIsInstance(pa["s_curve_jump_needed"], bool)
 
         # Synthetic escaping + redaction check on meta_compounding fields
         report = generate_report(repo=self.repo, state_dir=self.state)
@@ -370,6 +379,17 @@ class TestReport(unittest.TestCase):
             "recent_rework_rate_pct": 8.3,
             "rework_delta_pct": -12.5,
             "knowledge_density_per_campaign": 2.5,
+            "wrights_law_slope_b": 0.425,
+            "s_curve_phase": "superlinear_ascent",
+            "fpar_pct": 91.5,
+            "substrate_leverage_ratio": 0.85,
+            "portfolio_allocation": {
+                "exploit_pct": 65.0,
+                "explore_pct": 15.0,
+                "compound_pct": 20.0,
+                "recommended_axis": "exploit",
+                "s_curve_jump_needed": False,
+            },
             "top_opportunity": {
                 "category": "evaluator-hardening",
                 "expected_multiplier": "2-4x",
@@ -383,6 +403,11 @@ class TestReport(unittest.TestCase):
         self.assertIn("12 recent vs 6 prior (+100.0%)", md)
         self.assertIn("8.3% (delta -12.5%)", md)
         self.assertIn("2.50/campaign", md)
+        self.assertIn("S-curve=`superlinear_ascent`", md)
+        self.assertIn("Wright's Law slope b=`0.425`", md)
+        self.assertIn("FPAR=`91.5%`", md)
+        self.assertIn("Substrate Leverage=`0.85`", md)
+        self.assertIn("exploit=65.0%, explore=15.0%, compound=20.0%", md)
         self.assertIn("`evaluator-hardening` (2-4x)", md)
         self.assertIn("~/repo", md)
         self.assertNotIn("/Users/alice", md)
@@ -391,6 +416,11 @@ class TestReport(unittest.TestCase):
         self.assertIn("Meta-Compounding", html_doc)
         self.assertIn("<h2>Meta-Compounding Acceleration</h2>", html_doc)
         self.assertIn("superlinear_compounding", html_doc)
+        self.assertIn("s_curve: superlinear_ascent", html_doc)
+        self.assertIn("wrights_b: 0.425", html_doc)
+        self.assertIn("fpar: 91.5%", html_doc)
+        self.assertIn("substrate_leverage: 0.85", html_doc)
+        self.assertIn("exploit: 65.0%", html_doc)
         self.assertIn("12 / 6 (+100.0%)", html_doc)
         self.assertIn("Lock &lt;script&gt;xss&lt;/script&gt; verifier in ~/repo", html_doc)
         self.assertNotIn("<script>xss</script>", html_doc)

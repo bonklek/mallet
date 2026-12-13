@@ -680,6 +680,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_common_state_args(p_meta_distill)
 
+    p_meta_alloc = meta_sub.add_parser(
+        "allocate",
+        help="Compute closed-loop 3-axis (exploit/explore/compound) portfolio allocation and S-curve jump protocol.",
+    )
+    _add_ambition_args(
+        p_meta_alloc,
+        ambition_help="Optional ambition tier override (conservative|standard|high|moonshot).",
+        strategy_help="Optional strategy profile override (balanced|speed|hardening|modernize|cost).",
+    )
+    _add_common_state_args(p_meta_alloc)
+
     # mallet graph
     p_graph = subparsers.add_parser(
         "graph",

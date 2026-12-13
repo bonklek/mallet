@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "run_id": "20261213-architecture-915018",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T02:46:14Z",
+  "head_commit": "0edf8cabc2525dde6717a83564086d8c816d71dd",
+  "files": {
+    ".github/workflows/ci.yml": "f7decf6004a8c56bdfa0e964fe102a33b21a71f9",
+    "README.md": "ab8366b826c2bea0f830b8d81b9943da5da4ed30",
+    "docs/architecture.md": "0d0955dddc2348fd615d49c7ec47f5e0bc8bdb49",
+    "docs/learnings/self-dogfooding-report.md": "ad477cc3b0fcb8713dad0bd3e65c39f3a60afd35",
+    "examples/compounding-engine-demo/run_demo.sh": "b5d1c5e2eb311f46452a55b7941c5b61e6791b01",
+    "tools/mallet_cli/cli.py": "a56ab6982420911922c9e3d5756797968dcdd72b",
+    "tools/mallet_cli/cli_parser.py": "9a092e0ee942136e9a1168453161576a00353f4a",
+    "tools/mallet_cli/cli_renderers.py": "31bfa5ce06988c342b735905c1afb01ac3344cf8",
+    "tools/mallet_cli/mcp_server.py": "31580fad7ab641f83a96f25a4b2aac9a4f7093f5",
+    "tools/mallet_cli/portfolio.py": "35db5bbeff6f7cf2bea40dfb763d877f36d5709d",
+    "tools/mallet_cli/report.py": "dc10860cc835b29af735137b9c0eac5af0796a5c"
+  },
+  "contract_blobs": {
+    "tools/mallet_cli/cli_parser.py": "9a092e0ee942136e9a1168453161576a00353f4a"
+  }
+}
