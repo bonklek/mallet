@@ -247,6 +247,70 @@ class TestProseAndLocOracles(unittest.TestCase):
         fence_check = prose_audit_oracle.check_meaning_preservation(fenced_gap, unwrapped_pos)
         self.assertEqual(fence_check["removed_negations"], [])
 
+    def test_prose_oracle_crlf_tilde_fences_and_html_comments(self) -> None:
+        # 1. CRLF soft-wrapped negated modal + tilde fence (~~~~ closed by ~~~~~) + HTML comments
+        crlf_doc = (
+            "<!-- Internal note: basically just obviously ignore this very long HTML comment\r\n"
+            "that spans multiple lines and should probably never count as prose. -->\r\n"
+            "Operators must\r\nnot bypass `mallet doctor`.\r\n"
+            "~~~~python\r\n"
+            "# basically inside tilde fence\r\n"
+            "~~~\r\n"
+            "x = 1\r\n"
+            "~~~~~\r\n"
+            "<!-- single-line basically comment -->Clean sentence.\r\n"
+        )
+        metrics = prose_audit_oracle.analyze_prose_text(crlf_doc)
+        self.assertEqual(metrics["unbalanced_code_fences"], 0)
+        self.assertEqual(metrics["hedge_hit_count"], 0)
+        self.assertEqual(metrics["ambiguous_modal_count"], 0)
+        self.assertEqual(metrics["over_limit_sentence_count"], 0)
+
+        # Soft-wrapped CRLF negation caught when flipped
+        flipped = "Operators must bypass `mallet doctor`.\r\nClean sentence.\r\n"
+        pres = prose_audit_oracle.check_meaning_preservation(crlf_doc, flipped)
+        self.assertFalse(pres["preserved"])
+        self.assertEqual(pres["removed_negations"], ["must not"])
+
+    def test_loc_oracle_skips_symlinks_binaries_empty_dir_and_bad_before_json(self) -> None:
+        scan_dir = self.root / "edge_src"
+        scan_dir.mkdir()
+        (scan_dir / "real.py").write_text("x = 1\ndef test_ok():\n    assert x == 1\n", encoding="utf-8")
+        # Dangling file symlink, cyclic directory symlink, and binary .py file
+        (scan_dir / "dangling.py").symlink_to("does_not_exist.py")
+        (scan_dir / "loop_dir").symlink_to(scan_dir)
+        (scan_dir / "binary.py").write_bytes(b"\x00\x01\x02binary payload\n")
+
+        snap = loc_reduction_oracle.analyze_loc([scan_dir])
+        self.assertEqual(snap["file_count"], 1)
+        self.assertEqual(snap["source_loc"], 3)
+        self.assertEqual(snap["test_case_count"], 1)
+
+        # Empty directory returns clean zero metrics
+        empty_dir = self.root / "empty_dir"
+        empty_dir.mkdir()
+        empty_snap = loc_reduction_oracle.analyze_loc([empty_dir])
+        self.assertEqual(empty_snap["file_count"], 0)
+        self.assertEqual(empty_snap["source_loc"], 0)
+
+        # Corrupted and non-dict --before-json exit cleanly with code 2
+        bad_json = self.root / "corrupt.json"
+        bad_json.write_text("{not valid json", encoding="utf-8")
+        p1 = subprocess.run(
+            [sys.executable, str(LENSES_DIR / "loc_reduction_oracle.py"), str(scan_dir), "--before-json", str(bad_json)],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(p1.returncode, 2)
+        self.assertIn("invalid --before-json", p1.stderr.lower())
+
+        list_json = self.root / "list.json"
+        list_json.write_text("[1, 2, 3]", encoding="utf-8")
+        p2 = subprocess.run(
+            [sys.executable, str(LENSES_DIR / "loc_reduction_oracle.py"), str(scan_dir), "--before-json", str(list_json)],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(p2.returncode, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

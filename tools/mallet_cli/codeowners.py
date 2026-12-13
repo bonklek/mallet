@@ -34,18 +34,18 @@ def _normalize_rel_path(rel_path: str) -> str:
 
 
 def _split_rule_tokens(line: str) -> list[str]:
-    """Split a CODEOWNERS line into tokens, preserving backslash-escaped spaces and stripping inline # comments."""
+    """Split a CODEOWNERS line into tokens, preserving backslash-escaped spaces/# and stripping inline # comments."""
     tokens: list[str] = []
     buf: list[str] = []
     i = 0
     n = len(line)
     while i < n:
         ch = line[i]
-        if ch == "\\" and i + 1 < n and line[i + 1] == " ":
-            buf.append(" ")
+        if ch == "\\" and i + 1 < n and line[i + 1] in (" ", "#"):
+            buf.append(line[i + 1])
             i += 2
             continue
-        if ch == "#" and not buf:
+        if ch == "#":
             break
         if ch.isspace():
             if buf:
@@ -132,7 +132,10 @@ def _compile_codeowners_pattern(pattern: str) -> re.Pattern[str] | None:
     else:
         regex_str = f"^(?:.+/)?{body}$"
 
-    return re.compile(regex_str)
+    try:
+        return re.compile(regex_str)
+    except re.error:
+        return None
 
 
 def match_codeowners_pattern(pattern: str, rel_path: str) -> bool:
@@ -147,11 +150,17 @@ def match_codeowners_pattern(pattern: str, rel_path: str) -> bool:
 
 
 def discover_codeowners(repo: Path) -> Path | None:
-    """Locate the first CODEOWNERS file in standard GitHub/GitLab locations."""
+    """Locate the first contained CODEOWNERS file in standard GitHub/GitLab locations."""
     root = repo.resolve()
     for rel in CODEOWNERS_CANDIDATES:
         candidate = root / rel
-        if candidate.is_file():
+        try:
+            resolved = candidate.resolve(strict=True)
+        except OSError:
+            continue
+        if not resolved.is_relative_to(root):
+            continue
+        if resolved.is_file():
             return candidate
     return None
 
@@ -186,11 +195,16 @@ def parse_codeowners(text: str) -> list[CodeownersRule]:
 
 
 def load_codeowners(repo: Path) -> tuple[Path | None, list[CodeownersRule]]:
-    """Discover and parse CODEOWNERS for a repository."""
+    """Discover and parse CODEOWNERS for a repository (tolerating UTF-8 BOM and non-UTF-8 bytes)."""
     path = discover_codeowners(repo)
     if path is None:
         return None, []
-    return path, parse_codeowners(path.read_text(encoding="utf-8"))
+    try:
+        raw_bytes = path.read_bytes()
+    except OSError:
+        return None, []
+    text = raw_bytes.decode("utf-8-sig", errors="replace")
+    return path, parse_codeowners(text)
 
 
 def owners_for_file(rules: list[CodeownersRule], rel_path: str) -> list[str]:

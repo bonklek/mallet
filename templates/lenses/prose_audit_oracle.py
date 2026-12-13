@@ -65,8 +65,9 @@ _WORD_RE = re.compile(r"[A-Za-z0-9_'-]+")
 
 
 def _strip_frontmatter_and_fences(text: str) -> tuple[list[tuple[int, str]], int]:
-    """Return list of (1-based line_no, prose_line) outside frontmatter & code fences, plus unbalanced fence count."""
-    lines = text.splitlines()
+    """Return list of (1-based line_no, prose_line) outside frontmatter, code fences, and HTML comments, plus unbalanced fence count."""
+    norm_text = text.replace("\r\n", "\n").replace("\r", "\n")
+    lines = norm_text.splitlines()
     start_idx = 0
     if lines and lines[0].strip() == "---":
         for idx in range(1, len(lines)):
@@ -78,12 +79,13 @@ def _strip_frontmatter_and_fences(text: str) -> tuple[list[tuple[int, str]], int
     in_fence = False
     fence_char = ""
     fence_len = 0
+    in_html_comment = False
 
     for idx in range(start_idx, len(lines)):
         line = lines[idx]
         line_no = idx + 1
         m = _FENCE_RE.match(line)
-        if m:
+        if m and not in_html_comment:
             marker = m.group(1)
             if not in_fence:
                 in_fence = True
@@ -94,8 +96,31 @@ def _strip_frontmatter_and_fences(text: str) -> tuple[list[tuple[int, str]], int
                 fence_char = ""
                 fence_len = 0
             continue
-        if not in_fence:
-            prose_lines.append((line_no, line))
+        if in_fence:
+            continue
+
+        # Strip single-line and multi-line HTML comments outside code fences
+        cleaned_line = line
+        while True:
+            if in_html_comment:
+                end_idx = cleaned_line.find("-->")
+                if end_idx == -1:
+                    cleaned_line = ""
+                    break
+                cleaned_line = cleaned_line[end_idx + 3 :]
+                in_html_comment = False
+            else:
+                start_c = cleaned_line.find("<!--")
+                if start_c == -1:
+                    break
+                end_c = cleaned_line.find("-->", start_c + 4)
+                if end_c == -1:
+                    cleaned_line = cleaned_line[:start_c]
+                    in_html_comment = True
+                    break
+                cleaned_line = cleaned_line[:start_c] + " " + cleaned_line[end_c + 3 :]
+
+        prose_lines.append((line_no, cleaned_line))
 
     unbalanced = 1 if in_fence else 0
     return prose_lines, unbalanced
@@ -218,17 +243,18 @@ def analyze_prose_text(
 
 
 def _extract_anchor_tokens(text: str) -> set[str]:
+    norm_text = text.replace("\r\n", "\n").replace("\r", "\n")
     tokens: set[str] = set()
-    for m in _INLINE_CODE_RE.finditer(text):
+    for m in _INLINE_CODE_RE.finditer(norm_text):
         tok = m.group(1).strip()
         if len(tok) >= 2:
             tokens.add(f"`{tok}`")
-    for m in _URL_RE.finditer(text):
+    for m in _URL_RE.finditer(norm_text):
         tokens.add(m.group(0).rstrip(".,;"))
-    for m in _NORMATIVE_RE.finditer(text):
+    for m in _NORMATIVE_RE.finditer(norm_text):
         tokens.add(m.group(0))
     # Extract numbers/units from prose outside URLs to avoid URL path digits
-    text_no_urls = _URL_RE.sub(" ", text)
+    text_no_urls = _URL_RE.sub(" ", norm_text)
     for m in _NUMBER_UNIT_RE.finditer(text_no_urls):
         tokens.add(m.group(0))
     return tokens

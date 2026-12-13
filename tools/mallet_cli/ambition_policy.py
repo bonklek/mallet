@@ -175,10 +175,22 @@ def meets_blast_radius_floor(blast_radius: str | None, min_blast_radius: str) ->
     return BLAST_RADIUS_RANK.get(blast_radius, 0) >= required
 
 
+def _is_strict_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _normalize_selector(raw: str) -> str:
+    s = raw.strip().replace("\\", "/")
+    while s.startswith("./"):
+        s = s[2:]
+    s = s.lstrip("/").rstrip("/")
+    return "" if s == "." else s
+
+
 def _glob_matches_path(path_str: str, pattern: str) -> bool:
     """Match a repo-relative file or directory selector against a path_policies glob/prefix."""
-    clean_p = path_str.strip().lstrip("./").rstrip("/")
-    clean_pat = pattern.strip().lstrip("./").rstrip("/")
+    clean_p = _normalize_selector(path_str)
+    clean_pat = _normalize_selector(pattern)
     if not clean_p or not clean_pat:
         return False
     if clean_p == clean_pat:
@@ -250,27 +262,33 @@ def _apply_policy_overrides(
             policy[bool_key] = overrides[bool_key]
             sources[bool_key] = source_label
     for int_key in ("min_churn_90d", "min_file_loc"):
-        if isinstance(overrides.get(int_key), int) and overrides[int_key] >= 0:
-            policy[int_key] = overrides[int_key]
+        val = overrides.get(int_key)
+        if _is_strict_int(val) and val >= 0:
+            policy[int_key] = val
             sources[int_key] = source_label
     if "max_files_per_pr" in overrides:
         val = overrides["max_files_per_pr"]
-        if val is None or (isinstance(val, int) and val >= 1):
+        if val is None or (_is_strict_int(val) and val >= 1):
             policy["max_files_per_pr"] = val
             sources["max_files_per_pr"] = source_label
     if "max_consecutive_incremental" in overrides:
         val = overrides["max_consecutive_incremental"]
-        if val is None or (isinstance(val, int) and val >= 0):
+        if val is None or (_is_strict_int(val) and val >= 0):
             policy["max_consecutive_incremental"] = val
             sources["max_consecutive_incremental"] = source_label
     if isinstance(overrides.get("required_gates"), list):
-        policy["required_gates"] = [str(x).strip() for x in overrides["required_gates"] if str(x).strip()]
+        policy["required_gates"] = [
+            x.strip() for x in overrides["required_gates"] if isinstance(x, str) and x.strip()
+        ]
         sources["required_gates"] = source_label
-    if isinstance(overrides.get("prioritize_lenses"), list) and overrides["prioritize_lenses"]:
-        policy["prioritize_lenses"] = [str(x).strip() for x in overrides["prioritize_lenses"] if str(x).strip()]
-        sources["prioritize_lenses"] = source_label
-    if isinstance(overrides.get("plateau_escalation_after"), int) and overrides["plateau_escalation_after"] >= 1:
-        policy["plateau_escalation_after"] = overrides["plateau_escalation_after"]
+    if isinstance(overrides.get("prioritize_lenses"), list):
+        cleaned = [x.strip() for x in overrides["prioritize_lenses"] if isinstance(x, str) and x.strip()]
+        if cleaned:
+            policy["prioritize_lenses"] = cleaned
+            sources["prioritize_lenses"] = source_label
+    raw_plateau = overrides.get("plateau_escalation_after")
+    if _is_strict_int(raw_plateau) and raw_plateau >= 1:
+        policy["plateau_escalation_after"] = raw_plateau
         sources["plateau_escalation_after"] = source_label
 
 
@@ -281,18 +299,27 @@ def explain_ambition_policy(
     paths: list[str] | None = None,
 ) -> dict[str, Any]:
     """Resolve effective ambition policy with full provenance trace across preset, strategy, repo, path, and CLI."""
-    cfg_tier = str(cfg.get("default_ambition", "standard")).strip().lower()
+    safe_cfg = cfg if isinstance(cfg, dict) else {}
+    raw_default = safe_cfg.get("default_ambition", "standard")
+    cfg_tier = raw_default.strip().lower() if isinstance(raw_default, str) else "standard"
     if cfg_tier not in VALID_AMBITIONS:
         cfg_tier = "standard"
 
-    matched_pat, path_overlay = _select_path_overlay(paths, cfg.get("path_policies"))
+    matched_pat, path_overlay = _select_path_overlay(paths, safe_cfg.get("path_policies"))
+    path_overlay_tier: str | None = None
+    if path_overlay and isinstance(path_overlay.get("tier"), str):
+        candidate_tier = path_overlay["tier"].strip().lower()
+        if candidate_tier in VALID_AMBITIONS:
+            path_overlay_tier = candidate_tier
 
     # Determine base tier: CLI wins > path overlay tier > repo default_ambition
     if cli_ambition is not None:
+        if not isinstance(cli_ambition, str):
+            raise ValueError(f"Unsupported ambition {cli_ambition!r}; expected one of {VALID_AMBITIONS}")
         tier = cli_ambition.strip().lower()
         tier_source = "cli_override"
-    elif path_overlay and isinstance(path_overlay.get("tier"), str) and path_overlay["tier"].strip().lower() in VALID_AMBITIONS:
-        tier = path_overlay["tier"].strip().lower()
+    elif path_overlay_tier is not None:
+        tier = path_overlay_tier
         tier_source = f"path_overlay:{matched_pat}"
     else:
         tier = cfg_tier
@@ -308,9 +335,9 @@ def explain_ambition_policy(
     sources["tier"] = tier_source
 
     # Apply repo-level ambition_policy overrides only when not switching away via CLI or path overlay tier
-    repo_overrides = cfg.get("ambition_policy")
+    repo_overrides = safe_cfg.get("ambition_policy")
     if isinstance(repo_overrides, dict) and (cli_ambition is None or tier == cfg_tier) and not (
-        path_overlay and path_overlay.get("tier") and path_overlay.get("tier") != cfg_tier
+        path_overlay_tier is not None and path_overlay_tier != cfg_tier
     ):
         _apply_policy_overrides(policy, sources, repo_overrides, "repo_override")
 
@@ -320,6 +347,8 @@ def explain_ambition_policy(
 
     # Apply CLI strategy override last (always wins)
     if cli_strategy is not None:
+        if not isinstance(cli_strategy, str):
+            raise ValueError(f"Unsupported strategy {cli_strategy!r}; expected one of {VALID_STRATEGIES}")
         clean_strat = cli_strategy.strip().lower()
         if clean_strat not in VALID_STRATEGIES:
             raise ValueError(f"Unsupported strategy {cli_strategy!r}; expected one of {VALID_STRATEGIES}")
@@ -373,6 +402,8 @@ def _build_override_dict(
 ) -> dict[str, Any]:
     out: dict[str, Any] = {}
     if strategy is not None:
+        if not isinstance(strategy, str):
+            raise ValueError(f"strategy must be one of {VALID_STRATEGIES}")
         clean_strat = strategy.strip().lower()
         if clean_strat not in VALID_STRATEGIES:
             raise ValueError(f"strategy must be one of {VALID_STRATEGIES}")
@@ -394,33 +425,43 @@ def _build_override_dict(
         ("allow_new_dependencies", allow_new_dependencies),
     ):
         if val is not None:
-            out[key] = bool(val)
+            if not isinstance(val, bool):
+                raise ValueError(f"{key} must be a boolean, got {val!r}")
+            out[key] = val
     if max_files_per_pr is not None:
-        if max_files_per_pr < 1:
-            raise ValueError("max_files_per_pr must be >= 1")
+        if not _is_strict_int(max_files_per_pr) or max_files_per_pr < 1:
+            raise ValueError(f"max_files_per_pr must be an integer >= 1, got {max_files_per_pr!r}")
         out["max_files_per_pr"] = max_files_per_pr
     if required_gates is not None:
+        if not isinstance(required_gates, list) or not all(isinstance(g, str) for g in required_gates):
+            raise ValueError("required_gates must be a list of strings")
         out["required_gates"] = [g.strip() for g in required_gates if g.strip()]
     if min_churn_90d is not None:
-        if min_churn_90d < 0:
-            raise ValueError("min_churn_90d must be >= 0")
+        if not _is_strict_int(min_churn_90d) or min_churn_90d < 0:
+            raise ValueError(f"min_churn_90d must be an integer >= 0, got {min_churn_90d!r}")
         out["min_churn_90d"] = min_churn_90d
     if min_file_loc is not None:
-        if min_file_loc < 0:
-            raise ValueError("min_file_loc must be >= 0")
+        if not _is_strict_int(min_file_loc) or min_file_loc < 0:
+            raise ValueError(f"min_file_loc must be an integer >= 0, got {min_file_loc!r}")
         out["min_file_loc"] = min_file_loc
     if prioritize_lenses is not None:
+        if not isinstance(prioritize_lenses, list) or not all(isinstance(x, str) for x in prioritize_lenses):
+            raise ValueError("prioritize_lenses must be a non-empty list of strings")
         cleaned_lenses = [x.strip() for x in prioritize_lenses if x.strip()]
         if not cleaned_lenses:
             raise ValueError("prioritize_lenses must be non-empty")
         out["prioritize_lenses"] = cleaned_lenses
     if plateau_escalation_after is not None:
-        if plateau_escalation_after < 1:
-            raise ValueError("plateau_escalation_after must be >= 1")
+        if not _is_strict_int(plateau_escalation_after) or plateau_escalation_after < 1:
+            raise ValueError(
+                f"plateau_escalation_after must be an integer >= 1, got {plateau_escalation_after!r}"
+            )
         out["plateau_escalation_after"] = plateau_escalation_after
     if max_consecutive_incremental is not None:
-        if max_consecutive_incremental < 0:
-            raise ValueError("max_consecutive_incremental must be >= 0")
+        if not _is_strict_int(max_consecutive_incremental) or max_consecutive_incremental < 0:
+            raise ValueError(
+                f"max_consecutive_incremental must be an integer >= 0, got {max_consecutive_incremental!r}"
+            )
         out["max_consecutive_incremental"] = max_consecutive_incremental
     return out
 
@@ -448,56 +489,65 @@ def set_ambition_policy(
     reset_overrides: bool = False,
 ) -> dict[str, Any]:
     """Persist ambition tier and/or custom mechanical ambition_policy overrides in config.json."""
-    from .git_audit import atomic_write_json, load_config, resolve_repo_root, resolve_state_dir
+    from .git_audit import atomic_write_json, load_config, resolve_repo_root, resolve_state_dir, state_lock
+
+    clean_tier: str | None = None
+    if tier is not None:
+        if not isinstance(tier, str):
+            raise ValueError(f"Unsupported ambition tier {tier!r}; expected one of {VALID_AMBITIONS}")
+        clean_tier = tier.strip().lower()
+        if clean_tier not in VALID_AMBITIONS:
+            raise ValueError(f"Unsupported ambition tier {tier!r}; expected one of {VALID_AMBITIONS}")
+
+    new_overrides = _build_override_dict(
+        strategy=strategy,
+        min_impact_tier=min_impact_tier,
+        min_blast_radius=min_blast_radius,
+        require_campaign=require_campaign,
+        require_quantified_north_star=require_quantified_north_star,
+        allow_breaking_refactor=allow_breaking_refactor,
+        allow_public_api_break=allow_public_api_break,
+        allow_schema_migration=allow_schema_migration,
+        allow_new_dependencies=allow_new_dependencies,
+        max_files_per_pr=max_files_per_pr,
+        required_gates=required_gates,
+        min_churn_90d=min_churn_90d,
+        min_file_loc=min_file_loc,
+        prioritize_lenses=prioritize_lenses,
+        plateau_escalation_after=plateau_escalation_after,
+        max_consecutive_incremental=max_consecutive_incremental,
+    )
 
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
     resolved_state.mkdir(parents=True, exist_ok=True)
     cfg_path = resolved_state / "config.json"
-    cfg = load_config(root, state_dir=resolved_state)
 
-    if tier is not None:
-        clean_tier = tier.strip().lower()
-        if clean_tier not in VALID_AMBITIONS:
-            raise ValueError(f"Unsupported ambition tier {tier!r}; expected one of {VALID_AMBITIONS}")
-        cfg["default_ambition"] = clean_tier
+    with state_lock(resolved_state, "config"):
+        cfg = load_config(root, state_dir=resolved_state)
+        if clean_tier is not None:
+            cfg["default_ambition"] = clean_tier
 
-    overrides = {} if reset_overrides else dict(cfg.get("ambition_policy") or {})
-    overrides.update(
-        _build_override_dict(
-            strategy=strategy,
-            min_impact_tier=min_impact_tier,
-            min_blast_radius=min_blast_radius,
-            require_campaign=require_campaign,
-            require_quantified_north_star=require_quantified_north_star,
-            allow_breaking_refactor=allow_breaking_refactor,
-            allow_public_api_break=allow_public_api_break,
-            allow_schema_migration=allow_schema_migration,
-            allow_new_dependencies=allow_new_dependencies,
-            max_files_per_pr=max_files_per_pr,
-            required_gates=required_gates,
-            min_churn_90d=min_churn_90d,
-            min_file_loc=min_file_loc,
-            prioritize_lenses=prioritize_lenses,
-            plateau_escalation_after=plateau_escalation_after,
-            max_consecutive_incremental=max_consecutive_incremental,
-        )
-    )
+        raw_overrides = cfg.get("ambition_policy")
+        overrides = {} if (reset_overrides or not isinstance(raw_overrides, dict)) else dict(raw_overrides)
+        overrides.update(new_overrides)
 
-    if overrides:
-        cfg["ambition_policy"] = overrides
-    else:
-        cfg.pop("ambition_policy", None)
+        if overrides:
+            cfg["ambition_policy"] = overrides
+        else:
+            cfg.pop("ambition_policy", None)
 
-    atomic_write_json(cfg_path, cfg)
+        atomic_write_json(cfg_path, cfg)
+
     explained = explain_ambition_policy(cfg)
+    raw_pp = cfg.get("path_policies")
     return {
         "ok": True,
         "repo": str(root),
         "state_dir": str(resolved_state),
         "default_ambition": cfg.get("default_ambition", explained["effective_policy"]["tier"]),
         "overrides": overrides,
-        "path_policies": cfg.get("path_policies") or {},
+        "path_policies": raw_pp if isinstance(raw_pp, dict) else {},
         "effective_policy": explained["effective_policy"],
         "sources": explained["sources"],
     }
@@ -511,32 +561,45 @@ def set_path_policy(
     **kwargs: Any,
 ) -> dict[str, Any]:
     """Create or update a glob-keyed path_policies overlay in config.json."""
-    from .git_audit import atomic_write_json, load_config, resolve_repo_root, resolve_state_dir
+    from .git_audit import atomic_write_json, load_config, resolve_repo_root, resolve_state_dir, state_lock
 
+    if not isinstance(pattern, str):
+        raise ValueError("Path policy glob pattern must be a non-empty string.")
     clean_pat = pattern.strip()
-    if not clean_pat:
+    if not clean_pat or not _normalize_selector(clean_pat):
         raise ValueError("Path policy glob pattern must be non-empty.")
+
+    clean_tier: str | None = None
+    if tier is not None:
+        if not isinstance(tier, str):
+            raise ValueError(f"Unsupported ambition tier {tier!r}; expected one of {VALID_AMBITIONS}")
+        clean_tier = tier.strip().lower()
+        if clean_tier not in VALID_AMBITIONS:
+            raise ValueError(f"Unsupported ambition tier {tier!r}; expected one of {VALID_AMBITIONS}")
+
+    new_overrides = _build_override_dict(**kwargs)
 
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
     resolved_state.mkdir(parents=True, exist_ok=True)
     cfg_path = resolved_state / "config.json"
-    cfg = load_config(root, state_dir=resolved_state)
 
-    path_policies = dict(cfg.get("path_policies") or {})
-    entry = dict(path_policies.get(clean_pat) or {})
-    if tier is not None:
-        clean_tier = tier.strip().lower()
-        if clean_tier not in VALID_AMBITIONS:
-            raise ValueError(f"Unsupported ambition tier {tier!r}; expected one of {VALID_AMBITIONS}")
-        entry["tier"] = clean_tier
-    entry.update(_build_override_dict(**kwargs))
-    if not entry:
-        raise ValueError("Specify at least one policy setting (e.g. --tier, --strategy, --min-impact).")
+    with state_lock(resolved_state, "config"):
+        cfg = load_config(root, state_dir=resolved_state)
+        raw_pp = cfg.get("path_policies")
+        path_policies = dict(raw_pp) if isinstance(raw_pp, dict) else {}
+        raw_entry = path_policies.get(clean_pat)
+        entry = dict(raw_entry) if isinstance(raw_entry, dict) else {}
+        if clean_tier is not None:
+            entry["tier"] = clean_tier
+        entry.update(new_overrides)
+        if not entry:
+            raise ValueError("Specify at least one policy setting (e.g. --tier, --strategy, --min-impact).")
 
-    path_policies[clean_pat] = entry
-    cfg["path_policies"] = path_policies
-    atomic_write_json(cfg_path, cfg)
+        path_policies[clean_pat] = entry
+        cfg["path_policies"] = path_policies
+        atomic_write_json(cfg_path, cfg)
+
     explained = explain_ambition_policy(cfg, paths=[clean_pat])
     return {
         "ok": True,
@@ -556,20 +619,28 @@ def remove_path_policy(
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Remove a glob-keyed path_policies overlay from config.json."""
-    from .git_audit import atomic_write_json, load_config, resolve_repo_root, resolve_state_dir
+    from .git_audit import atomic_write_json, load_config, resolve_repo_root, resolve_state_dir, state_lock
 
+    if not isinstance(pattern, str) or not pattern.strip():
+        raise ValueError("Path policy glob pattern must be non-empty.")
     clean_pat = pattern.strip()
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
+    resolved_state.mkdir(parents=True, exist_ok=True)
     cfg_path = resolved_state / "config.json"
-    cfg = load_config(root, state_dir=resolved_state)
-    path_policies = dict(cfg.get("path_policies") or {})
-    removed = path_policies.pop(clean_pat, None) is not None
-    if path_policies:
-        cfg["path_policies"] = path_policies
-    else:
-        cfg.pop("path_policies", None)
-    atomic_write_json(cfg_path, cfg)
+
+    with state_lock(resolved_state, "config"):
+        cfg = load_config(root, state_dir=resolved_state)
+        raw_pp = cfg.get("path_policies")
+        path_policies = dict(raw_pp) if isinstance(raw_pp, dict) else {}
+        removed = path_policies.pop(clean_pat, None) is not None
+        if path_policies:
+            cfg["path_policies"] = path_policies
+        else:
+            cfg.pop("path_policies", None)
+        if removed:
+            atomic_write_json(cfg_path, cfg)
+
     return {
         "ok": True,
         "repo": str(root),
