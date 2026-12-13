@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "run_id": "20261213-bug-audit-7be32b",
+  "lens": "bug-audit",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T01:05:23Z",
+  "head_commit": "8a893a452869eeefcf4e47b04eaa462c3e4f3ad2",
+  "files": {
+    "templates/lenses/loc_reduction_oracle.py": "97458aa43c5f85ebf9b470126dac8c0de077e574",
+    "templates/lenses/prose_audit_oracle.py": "4b3215a250e8a15e4396e8eceb6de2429d435cde",
+    "tools/mallet_cli/ambition_policy.py": "ec0aa89ce047c4d2055349ba7e6a2cd8490b9f85",
+    "tools/mallet_cli/codeowners.py": "f98f11f82337914b7b2651bffe8d168e740735cf"
+  },
+  "findings_summary": "Fixed 11+ real bugs across ambition_policy, codeowners, and prose/LOC oracles with 6 new regression tests"
+}

@@ -165,6 +165,45 @@ docs/ @org/docs
         self.assertEqual(clusters["@alice"], ["services/auth/login.py", "services/auth/tokens.py"])
         self.assertEqual(clusters["@org/data"], ["db/migrations/001.sql"])
 
+    def test_inline_comments_escaped_hash_and_malformed_glob_patterns(self) -> None:
+        text = "\n".join(
+            [
+                "packages/core/ @team-core # backend owners",
+                "packages/api/ @team-api#attached-comment",
+                r"docs/issue\#1.md @docs-team # escaped hash in filename",
+                "weird/[z-a].py @bad-range-team",
+            ]
+        )
+        rules = parse_codeowners(text)
+        self.assertEqual(owners_for_file(rules, "packages/core/engine.py"), ["@team-core"])
+        self.assertEqual(owners_for_file(rules, "packages/api/routes.py"), ["@team-api"])
+        self.assertEqual(owners_for_file(rules, "docs/issue#1.md"), ["@docs-team"])
+        # Malformed regex character range [z-a] must not crash
+        self.assertEqual(owners_for_file(rules, "weird/x.py"), [])
+
+    def test_non_utf8_bom_and_symlink_escape_codeowners_handling(self) -> None:
+        # 1. UTF-8 BOM + invalid non-UTF-8 bytes in comment must load cleanly without UnicodeDecodeError
+        gh_co = self.repo / ".github" / "CODEOWNERS"
+        gh_co.parent.mkdir(parents=True, exist_ok=True)
+        gh_co.write_bytes(b"\xef\xbb\xbf# comment with \xff\xfe bytes\n/src/ @team-src\n")
+        found, rules = load_codeowners(self.repo)
+        self.assertIsNotNone(found)
+        self.assertEqual(owners_for_file(rules, "src/app.py"), ["@team-src"])
+
+        # 2. Symlink pointing outside repo_root must be ignored (never read out-of-repo files)
+        gh_co.unlink()
+        with tempfile.NamedTemporaryFile("w", delete=False) as tf:
+            tf.write("* @outside-attacker\n")
+            outside = Path(tf.name)
+        try:
+            gh_co.symlink_to(outside)
+            self.assertIsNone(discover_codeowners(self.repo))
+            found2, rules2 = load_codeowners(self.repo)
+            self.assertIsNone(found2)
+            self.assertEqual(rules2, [])
+        finally:
+            outside.unlink(missing_ok=True)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -163,6 +163,133 @@ class TestAmbitionPolicyControlPlane(unittest.TestCase):
         self.assertIn("Mallet Ambition Policy", txt)
         self.assertIn("min_blast_radius", txt)
 
+    def test_bool_as_int_and_invalid_bounds_rejected_in_set_and_explain(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.ambition_policy import explain_ambition_policy, set_ambition_policy
+
+        cfg_path = self.state / "config.json"
+        before_cfg = cfg_path.read_text(encoding="utf-8")
+
+        # 1. set_ambition_policy rejects bools, floats, and out-of-range ints without mutating config.json
+        invalid_kwargs_cases = [
+            {"max_files_per_pr": True},
+            {"max_files_per_pr": False},
+            {"max_files_per_pr": 0},
+            {"max_files_per_pr": -5},
+            {"max_files_per_pr": 2.5},
+            {"plateau_escalation_after": True},
+            {"plateau_escalation_after": 0},
+            {"plateau_escalation_after": -1},
+            {"min_churn_90d": True},
+            {"min_churn_90d": False},
+            {"min_churn_90d": -1},
+            {"min_file_loc": True},
+            {"min_file_loc": -10},
+            {"max_consecutive_incremental": True},
+            {"max_consecutive_incremental": -1},
+            {"require_campaign": "false"},
+            {"required_gates": "tests"},
+            {"prioritize_lenses": "bug-audit"},
+        ]
+        for kwargs in invalid_kwargs_cases:
+            with self.assertRaises(ValueError, msg=f"Expected ValueError for {kwargs}"):
+                set_ambition_policy(repo=self.repo, state_dir=self.state, **kwargs)  # type: ignore[arg-type]
+
+        # Config on disk must remain completely untouched after rejected writes
+        self.assertEqual(cfg_path.read_text(encoding="utf-8"), before_cfg)
+
+        # 2. explain_ambition_policy must ignore bool-poisoned numeric overrides in raw config dicts
+        poisoned_cfg = {
+            "default_ambition": "standard",
+            "ambition_policy": {
+                "max_files_per_pr": True,
+                "min_churn_90d": True,
+                "min_file_loc": True,
+                "plateau_escalation_after": True,
+                "max_consecutive_incremental": False,
+            },
+        }
+        explained = explain_ambition_policy(poisoned_cfg)
+        eff = explained["effective_policy"]
+        self.assertEqual(eff["max_files_per_pr"], 15)
+        self.assertEqual(eff["min_churn_90d"], 0)
+        self.assertEqual(eff["min_file_loc"], 0)
+        self.assertEqual(eff["plateau_escalation_after"], 3)
+        self.assertIsNone(eff["max_consecutive_incremental"])
+        self.assertEqual(explained["sources"]["max_files_per_pr"], "preset:standard")
+
+    def test_path_policy_globs_dotfiles_invalid_overlays_and_remove_guards(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.ambition_policy import (
+            explain_ambition_policy,
+            remove_path_policy,
+            set_path_policy,
+        )
+
+        # 1. Empty, whitespace, and degenerate patterns rejected in set_path_policy and remove_path_policy
+        for bad_pat in ("", "   ", "./", "/", "."):
+            with self.assertRaises(ValueError):
+                set_path_policy(bad_pat, repo=self.repo, state_dir=self.state, tier="high")
+        for bad_rm in ("", "   "):
+            with self.assertRaises(ValueError):
+                remove_path_policy(bad_rm, repo=self.repo, state_dir=self.state)
+
+        # Invalid tier/strategy/bool-int inside set_path_policy rejected
+        with self.assertRaises(ValueError):
+            set_path_policy("src/**", repo=self.repo, state_dir=self.state, tier="ultra")
+        with self.assertRaises(ValueError):
+            set_path_policy("src/**", repo=self.repo, state_dir=self.state, strategy="turbo")
+        with self.assertRaises(ValueError):
+            set_path_policy("src/**", repo=self.repo, state_dir=self.state, max_files_per_pr=True)
+
+        # 2. Dotfiles must NOT have leading '.' stripped into non-dot paths
+        dot_cfg = {
+            "default_ambition": "standard",
+            "path_policies": {
+                "github/**": {"tier": "moonshot"},
+                ".github/**": {"tier": "conservative", "max_files_per_pr": 3},
+            },
+        }
+        dot_res = explain_ambition_policy(dot_cfg, paths=[".github/workflows/ci.yml"])
+        self.assertEqual(dot_res["matched_path_policy"], ".github/**")
+        self.assertEqual(dot_res["effective_policy"]["tier"], "conservative")
+        self.assertEqual(dot_res["effective_policy"]["max_files_per_pr"], 3)
+
+        # 3. Invalid tier inside a path_policies overlay must NOT suppress repo_overrides
+        mixed_cfg = {
+            "default_ambition": "standard",
+            "ambition_policy": {"min_churn_90d": 4},
+            "path_policies": {
+                "src/**": {"tier": "bogus-tier", "strategy": "not-a-strategy", "max_files_per_pr": 7},
+                "broken/**": "not-a-dict",
+            },
+        }
+        mixed_res = explain_ambition_policy(mixed_cfg, paths=["src/hot.py"])
+        self.assertEqual(mixed_res["effective_policy"]["tier"], "standard")
+        self.assertEqual(mixed_res["effective_policy"]["min_churn_90d"], 4)
+        self.assertEqual(mixed_res["effective_policy"]["max_files_per_pr"], 7)
+        self.assertEqual(mixed_res["sources"]["min_churn_90d"], "repo_override")
+        self.assertEqual(mixed_res["sources"]["max_files_per_pr"], "path_overlay:src/**")
+
+        # 4. Corrupted non-dict path_policies on disk does not crash set_path_policy or remove_path_policy
+        cfg_path = self.state / "config.json"
+        raw_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        raw_cfg["path_policies"] = ["corrupted"]
+        cfg_path.write_text(json.dumps(raw_cfg), encoding="utf-8")
+
+        set_res = set_path_policy("src/**", repo=self.repo, state_dir=self.state, tier="high")
+        self.assertTrue(set_res["ok"])
+        self.assertIn("src/**", set_res["path_policies"])
+        rm_res = remove_path_policy("src/**", repo=self.repo, state_dir=self.state)
+        self.assertTrue(rm_res["removed"])
+        self.assertEqual(rm_res["path_policies"], {})
+
 
 if __name__ == "__main__":
     unittest.main()
