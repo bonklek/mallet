@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MALLET_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 TARGET_REPO="${TARGET_REPO:-$(pwd)}"
-LENS="${LENS:-bug-audit}"
+LENS="${LENS:-${MALLET_LENS:-}}"
 LENSES="${LENSES:-}"
 MIN_LENS_VERSION="${MIN_LENS_VERSION:-}"
 AMBITION="${MALLET_AMBITION:-}"
@@ -186,11 +186,30 @@ PLAN_JSON_FILE="$TMP_DIR/plan.json"
 echo "=== [mallet-swarm] Preflight: mallet doctor (repo=$TARGET_REPO) ==="
 "${MALLET_CMD[@]}" doctor --repo "$TARGET_REPO" ${STATE_ARGS[@]+"${STATE_ARGS[@]}"}
 
-SCAN_LENS="$LENS"
+SCAN_LENS="${LENS:-bug-audit}"
 if [ -n "$LENSES" ]; then
   SCAN_LENS="$(python3 -c 'import sys; parts=[p.strip() for p in sys.argv[1].split(",") if p.strip()]; print(parts[0] if parts else "bug-audit")' "$LENSES")"
+elif [ -z "$LENS" ] && [ -n "$STRATEGY" ]; then
+  PROBE_JSON="$("${MALLET_CMD[@]}" next --mode "$MODE" --strategy "$STRATEGY" --repo "$TARGET_REPO" ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} --format json 2>/dev/null || true)"
+  if [ -n "$PROBE_JSON" ]; then
+    SCAN_LENS="$(python3 -c 'import json,sys
+try:
+    d = json.loads(sys.stdin.read())
+    prio = (d.get("ambition_policy") or {}).get("prioritize_lenses") or []
+    lens = d.get("lens") or ""
+    if prio:
+        print(prio[0])
+    elif lens and lens != "autocritique":
+        print(lens)
+    else:
+        print("bug-audit")
+except Exception:
+    print("bug-audit")
+' <<< "$PROBE_JSON")"
+  fi
 fi
-ACTIVE_LENS_LABEL="${LENSES:-$LENS}"
+ACTIVE_LENS_LABEL="${LENSES:-${LENS:-${STRATEGY:+strategy:$STRATEGY}}}"
+ACTIVE_LENS_LABEL="${ACTIVE_LENS_LABEL:-bug-audit}"
 
 echo "=== [mallet-swarm] Scanning repo=$TARGET_REPO (lens=$ACTIVE_LENS_LABEL, scan_lens=$SCAN_LENS, workers=$WORKERS, mode=$MODE) ==="
 
@@ -384,8 +403,10 @@ for it in json.load(open(sys.argv[1]))["buckets"][int(sys.argv[2])]["issues"]:
   NEXT_ARGS=(next --mode "$MODE" --repo "$TARGET_REPO")
   if [ -n "$LENSES" ]; then
     NEXT_ARGS+=(--lenses "$LENSES")
-  else
+  elif [ -n "$LENS" ]; then
     NEXT_ARGS+=(--lens "$LENS")
+  elif [ -z "$STRATEGY" ]; then
+    NEXT_ARGS+=(--lens "bug-audit")
   fi
   if [ -n "$MIN_LENS_VERSION" ]; then
     NEXT_ARGS+=(--min-lens-version "$MIN_LENS_VERSION")
@@ -417,8 +438,9 @@ for it in json.load(open(sys.argv[1]))["buckets"][int(sys.argv[2])]["issues"]:
   "${MALLET_CMD[@]}" "${NEXT_ARGS[@]}" > "$WORKER_NEXT_JSON"
 
   W_ACTION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("action", "stop"))' "$WORKER_NEXT_JSON")"
+  W_LENS="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("lens", ""))' "$WORKER_NEXT_JSON")"
   W_REASON="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("reason", ""))' "$WORKER_NEXT_JSON")"
-  echo "[mallet-swarm] ($WORKER_NAME) mallet next -> action=$W_ACTION ($W_REASON)"
+  echo "[mallet-swarm] ($WORKER_NAME) mallet next -> action=$W_ACTION, lens=$W_LENS ($W_REASON)"
 
   if [ "$W_ACTION" = "stop" ] || [ "$W_ACTION" = "done" ] || [ "$W_ACTION" = "issue_cap_reached" ]; then
     echo "[mallet-swarm] ($WORKER_NAME) Nothing to dispatch (action=$W_ACTION)."
@@ -434,8 +456,10 @@ for it in json.load(open(sys.argv[1]))["buckets"][int(sys.argv[2])]["issues"]:
   )
   if [ -n "$LENSES" ]; then
     LAUNCH_ARGS+=(--lenses "$LENSES")
-  else
+  elif [ -n "$LENS" ]; then
     LAUNCH_ARGS+=(--lens "$LENS")
+  elif [ -z "$STRATEGY" ]; then
+    LAUNCH_ARGS+=(--lens "bug-audit")
   fi
   if [ -n "$MIN_LENS_VERSION" ]; then
     LAUNCH_ARGS+=(--min-lens-version "$MIN_LENS_VERSION")

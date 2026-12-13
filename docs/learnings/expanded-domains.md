@@ -1,32 +1,32 @@
 # Learnings: Expanded Hillclimbing Domains (7 Specialized Lenses)
 
-Beyond core bug, security, efficiency, and formal verification audits, autonomous swarms can convert tokens into verified wins across 7 high-leverage engineering domains: **Property-Based Fuzzing (`fuzz-pbt`)**, **Eval & Prompt Grinding (`eval-grind`)**, **Size & Memory Grinding (`size-mem-grind`)**, **Query & Index Performance (`query-perf`)**, **Compatibility & Migrations (`compat-audit`)**, **FinOps Cost Grinding (`finops-grind`)**, and **Privacy & PII Auditing (`privacy-audit`)**.
+Beyond core bug, security, efficiency, and formal verification audits, autonomous swarms convert tokens into verified wins across 7 specialized domains. These cover **Property-Based Fuzzing (`fuzz-pbt`)**, **Eval & Prompt Grinding (`eval-grind`)**, **Size & Memory Grinding (`size-mem-grind`)**, and **Query & Index Performance (`query-perf`)**. They also cover **Compatibility & Migrations (`compat-audit`)**, **FinOps Cost Grinding (`finops-grind`)**, and **Privacy & PII Auditing (`privacy-audit`)**.
 
-Each domain fits cleanly into `mallet`'s two archetypes — **Exhaustible / Discovery** (`compat-audit`, `privacy-audit`, `fuzz-pbt`) or **Continuous Metric Grinder** (`eval-grind`, `size-mem-grind`, `query-perf`, `finops-grind`) — provided its domain-specific reward-hacking vectors are locked down.
+Each domain fits `mallet`'s two archetypes once domain-specific reward-hacking vectors are locked down. **Exhaustible / Discovery** covers `compat-audit`, `privacy-audit`, and `fuzz-pbt`, while **Continuous Metric Grinder** covers `eval-grind`, `size-mem-grind`, `query-perf`, and `finops-grind`.
 
 ---
 
 ## Core Mechanism & Mental Model
 
 ### 1. Property-Based & Coverage-Guided Fuzzing (`fuzz-pbt`)
-- **Mechanism**: Replace hand-written example tests with executable **invariants** over randomized or coverage-guided inputs (Hypothesis, Atheris, `cargo-fuzz`, `fast-check`, QuickCheck). High-signal properties include round-trip (`decode(encode(x)) == x`), idempotence (`f(f(x)) == f(x)`), metamorphic relations (`len(filter(xs)) <= len(xs)`), and differential equivalence against a simple reference model.
+- **Mechanism**: Replace hand-written example tests with executable **invariants** over randomized or coverage-guided inputs (Hypothesis, Atheris, `cargo-fuzz`, `fast-check`, QuickCheck). High-signal properties include round-trip (`decode(encode(x)) == x`), idempotence (`f(f(x)) == f(x)`), and metamorphic relations (`len(filter(xs)) <= len(xs)`). Differential equivalence against a simple reference model works well too.
 - **Hillclimb Loop**: Identify parsers, serializers, state machines, and boundary math → write property harness → shrink any counterexample to a minimal failing input → commit permanent unit regression test + fix.
 
 ### 2. Prompt, Eval & Agent-Harness Grinding (`eval-grind`)
-- **Mechanism**: Treat prompts, few-shot selectors, retrieval configs, and agent scaffolds as mutable code optimized against a **cryptographically locked held-out evaluation suite** (`mallet verify-lock`) with persistent iteration/island tracking (`mallet experiment`).
+- **Mechanism**: Treat prompts, few-shot selectors, retrieval configs, and agent scaffolds as mutable code. Optimize them against a **cryptographically locked held-out evaluation suite** (`mallet verify-lock`) with persistent iteration/island tracking (`mallet experiment`).
 - **Critical Split**: Separate a **dev/tuning split** (inspectable for error analysis) from a **locked held-out test split** (used only for commit/revert gating). Track multi-objective Pareto trade-offs (accuracy vs. latency vs. token cost) across island branches.
 
 ### 3. Binary, Bundle & Memory Grinding (`size-mem-grind`)
-- **Mechanism**: Profile-guided reduction of artifact bytes (stripped binary size, gzip/brotli JS bundle, Docker image layers), peak RSS (`max_rss_kb`), or cold-start time using attribution tools (`bloaty`, `twiggy`, `webpack-bundle-analyzer`, `dive`, `heaptrack`, `tracemalloc`) before editing.
+- **Mechanism**: Use profile-guided reduction for artifact bytes (stripped binary size, gzip/brotli JS bundle, Docker image layers), peak RSS (`max_rss_kb`), or cold-start time. Run attribution tools (`bloaty`, `twiggy`, `webpack-bundle-analyzer`, `dive`, `heaptrack`, `tracemalloc`) before editing.
 - **Gate**: Deterministic byte/RSS measurement via `mallet verify-lock bench` paired with a full functional E2E/unit correctness oracle so size cuts never strip required features or error handling.
 
 ### 4. Query & Index Performance Grinding (`query-perf`)
-- **Mechanism**: Run `EXPLAIN (ANALYZE, BUFFERS)` against a **locked, realistic-cardinality seed dataset** (never a 10-row dev table where sequential scans look instant) to eliminate N+1 queries, full table scans, sort spills, and over-fetching.
+- **Mechanism**: Run `EXPLAIN (ANALYZE, BUFFERS)` against a **locked, realistic-cardinality seed dataset** (never a 10-row dev table where sequential scans look instant). Eliminate N+1 queries, full table scans, sort spills, and over-fetching.
 - **Dual Metric**: Track both read latency/buffer hits **and** write-amplification / index bloat so adding 12 redundant indexes does not degrade `INSERT`/`UPDATE` throughput.
 
 ### 5. API Compatibility & Migration Auditing (`compat-audit`)
-- **Mechanism**: Audit wire contracts (OpenAPI, Protobuf, GraphQL, JSON payloads, CLI flags) and database migrations for breaking changes: removed/renamed fields, narrowed types, changed defaults, non-nullable column additions without backfill, or locks that block zero-downtime deploys.
-- **Expand-and-Contract Discipline**: Every schema or wire change must support rolling deployment (`old code + new schema` and `new code + old schema`) and pass an explicit up → down → up rollback check.
+- **Mechanism**: Audit wire contracts (OpenAPI, Protobuf, GraphQL, JSON payloads, CLI flags) and database migrations for breaking changes. Catch removed/renamed fields, narrowed types, changed defaults, non-nullable columns without backfill, and locks blocking zero-downtime deploys.
+- **Expand-and-Contract Discipline**: Every schema or wire change must support rolling deployment (`old code + new schema` and `new code + old schema`). Verify every migration with an explicit up → down → up rollback check.
 
 ### 6. FinOps & Compute/Token Cost Grinding (`finops-grind`)
 - **Mechanism**: Optimize **unit cost** (`$/1k requests`, CI runner minutes per PR, LLM tokens per solved task, egress GB, idle storage/compute) attributed to concrete code/config hotspots.

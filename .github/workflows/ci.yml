@@ -31,6 +31,9 @@ jobs:
       - name: Verify locked verifier contracts (strict)
         run: python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --repo .
 
+      - name: Enforce zero prose-audit issues across all core docs
+        run: python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md examples/README.md integrations/README.md --fail-on-issues --json > /dev/null
+
       - name: Verify PEP 621 packaging and console entrypoint
         run: |
           set -euo pipefail

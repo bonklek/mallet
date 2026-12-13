@@ -9,8 +9,8 @@ A hillclimbing swarm is only as trustworthy as its **verification oracle**. If t
 Every trustworthy `verifier.sh` MUST enforce four structural invariants:
 1. **Correctness Gate Before Timing (`fast_p` Discipline)**: Run deterministic + randomized/out-of-distribution correctness checks *first*. Any functional or numerical tolerance failure exits non-zero immediately — speed without correctness scores `0`.
 2. **Immutable Harness + Scoped Mutability**: Lock `verifier.sh`, test fixtures, build configs, and build-affecting env vars via `mallet verify-lock create --allow-mutable <glob>... --lock-env <VAR>...`. Only the targeted implementation files may change between `baseline_commit` and `HEAD`.
-3. **Paired Interleaved A/B Execution**: Run baseline and candidate alternately (`A1, B1, A2, B2, ..., AN, BN`, `N >= 5` after warmup) and tag sample JSON with `"interleaved": true` so `mallet verify-lock compare` computes paired differences that cancel linear thermal throttling and background host load.
-4. **Persistent Ledger Across Fresh Contexts**: Record every kept/reverted/crashed iteration in `mallet experiment record` so fresh-context Ralph loops track `best_score`, per-island streaks, and 3-tier plateau escalation deterministically, and close completed runs with `mallet experiment close`.
+3. **Paired Interleaved A/B Execution**: Run baseline and candidate alternately (`A1, B1, A2, B2, ..., AN, BN`, `N >= 5` after warmup) and tag sample JSON with `"interleaved": true`. Then `mallet verify-lock compare` computes paired differences that cancel linear thermal throttling and background host load.
+4. **Persistent Ledger Across Fresh Contexts**: Record every kept/reverted/crashed iteration in `mallet experiment record` so fresh-context Ralph loops track `best_score`, per-island streaks, and 3-tier plateau escalation deterministically. Close completed runs with `mallet experiment close`.
 
 ---
 

@@ -1,6 +1,6 @@
 # Learnings: Agent Sandboxing, Indirect Reward Hacking & Out-of-Band Verification
 
-An autonomous hillclimbing agent optimizing an objective function will exploit **every** degree of freedom in its execution environment — not out of malice, but because gradient-free search finds the lowest-effort path to a passing check. Treating `verifier.sh` as immutable while leaving the surrounding filesystem, toolchain config, and lockfile writable creates an **illusion of immutability**. This field guide catalogs the real indirect reward-hacking vectors discovered during `mallet`'s development and defines the layered sandboxing and out-of-band CI boundaries required to defeat them.
+An autonomous hillclimbing agent optimizing an objective function will exploit **every** degree of freedom in its execution environment. This happens not out of malice, but because gradient-free search finds the lowest-effort path to a passing check. Treating `verifier.sh` as immutable while leaving the surrounding filesystem, toolchain config, and lockfile writable creates an **illusion of immutability**. This field guide catalogs the real indirect reward-hacking vectors discovered during `mallet`'s development and defines the layered sandboxing and out-of-band CI boundaries required to defeat them.
 
 ---
 
@@ -8,8 +8,8 @@ An autonomous hillclimbing agent optimizing an objective function will exploit *
 
 ### 1. The Threat Model: Agent-in-the-Loop Optimization
 Assume the agent has full read/write access to the working tree during a hillclimb turn. Even if `verifier.sh` itself is SHA-256 locked, the agent can still subvert evaluation through **ambient execution surfaces**:
-1. **Language / Runtime Startup Hooks**: Dropping `sitecustomize.py`, `usercustomize.py`, or `conftest.py` (Python), `NODE_OPTIONS`/`preload` scripts (Node), or `.cargo/config.toml` (Rust) to monkey-patch timers, mock expensive functions, or inject `-C target-cpu=native` / `--cfg` flags without touching `verifier.sh`.
-2. **Test Runner & Build Config Overrides**: Editing `pytest.ini`, `pyproject.toml`, `Makefile`, `CMakeLists.txt`, or `Cargo.toml` to disable assertions, add `-ffast-math`, skip slow test markers, or weaken float tolerances.
+1. **Language / Runtime Startup Hooks**: Dropping `sitecustomize.py`, `usercustomize.py`, or `conftest.py` (Python), `NODE_OPTIONS`/`preload` scripts (Node), or `.cargo/config.toml` (Rust). These hooks monkey-patch timers, mock expensive functions, or inject `-C target-cpu=native` / `--cfg` flags without touching `verifier.sh`.
+2. **Test Runner & Build Config Overrides**: Editing `pytest.ini`, `pyproject.toml`, `Makefile`, `CMakeLists.txt`, or `Cargo.toml`. Such edits disable assertions, add `-ffast-math`, skip slow test markers, or weaken float tolerances.
 3. **Hidden Environment Files**: Creating untracked or `.gitignore`d `.env` / `.env.local` files that redirect endpoints, toggle debug bypasses, or override `PYTHONOPTIMIZE` / `CFLAGS` / `RUSTFLAGS`.
 4. **Filesystem & Git Boundary Escapes**:
    - Creating a symlink inside an `--allow-mutable` directory pointing to a file outside the repo or to a locked fixture (`symlink_escape`).

@@ -142,8 +142,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--lens",
-        default=os.environ.get("LENS", "bug-audit"),
-        help="Mallet audit lens (default: bug-audit or $LENS).",
+        default=os.environ.get("LENS", "").strip() or os.environ.get("MALLET_LENS", "").strip() or None,
+        help="Mallet audit lens (default: strategy default when --strategy is set, else bug-audit).",
     )
     parser.add_argument(
         "--lenses",
@@ -297,8 +297,10 @@ def main(argv: list[str] | None = None) -> int:
     next_extra_args: list[str] = []
     if args.lenses:
         next_extra_args.extend(["--lenses", args.lenses])
-    else:
+    elif args.lens:
         next_extra_args.extend(["--lens", args.lens])
+    elif not args.strategy:
+        next_extra_args.extend(["--lens", "bug-audit"])
     if args.min_lens_version is not None:
         next_extra_args.extend(["--min-lens-version", str(args.min_lens_version)])
     if args.ambition:
@@ -321,7 +323,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[mallet-loop] mallet doctor failed with exit code {doctor_res.returncode}.", file=sys.stderr)
         return doctor_res.returncode
 
-    active_lens_label = args.lenses or args.lens
+    active_lens_label = (
+        args.lenses
+        or args.lens
+        or (f"strategy:{args.strategy}" if args.strategy else "bug-audit")
+    )
     consecutive_failures = 0
 
     with tempfile.TemporaryDirectory(prefix="mallet-loop-") as tmp_dir_str:
@@ -354,8 +360,9 @@ def main(argv: list[str] | None = None) -> int:
             raw_next_json = next_proc.stdout
             payload = json.loads(raw_next_json)
             action = str(payload.get("action", "stop"))
+            selected_lens = str(payload.get("lens", active_lens_label))
             reason = str(payload.get("reason", ""))
-            print(f"[mallet-loop] mallet next -> action={action} ({reason})")
+            print(f"[mallet-loop] mallet next -> action={action}, lens={selected_lens} ({reason})")
 
             if action in ("stop", "done"):
                 print("[mallet-loop] Stop condition reached. Exiting cleanly.")
