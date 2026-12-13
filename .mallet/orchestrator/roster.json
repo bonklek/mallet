@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repo": ".",
-  "updated_at": "2026-12-13T06:02:11Z",
+  "updated_at": "2026-12-13T16:06:23Z",
   "workers": {
     "scout-1": {
       "worker_id": "scout-1",
@@ -468,6 +468,111 @@
       "retire_reason": "completed",
       "registered_at": "2026-12-13T06:00:43Z",
       "updated_at": "2026-12-13T06:02:11Z"
+    },
+    "impl-goal-step": {
+      "worker_id": "impl-goal-step",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "tools/mallet_cli/orchestrator_step.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T16:04:27Z",
+      "retired_at": "2026-12-13T16:04:27Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T16:01:58Z",
+      "updated_at": "2026-12-13T16:04:27Z"
+    },
+    "impl-mutation-oracle": {
+      "worker_id": "impl-mutation-oracle",
+      "role": "compounding-eng",
+      "objective_area": "compound",
+      "assigned_paths": [
+        "templates/lenses/mutation_oracle.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T16:04:26Z",
+      "retired_at": "2026-12-13T16:04:27Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T16:01:58Z",
+      "updated_at": "2026-12-13T16:04:27Z"
+    },
+    "impl-ci-summary-hygiene": {
+      "worker_id": "impl-ci-summary-hygiene",
+      "role": "compounding-eng",
+      "objective_area": "compound",
+      "assigned_paths": [
+        ".github/workflows/ci.yml"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T16:03:04Z",
+      "retired_at": "2026-12-13T16:03:04Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T16:01:58Z",
+      "updated_at": "2026-12-13T16:03:04Z"
+    },
+    "impl-bug-audit-hardening": {
+      "worker_id": "impl-bug-audit-hardening",
+      "role": "implementer",
+      "objective_area": "exploit",
+      "assigned_paths": [
+        "tools/mallet_cli/dashboard.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T16:04:08Z",
+      "retired_at": "2026-12-13T16:04:08Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T16:01:58Z",
+      "updated_at": "2026-12-13T16:04:08Z"
+    },
+    "rev-goal3": {
+      "worker_id": "rev-goal3",
+      "role": "verifier-reviewer",
+      "objective_area": "verify",
+      "assigned_paths": [
+        "tools/mallet_cli"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T16:06:23Z",
+      "retired_at": "2026-12-13T16:06:23Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T16:04:49Z",
+      "updated_at": "2026-12-13T16:06:23Z"
     }
   }
 }

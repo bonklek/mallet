@@ -246,7 +246,7 @@ ORCHESTRATOR_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "mallet_goal_manage",
-        "description": "Manage machine-checked Goal Contracts for continuous orchestrator goal loops (status, set, check, close, template_list, template_apply, history).",
+        "description": "Manage machine-checked Goal Contracts for continuous orchestrator goal loops (status, set, check, close, template_list, template_apply, history, step).",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -254,7 +254,7 @@ ORCHESTRATOR_TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["status", "set", "check", "close", "template_list", "template_apply", "history"],
+                    "enum": ["status", "set", "check", "close", "template_list", "template_apply", "history", "step"],
                     "description": "Goal contract operation to perform.",
                 },
                 "repo": _REPO_PROP,
@@ -320,6 +320,15 @@ ORCHESTRATOR_TOOLS: list[dict[str, Any]] = [
                     "type": "integer",
                     "minimum": 1,
                     "description": "Maximum history records to return (history, default 20).",
+                },
+                "check": {
+                    "type": "boolean",
+                    "description": "Evaluate goal check_cmd predicates before planning turn (step, default false).",
+                },
+                "max_workers": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Maximum concurrent active workers for turn planning (step, default 4).",
                 },
             },
         },
@@ -519,9 +528,20 @@ def _dispatch_mallet_goal_manage(args: dict[str, Any]) -> dict[str, Any]:
 
         limit_val = _opt_int(args, "limit")
         return get_goal_history(repo=repo, limit=limit_val if limit_val is not None else 20, state_dir=state_dir)
+    if action == "step":
+        from .orchestrator_step import build_orchestrator_step
+
+        max_workers_val = _opt_int(args, "max_workers")
+        return build_orchestrator_step(
+            repo=repo,
+            check=_opt_bool(args, "check", False),
+            advance_cycle=_opt_bool(args, "advance_cycle", False),
+            max_workers=max_workers_val if max_workers_val is not None else 4,
+            state_dir=state_dir,
+        )
     raise ValueError(
         f"Unsupported goal action '{action}'. "
-        "Must be one of: status, set, check, close, template_list, template_apply, history."
+        "Must be one of: status, set, check, close, template_list, template_apply, history, step."
     )
 
 

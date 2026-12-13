@@ -1,8 +1,8 @@
 {
   "version": 1,
   "repo": ".",
-  "goal_id": "goal-compounding-evolve-and-ci-bridge",
-  "objective": "Bend Wright's Law back positive via compound+explore S-curve jump: evolve hub-aware repo_graph context packer (GEPA promotion), ship 5th executable playbook (cli-loc-cap-guard) + kickoff --goal-template, add GitHub Actions Markdown step-summary bridge, and cut test runner tail latency via LPT scheduling.",
+  "goal_id": "goal-autonomous-step-mutation-and-ci-summary",
+  "objective": "Elevate Mallet's Goal Loop and verification arsenal: ship 1-call 'mallet goal step' turn planner, zero-dep stdlib AST mutation-testing oracle, live GitHub Actions Mission Control step-summary CLI + CI integration, and bug-audit hardening of dashboard & goal templates.",
   "status": "satisfied",
   "max_cycles": 8,
   "max_stalled_cycles": 3,
@@ -12,40 +12,40 @@
   "stop_reason": "goal_satisfied",
   "success_criteria": [
     {
-      "id": "gepa-hub-aware-packer",
-      "description": "Promoted Pareto-dominating hub-aware context packer with quality>=0.97 via mallet evolve frontier",
-      "check_cmd": "python3 -c \"import json,subprocess; d=json.loads(subprocess.check_output(['python3','tools/mallet.py','evolve','frontier','--run-id','context-packer-budget','--repo','.','--format','json'],text=True)); p=d['promoted_candidate_id']; c=[x for x in d['frontier'] if x['candidate_id']==p]; assert c and c[0]['quality']>=0.97 and c[0]['safety']>=1.0, (p,c); print('PROMOTED', p, c[0]['quality'], c[0]['efficiency'])\" && python3 -m unittest tests/test_repo_graph.py tests/test_evolve.py",
+      "id": "goal-step-turn-planner",
+      "description": "1-call 'mallet goal step' CLI (<2500 chars) + MCP step action + tests passing",
+      "check_cmd": "python3 tools/mallet.py goal step --repo . --format text | python3 -c \"import sys; s=sys.stdin.read(); assert 0 < len(s) < 2500 and 'Decision:' in s, len(s); print('STEP_CHARS', len(s))\" && python3 -m unittest tests/test_orchestrator_step.py tests/test_orchestrator.py tests/test_mcp_server.py",
       "passed": true,
-      "last_checked_at": "2026-12-13T06:00:27Z",
-      "last_output": "PROMOTED budget-200-hub-aware 0.98 0.93\n\n........\n----------------------------------------------------------------------\nRan 8 tests in 0.926s\n\nOK"
+      "last_checked_at": "2026-12-13T16:04:27Z",
+      "last_output": "STEP_CHARS 1405\n\n..........\n----------------------------------------------------------------------\nRan 10 tests in 3.717s\n\nOK"
     },
     {
-      "id": "fifth-playbook-and-kickoff-template",
-      "description": "5/5 live playbooks PASS (including cli-loc-cap-guard) and kickoff --goal-template tested",
-      "check_cmd": "python3 -c \"import json,subprocess; d=json.loads(subprocess.check_output(['python3','tools/mallet.py','playbook','verify','--repo','.','--format','json'],text=True)); names=[r['playbook_id'] for r in d['results']]; assert d['ok'] and len(names)>=5 and 'cli-loc-cap-guard' in names, (d['ok'], names); print('PLAYBOOKS', len(names), names)\" && python3 -m unittest tests/test_kickoff.py",
+      "id": "ast-mutation-testing-oracle",
+      "description": "Zero-dep stdlib AST mutation-testing oracle in templates/lenses/mutation_oracle.py with tests passing",
+      "check_cmd": "python3 templates/lenses/mutation_oracle.py --help >/dev/null && python3 -m unittest tests/test_mutation_oracle.py",
       "passed": true,
-      "last_checked_at": "2026-12-13T06:00:27Z",
-      "last_output": "PLAYBOOKS 5 ['bsd-mktemp-guard', 'cli-loc-cap-guard', 'home-path-leak-guard', 'py311-fstring-guard', 'readme-visual-guard']\n\n....\n----------------------------------------------------------------------\nRan 4 tests in 1.327s\n\nOK"
+      "last_checked_at": "2026-12-13T16:04:27Z",
+      "last_output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.899s\n\nOK"
     },
     {
-      "id": "ci-markdown-step-summary-bridge",
-      "description": "GitHub Actions Markdown step-summary renderer + workflow template + tests passing",
-      "check_cmd": "python3 -c \"from pathlib import Path; import sys; sys.path.insert(0,'tools'); from mallet_cli.dashboard import build_mission_control_data, render_step_summary_markdown; md=render_step_summary_markdown(build_mission_control_data(Path('.'))); assert 'Mallet Mission Control' in md and 'Goal Contract' in md and '/Users/' not in md; assert Path('integrations/github-actions/mallet-step-summary.yml').exists(); print('MD_BYTES', len(md))\" && python3 -m unittest tests/test_dashboard.py",
+      "id": "dashboard-markdown-cli-and-ci-summary",
+      "description": "'mallet dashboard --format markdown' CLI + live CI step-summary + 0 stale dead ends",
+      "check_cmd": "python3 tools/mallet.py dashboard --repo . --format markdown | python3 -c \"import sys; s=sys.stdin.read(); assert 'Mallet Mission Control' in s and ('/' + 'Users/') not in s; print('MD_CLI_BYTES', len(s))\" && python3 -c \"import json,subprocess; d=json.loads(subprocess.check_output(['python3','tools/mallet.py','next','--ambition','high','--repo','.','--format','json'],text=True)); print(d.get('action')); exit(1 if d.get('action')=='revisit_dead_ends' else 0)\"",
       "passed": true,
-      "last_checked_at": "2026-12-13T06:00:27Z",
-      "last_output": "MD_BYTES 1258\n\n....\n----------------------------------------------------------------------\nRan 4 tests in 1.399s\n\nOK"
+      "last_checked_at": "2026-12-13T16:04:27Z",
+      "last_output": "MD_CLI_BYTES 1303\nrun_greenfield_discovery"
     },
     {
-      "id": "locks-loc-and-docs-invariants",
-      "description": "3/3 strict locks PASS, zero >700 LOC CLI modules, and 0 prose/visual issues",
-      "check_cmd": "python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo . && python3 -c \"from pathlib import Path; bad=[(p.name,len(p.read_text().splitlines())) for p in Path('tools/mallet_cli').glob('*.py') if len(p.read_text().splitlines())>700]; print(bad); exit(1 if bad else 0)\" && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md --fail-on-issues",
+      "id": "hardening-playbooks-locks-and-docs",
+      "description": "5/5 playbooks PASS (incl. <=700 LOC cap), 3/3 strict locks PASS, hardened dashboard/template tests & 0 doc issues",
+      "check_cmd": "python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo . && python3 -m unittest tests/test_dashboard.py tests/test_orchestrator_templates.py tests/test_cli_readme_parity.py && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md --fail-on-issues",
       "passed": true,
-      "last_checked_at": "2026-12-13T06:00:27Z",
-      "last_output": "OK: checked 3 verifier lock(s) (strict=True).\n[]\nREADME.md: sentences=67 mean_words=11.79 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\nAGENTS.md: sentences=41 mean_words=9.24 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\ndocs/architecture.md: sentences=72 mean_words=17"
+      "last_checked_at": "2026-12-13T16:04:27Z",
+      "last_output": "Mallet Playbook Verify [PASS]: 5/5 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.1206s)\n  - [OK] cli-loc-cap-guard (rc=0, 0.0799s)\n  - [OK] home-path-leak-guard (rc=0, 0.1538s)\n  - [OK] py311-fstring-guard (rc=0, 0.7779s)\n  - [OK] readme-visual-guard (rc=0, 0.0408s)\nOK: checked 3 verifier lock"
     }
   ],
-  "created_at": "2026-12-13T06:00:27Z",
-  "updated_at": "2026-12-13T06:00:27Z",
+  "created_at": "2026-12-13T16:04:27Z",
+  "updated_at": "2026-12-13T16:04:27Z",
   "closed_at": null,
   "close_reason": null
 }

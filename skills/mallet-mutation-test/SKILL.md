@@ -10,7 +10,7 @@ description: Systematically inject small semantic mutations into unaudited or mo
 - **Trigger**: Hardening test suites that have high line coverage but weak assertions, verifying critical business logic, or resolving `mutation-test` issues.
 - **Archetype**: Exhaustible / Discovery.
 - **Scope**: Conditional boundary flips (`<` ↔ `<=`), boolean inversions, arithmetic/off-by-one mutations, return-value perturbations, dropped error checks, and removed state updates. Exclude equivalent mutants (mutations that produce identical observable behavior).
-- **Reference**: [`docs/audit-provenance.md`](../../docs/audit-provenance.md), [`docs/learnings/formal-verification.md`](../../docs/learnings/formal-verification.md), [`templates/lenses/mutation-plan-starter.md`](../../templates/lenses/mutation-plan-starter.md).
+- **Reference**: [`docs/audit-provenance.md`](../../docs/audit-provenance.md), [`docs/learnings/formal-verification.md`](../../docs/learnings/formal-verification.md), [`templates/lenses/mutation-plan-starter.md`](../../templates/lenses/mutation-plan-starter.md), [`templates/lenses/mutation_oracle.py`](../../templates/lenses/mutation_oracle.py).
 
 ## 2. Pre-flight
 
@@ -28,7 +28,14 @@ description: Systematically inject small semantic mutations into unaudited or mo
 ## 3. Execution Loop
 
 1. **Select one bounded source file** (or 1–3 critical functions) in a fresh context (Ralph hygiene).
-2. **Generate candidate mutants** (using [`templates/lenses/mutation-plan-starter.md`](../../templates/lenses/mutation-plan-starter.md) and the repo's mutation tester such as `mutmut`, `stryker`, `cargo-mutants`, or manual targeted single-operator mutations on critical branches).
+2. **Generate and evaluate candidate mutants** with [`templates/lenses/mutation_oracle.py`](../../templates/lenses/mutation_oracle.py), [`templates/lenses/mutation-plan-starter.md`](../../templates/lenses/mutation-plan-starter.md), or a language runner (`mutmut`, `stryker`, `cargo-mutants`):
+   ```bash
+   python3 <mallet>/templates/lenses/mutation_oracle.py \
+     --repo <target> --target <path/to/module.py> \
+     --test-cmd "python3 -m unittest <path/to/test.py>" \
+     --fail-below 0.70 --format json
+   ```
+   The oracle runs in an isolated temporary overlay workspace so the working tree is never mutated in place.
 3. **Run the test suite against each mutant**:
    - **Killed**: Tests fail → existing coverage is strong.
    - **Survived**: Tests still pass → inspect whether the mutant is *equivalent* or a real test gap (or even a latent bug!).

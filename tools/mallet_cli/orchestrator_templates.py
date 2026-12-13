@@ -175,7 +175,8 @@ def append_goal_history(
 
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
-    crit_list = goal_payload.get("success_criteria") or []
+    crit_raw = goal_payload.get("success_criteria")
+    crit_list = crit_raw if isinstance(crit_raw, list) else []
     passed = sum(1 for c in crit_list if isinstance(c, dict) and c.get("passed"))
 
     record: dict[str, Any] = {
@@ -187,9 +188,9 @@ def append_goal_history(
         "objective": str(goal_payload.get("objective", "")),
         "status": str(goal_payload.get("status", "")),
         "stop_reason": goal_payload.get("stop_reason"),
-        "cycles_completed": int(goal_payload.get("cycles_completed", 0)),
-        "max_cycles": int(goal_payload.get("max_cycles", 0)),
-        "stalled_cycles": int(goal_payload.get("stalled_cycles", 0)),
+        "cycles_completed": int(goal_payload.get("cycles_completed") or 0),
+        "max_cycles": int(goal_payload.get("max_cycles") or 0),
+        "stalled_cycles": int(goal_payload.get("stalled_cycles") or 0),
         "criteria_passed": passed,
         "criteria_total": len(crit_list),
         "close_reason": goal_payload.get("close_reason"),
@@ -222,18 +223,19 @@ def get_goal_history(
     records: list[dict[str, Any]] = []
     if hist_path.is_file():
         try:
-            for raw_line in hist_path.read_text(encoding="utf-8").splitlines():
-                raw_line = raw_line.strip()
-                if not raw_line:
-                    continue
-                try:
-                    parsed = json.loads(raw_line)
-                except json.JSONDecodeError:
-                    continue
-                if isinstance(parsed, dict) and parsed.get("goal_id"):
-                    records.append(parsed)
+            raw_text = hist_path.read_bytes().decode("utf-8", errors="replace")
         except OSError:
-            pass
+            raw_text = ""
+        for raw_line in raw_text.splitlines():
+            raw_line = raw_line.strip()
+            if not raw_line:
+                continue
+            try:
+                parsed = json.loads(raw_line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(parsed, dict) and parsed.get("goal_id"):
+                records.append(parsed)
 
     recent = list(reversed(records))[:limit]
     return {
