@@ -135,6 +135,76 @@ class TestDoctor(unittest.TestCase):
             self.assertTrue(checks["git_cli"], "git_cli must not fail just because --repo does not exist")
             self.assertFalse(checks["git_repo"])
 
+    def test_doctor_control_plane_v2_checks_and_codeowners(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
+            (repo / "src").mkdir()
+            (repo / "src" / "app.py").write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "init"], check=True)
+            run_mallet("init", "--repo", str(repo))
+
+            # 1. Valid defaults without CODEOWNERS -> all 3 new checks PASS
+            base = json.loads(run_mallet("doctor", "--repo", str(repo), "--format", "json").stdout)
+            self.assertTrue(base["ok"])
+            by_name = {c["name"]: c for c in base["checks"]}
+            self.assertTrue(by_name["ambition_policy"]["ok"])
+            self.assertIn("tier=standard", by_name["ambition_policy"]["detail"])
+            self.assertTrue(by_name["contract_dependencies"]["ok"])
+            self.assertEqual(by_name["contract_dependencies"]["detail"], "not configured")
+            self.assertTrue(by_name["codeowners"]["ok"])
+            self.assertEqual(by_name["codeowners"]["detail"], "not configured")
+
+            # 2. Valid Control Plane v2 config + .github/CODEOWNERS -> PASS with counts/details
+            (repo / ".github").mkdir()
+            (repo / ".github" / "CODEOWNERS").write_text(
+                "* @org/core\nsrc/ @org/app-team\n",
+                encoding="utf-8",
+            )
+            cfg_path = repo / ".mallet" / "config.json"
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            cfg["default_ambition"] = "high"
+            cfg["ambition_policy"] = {"strategy": "hardening"}
+            cfg["path_policies"] = {"src/**": {"tier": "moonshot", "strategy": "speed"}}
+            cfg["contract_dependencies"] = [
+                {
+                    "name": "shared-types",
+                    "contracts": ["packages/shared/types.ts"],
+                    "dependents": ["packages/web/**"],
+                    "lenses": ["bug-audit", "compat-audit"],
+                }
+            ]
+            cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+            ok_v2 = json.loads(run_mallet("doctor", "--repo", str(repo), "--format", "json").stdout)
+            self.assertTrue(ok_v2["ok"], ok_v2)
+            v2_by_name = {c["name"]: c for c in ok_v2["checks"]}
+            self.assertTrue(v2_by_name["ambition_policy"]["ok"])
+            self.assertIn("tier=high", v2_by_name["ambition_policy"]["detail"])
+            self.assertIn("strategy=hardening", v2_by_name["ambition_policy"]["detail"])
+            self.assertIn("path_policies=1", v2_by_name["ambition_policy"]["detail"])
+            self.assertTrue(v2_by_name["contract_dependencies"]["ok"])
+            self.assertIn("1 contract dependency rule(s) valid", v2_by_name["contract_dependencies"]["detail"])
+            self.assertTrue(v2_by_name["codeowners"]["ok"])
+            self.assertEqual(v2_by_name["codeowners"]["detail"], ".github/CODEOWNERS (2 rule(s))")
+
+            # 3. Malformed ambition_policy (invalid tier/strategy) + malformed contract_dependencies -> FAIL
+            cfg["default_ambition"] = "ultra-invalid"
+            cfg["ambition_policy"] = {"strategy": "warp-speed"}
+            cfg["contract_dependencies"] = [{"name": "broken", "contracts": [], "dependents": "not-a-list"}]
+            cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+            bad_v2 = run_mallet("doctor", "--repo", str(repo), "--format", "json", check=False)
+            self.assertEqual(bad_v2.returncode, 1)
+            bad_data = json.loads(bad_v2.stdout)
+            self.assertFalse(bad_data["ok"])
+            bad_by_name = {c["name"]: c for c in bad_data["checks"]}
+            self.assertFalse(bad_by_name["ambition_policy"]["ok"])
+            self.assertFalse(bad_by_name["contract_dependencies"]["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

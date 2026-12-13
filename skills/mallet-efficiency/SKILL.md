@@ -24,12 +24,12 @@ description: Profile repo-specific user-facing latency, startup/load time, CPU, 
    ```
 3. **Require a grounded target workload before proposing edits**:
    - Look up the repo's grounded **target workload** in `.mallet/research/` (created during [`mallet-bootstrap`](../mallet-bootstrap/SKILL.md)).
-   - If none exists yet, **stop and define one first**: document the real user-facing command/endpoint/UI flow, representative input scale, repeatable profiling command, and baseline median/p95 in `.mallet/research/` via `mallet research add`. Do **not** optimize cold paths or synthetic micro-benchmarks without a grounded workload.
+   - If none exists yet, **stop and define one first**. Document the real user-facing command/endpoint/UI flow, representative input scale, repeatable profiling command, and baseline median/p95 in `.mallet/research/` via `mallet research add`. Do **not** optimize cold paths or synthetic micro-benchmarks without a grounded workload.
 
 ## 3. Execution Loop
 
-1. **Capture a clean baseline profile** (multiple runs, record median + p95 + variance) using the repo's native profiler (`cProfile`/`py-spy`, `perf`, `pprof`, Chrome/Lighthouse trace, `cargo flamegraph`, SQL `EXPLAIN ANALYZE`, etc.).
-2. **Pick the #1 bottleneck** in a fresh context (Ralph hygiene): focus on high-leverage structural wins first (N+1 queries, redundant I/O, O(N^2) loops, synchronous blocking on cold start, uncached repeated parsing, excessive allocations).
+1. **Capture a clean baseline profile** (multiple runs, record median + p95 + variance). Use the repo's native profiler (`cProfile`/`py-spy`, `perf`, `pprof`, Chrome/Lighthouse trace, `cargo flamegraph`, SQL `EXPLAIN ANALYZE`, etc.).
+2. **Pick the #1 bottleneck** in a fresh context (Ralph hygiene). Focus on high-leverage structural wins first: N+1 queries, redundant I/O, O(N^2) loops, synchronous cold-start blocking, uncached repeated parsing, or excessive allocations.
 3. **Form a falsifiable hypothesis** (e.g., "Batching `fetch_user` removes 48 round-trips and cuts endpoint p95 by >40%").
 4. **Implement the focused optimization** and re-run the exact same profiling workload on the same machine/conditions.
 5. **Commit on verified win; revert on noise or regression**: If improvement is within measurement noise or breaks tests, revert immediately.

@@ -7,7 +7,7 @@ description: Zoom out to the repository and subsystem level to surface 3-5 high-
 
 ## 1. Trigger & Scope
 
-- **Trigger**: Onboarding a repository in `--ambition high` mode, when `mallet next --ambition high` emits `action: "run_autocritique"`, after finishing a campaign, or whenever a swarm starts drifting into low-ROI file-level nits.
+- **Trigger**: Onboarding a repository in `--ambition high` mode or when `mallet next --ambition high` emits `action: "run_autocritique"`. Also run after finishing a campaign or when a swarm drifts into low-ROI file-level nits.
 - **Archetype**: Strategic Work-Generation (Meta-Skill — feeds [`mallet-campaign`](../mallet-campaign/SKILL.md)).
 - **Scope**: System-wide architecture, user-facing critical paths, hottest subsystems, test/CI/build bottlenecks, missing verification oracles, security trust boundaries, and SOTA prior-art gaps.
 - **Hard Rule (NEVER VIOLATE)**: You do **NOT** emit single-file micro-nits, cosmetic lint fixes, or isolated patches. You ONLY emit **3–5 structural AREAS** (subsystem- or repo-wide blind spots, compounding leverage points, or 10x reward opportunities) ready for [`mallet-campaign`](../mallet-campaign/SKILL.md).
@@ -28,7 +28,7 @@ description: Zoom out to the repository and subsystem level to surface 3-5 high-
 
 ## 3. Execution Loop
 
-1. **Zoom out from files to outcomes** in a fresh context (Ralph hygiene). Ask: *"If a senior staff engineer had 1 week and unlimited focus to make this repo 5–10x faster, safer, simpler, or more reliable, what are the 3–5 biggest structural levers?"*
+1. **Zoom out from files to outcomes** in a fresh context (Ralph hygiene). Ask: *"Given 1 week and unlimited focus to make this repo 5–10x faster, safer, simpler, or more reliable, what are the 3–5 biggest structural levers?"*
 2. **Evaluate across 5 strategic dimensions**:
    - **Critical-Path Performance / Cost**: End-to-end load time, CI wall-clock, query/memory/token unit costs.
    - **Correctness & Reliability Boundaries**: Cross-file invariants, state machines, crash recovery, fuzz/formal-verification gaps.
@@ -43,7 +43,7 @@ description: Zoom out to the repository and subsystem level to surface 3-5 high-
 4. **3-Tier Plateau Escalation** (if obvious structural AREAS are exhausted):
    - **Tier 1 (Prior-Art Research)**: Run [`mallet-prior-art`](../mallet-prior-art/SKILL.md) to compare the target repo against external SOTA implementations and benchmarks.
    - **Tier 2 (Cross-Lens Synthesis)**: Combine telemetry from `mallet status` across uncovered lenses (`security`, `formal-verify`, `ci-perf`, `query-perf`, `eval-grind`) to uncover cross-cutting AREAS.
-   - **Tier 3 (Stop & Log Dead Ends)**: If the repo is genuinely converged on all high-impact surfaces, record the assessment in `.mallet/research/` and stop cleanly rather than inventing busywork.
+   - **Tier 3 (Stop & Log Dead Ends)**: If the repo is genuinely converged on all high-impact surfaces, record the assessment in `.mallet/research/`. Stop cleanly rather than inventing busywork.
 
 ## 4. Verification Gate
 
@@ -54,5 +54,5 @@ An `autocritique` output is **ONLY** accepted when ALL of the following hold:
 
 ## 5. Provenance & Multiplayer Exit
 
-1. **Hand off top AREAS directly to [`skills/mallet-campaign/SKILL.md`](../mallet-campaign/SKILL.md)** to convert the highest-ROI AREA into a tracked campaign (`mallet campaign init`) with concrete milestones and `major`/`breakthrough` issues.
+1. **Hand off top AREAS directly to [`skills/mallet-campaign/SKILL.md`](../mallet-campaign/SKILL.md)**. Convert the highest-ROI AREA into a tracked campaign (`mallet campaign init`) with concrete milestones and `major`/`breakthrough` issues.
 2. **Persist strategic findings** (and any rejected low-ROI areas) in `.mallet/research/` via `mallet research add` so peer workers and future sessions share the same strategic map.

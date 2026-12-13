@@ -92,7 +92,7 @@ Run **one bounded hypothesis per fresh-context iteration**:
 
 A candidate prompt/harness improvement is **NOT done** until:
 
-1. **Verifier lock intact:** `mallet verify-lock check .mallet/locks/<run-id>.lock.json --repo .` exits `0` (zero edits to eval fixtures, rubric, or locked env vars, and zero edits outside `--allow-mutable`).
+1. **Verifier lock intact:** `mallet verify-lock check .mallet/locks/<run-id>.lock.json --repo .` exits `0`. This confirms zero edits to eval fixtures, rubric, locked env vars, or paths outside `--allow-mutable`.
 2. **Statistically verified gain:** `mallet verify-lock compare` returns `IMPROVED` across multi-seed/held-out runs (not single-shot noise) with no regression on secondary Pareto guardrails (latency, token cost, safety/format compliance).
 3. **Anti-overfitting audit:** Diff contains generalizable instructions/logic — zero hardcoded test-case strings, IDs, or benchmark-specific shortcuts.
 
@@ -115,4 +115,4 @@ A candidate prompt/harness improvement is **NOT done** until:
      --mode pr \
      --repo .
    ```
-3. **Multiplayer exit:** Continuous metric grinders **never** auto-flip to work-generation mode on queue drain; commit verified improvements with `Mallet-*` trailers and include before/after score + cost/latency numbers in the PR body.
+3. **Multiplayer exit:** Continuous metric grinders **never** auto-flip to work-generation mode on queue drain. Commit verified improvements with `Mallet-*` trailers and include before/after score + cost/latency numbers in the PR body.

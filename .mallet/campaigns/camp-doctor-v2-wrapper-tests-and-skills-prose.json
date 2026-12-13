@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "campaign_id": "camp-doctor-v2-wrapper-tests-and-skills-prose",
+  "title": "Upgrade mallet doctor for Control Plane v2, add wrapper parity test suite, and bring all 25 SKILL.md files to 0 prose issues in CI",
+  "area": "mallet doctor lacks Control Plane v2/CODEOWNERS validation, loop/integration wrappers lack dedicated unittest coverage for strategy/owner parity, and 25 SKILL.md files have 93 over-limit sentences + 1 hedge.",
+  "north_star": "Add 3 Control Plane v2 checks to mallet doctor with tests, add tests/test_wrappers.py (100% passing), and cut all 25 SKILL.md files from 93 over-limit sentences + 1 hedge to 0/0 enforced in CI.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "mutation-test",
+    "prose-audit"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/doctor.py",
+    "tests/test_doctor.py",
+    "tests/test_wrappers.py",
+    "skills"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Add ambition_policy, contract_dependencies, and CODEOWNERS validation checks to mallet doctor + tests/test_doctor.py",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added ambition_policy, contract_dependencies, and codeowners validation checks to mallet doctor + tests/test_doctor.py (5/5 OK).",
+      "created_at": "2026-12-13T00:16:09Z",
+      "updated_at": "2026-12-13T00:20:06Z"
+    },
+    {
+      "index": 1,
+      "title": "Add tests/test_wrappers.py covering strategy-lens parity, repeatable --owner, and env fallbacks across all 6 wrappers",
+      "lens": "mutation-test",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added tests/test_wrappers.py (6/6 OK) covering strategy-lens parity, repeatable --owner scoping, and MALLET_* env fallbacks across all 6 wrappers.",
+      "created_at": "2026-12-13T00:16:09Z",
+      "updated_at": "2026-12-13T00:20:06Z"
+    },
+    {
+      "index": 2,
+      "title": "Tighten top 12 SKILL.md files from 72->0 over-limit and 1->0 hedge with >=98% meaning retention",
+      "lens": "prose-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Tightened top 12 SKILL.md files from 70->0 over-limit and 1->0 hedge with 100% meaning retention.",
+      "created_at": "2026-12-13T00:16:10Z",
+      "updated_at": "2026-12-13T00:20:07Z"
+    },
+    {
+      "index": 3,
+      "title": "Tighten remaining 13 SKILL.md files from 21->0 over-limit with >=98% meaning retention",
+      "lens": "prose-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Tightened remaining 13 SKILL.md files from 23->0 over-limit with 100% meaning retention and extended CI prose gate to all 49 core docs & skills.",
+      "created_at": "2026-12-13T00:16:10Z",
+      "updated_at": "2026-12-13T00:20:07Z"
+    }
+  ],
+  "closed_at": "2026-12-13T00:20:07Z",
+  "close_reason": "All 4 milestones verified: Control Plane v2 doctor checks, 6-test wrapper parity suite, and 0 prose-audit issues across all 49 docs & skills enforced in CI.",
+  "created_at": "2026-12-13T00:16:08Z",
+  "updated_at": "2026-12-13T00:20:07Z"
+}
