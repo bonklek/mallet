@@ -2,7 +2,24 @@
 
 This file lives at `<state-dir>/config.json` (by default `<repo>/.mallet/config.json`, or `<MALLET_STATE_DIR>/config.json` in Zero-Pollution mode). It is created by `mallet init` (or `mallet init --detect --ambition high`) and can be managed safely via `mallet ambition set|set-path|rm-path`.
 
+## Control-Plane Resolution Flow
+
+```mermaid
+flowchart LR
+    TIER["default_ambition + strategy"] --> OVER["ambition_policy (repo overrides)"]
+    OVER --> PATH["path_policies (most-specific glob)"]
+    PATH --> CLI["CLI overrides (--ambition / --strategy)"]
+    DEPS["contract_dependencies + default_snapshot"] --> SCAN["mallet scan & status"]
+    CLI --> NEXT["mallet next & autocritique"]
+    SCAN --> NEXT
+```
+
+Mallet resolves policy left to right from tier preset to path overlay and CLI flags, combining snapshot and contract-dependency rules to drive `mallet scan` and `mallet next`.
+
 ## Complete Example
+
+<details>
+<summary>Complete .mallet/config.json Example (click to expand)</summary>
 
 ```json
 {
@@ -55,6 +72,8 @@ This file lives at `<state-dir>/config.json` (by default `<repo>/.mallet/config.
   ]
 }
 ```
+
+</details>
 
 ## Key-by-Key Reference
 
