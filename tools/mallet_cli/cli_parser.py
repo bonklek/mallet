@@ -152,6 +152,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     # mallet doctor
     p_doc = subparsers.add_parser("doctor", help="Run pre-flight environment readiness checks.")
+    p_doc.add_argument(
+        "--strict-locks",
+        action="store_true",
+        help="Fail if state_dir/locks is missing or 0 verifier lockfiles exist.",
+    )
+    p_doc.add_argument(
+        "--require-lock",
+        dest="required_locks",
+        action="append",
+        default=None,
+        help="Required verifier lock run_id or filename (repeatable).",
+    )
     _add_common_state_args(p_doc)
 
     # mallet audit-compact

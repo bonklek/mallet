@@ -337,6 +337,26 @@ def record_experiment(
         "status": ledger.get("status", "active"),
         "path": _display_path(path, root),
         "iteration": record,
+        **_ledger_metrics_snapshot(ledger),
+    }
+
+
+def _open_ledger(
+    run_id: str,
+    repo: Path | None,
+    state_dir: Path | None,
+) -> tuple[str, Path, Path, Path, dict[str, Any]]:
+    clean_id = validate_run_id(run_id)
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    path = _ledger_path(root, clean_id, state_dir=resolved_state)
+    if not path.is_file():
+        raise FileNotFoundError(f"Experiment ledger not found for run_id '{clean_id}': {path}")
+    return clean_id, root, resolved_state, path, _load_ledger(path, clean_id)
+
+
+def _ledger_metrics_snapshot(ledger: dict[str, Any]) -> dict[str, Any]:
+    return {
         "best_score": ledger["best_score"],
         "best_commit": ledger["best_commit"],
         "best_iteration": ledger["best_iteration"],
@@ -365,9 +385,7 @@ def close_experiment(
 
     with state_lock(resolved_state, "experiments"):
         if not path.is_file():
-            raise FileNotFoundError(
-                f"Experiment ledger not found for run_id '{clean_id}': {path}"
-            )
+            raise FileNotFoundError(f"Experiment ledger not found for run_id '{clean_id}': {path}")
         ledger = _load_ledger(path, clean_id)
         now = utc_now_iso()
         ledger["status"] = status
@@ -392,13 +410,7 @@ def get_experiment_status(
     repo: Path | None = None,
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
-    clean_id = validate_run_id(run_id)
-    root = resolve_repo_root(repo, require_git=False)
-    resolved_state = resolve_state_dir(root, state_dir)
-    path = _ledger_path(root, clean_id, state_dir=resolved_state)
-    if not path.is_file():
-        raise FileNotFoundError(f"Experiment ledger not found for run_id '{clean_id}': {path}")
-    ledger = _load_ledger(path, clean_id)
+    _clean_id, root, _resolved_state, path, ledger = _open_ledger(run_id, repo, state_dir)
     return {
         "ok": True,
         "run_id": ledger["run_id"],
@@ -410,14 +422,7 @@ def get_experiment_status(
         "direction": ledger["direction"],
         "plateau_threshold": ledger["plateau_threshold"],
         "total_iterations": len(ledger.get("iterations", [])),
-        "best_score": ledger["best_score"],
-        "best_commit": ledger["best_commit"],
-        "best_iteration": ledger["best_iteration"],
-        "consecutive_non_improving": ledger["consecutive_non_improving"],
-        "plateau_triggered": ledger["plateau_triggered"],
-        "recommended_escalation": ledger["recommended_escalation"],
-        "stalled_islands": ledger.get("stalled_islands", []),
-        "islands": ledger["islands"],
+        **_ledger_metrics_snapshot(ledger),
         "updated_at": ledger["updated_at"],
     }
 
@@ -471,14 +476,7 @@ def summarize_experiment(
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Produce a structured JSON + PR-ready Markdown leaderboard summary across all islands."""
-    clean_id = validate_run_id(run_id)
-    root = resolve_repo_root(repo, require_git=False)
-    resolved_state = resolve_state_dir(root, state_dir)
-    path = _ledger_path(root, clean_id, state_dir=resolved_state)
-    if not path.is_file():
-        raise FileNotFoundError(f"Experiment ledger not found for run_id '{clean_id}': {path}")
-
-    ledger = _load_ledger(path, clean_id)
+    _clean_id, _root, _resolved_state, _path, ledger = _open_ledger(run_id, repo, state_dir)
     direction = str(ledger.get("direction", "maximize"))
     iterations = list(ledger.get("iterations", []))
     islands = ledger.get("islands", {})
@@ -606,14 +604,7 @@ def compare_islands(
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Compare two islands in an experiment ledger and return delta, winner, and winning lineage."""
-    clean_id = validate_run_id(run_id)
-    root = resolve_repo_root(repo, require_git=False)
-    resolved_state = resolve_state_dir(root, state_dir)
-    path = _ledger_path(root, clean_id, state_dir=resolved_state)
-    if not path.is_file():
-        raise FileNotFoundError(f"Experiment ledger not found for run_id '{clean_id}': {path}")
-
-    ledger = _load_ledger(path, clean_id)
+    _clean_id, _root, _resolved_state, _path, ledger = _open_ledger(run_id, repo, state_dir)
     islands = ledger.get("islands", {})
     if island_a not in islands:
         raise ValueError(

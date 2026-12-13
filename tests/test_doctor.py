@@ -205,6 +205,81 @@ class TestDoctor(unittest.TestCase):
             self.assertFalse(bad_by_name["ambition_policy"]["ok"])
             self.assertFalse(bad_by_name["contract_dependencies"]["ok"])
 
+    def test_doctor_strict_locks_and_require_lock_enforcement(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            state = Path(tmp) / "state"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
+            (repo / "eval.py").write_text("print(1)\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "eval.py"], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "init"], check=True)
+            run_mallet("init", "--repo", str(repo), "--state-dir", str(state))
+
+            # 1. --strict-locks fails when 0 lockfiles exist
+            strict_empty = run_mallet(
+                "doctor", "--strict-locks", "--repo", str(repo), "--state-dir", str(state),
+                "--format", "json", check=False,
+            )
+            self.assertEqual(strict_empty.returncode, 1)
+            d_empty = json.loads(strict_empty.stdout)
+            self.assertFalse(d_empty["ok"])
+            empty_lock_check = {c["name"]: c for c in d_empty["checks"]}["active_locks"]
+            self.assertFalse(empty_lock_check["ok"])
+            self.assertIn("strict", empty_lock_check["detail"].lower())
+
+            # 2. --require-lock fails when named lock is missing
+            req_missing = run_mallet(
+                "doctor", "--require-lock", "eval-main", "--repo", str(repo), "--state-dir", str(state),
+                "--format", "json", check=False,
+            )
+            self.assertEqual(req_missing.returncode, 1)
+            d_miss = json.loads(req_missing.stdout)
+            self.assertFalse(d_miss["ok"])
+            self.assertEqual(d_miss["missing_locks"], ["eval-main"])
+            miss_check = {c["name"]: c for c in d_miss["checks"]}["active_locks"]
+            self.assertFalse(miss_check["ok"])
+            self.assertIn("eval-main", miss_check["detail"])
+
+            # 3. Create valid lock -> --strict-locks --require-lock eval-main passes
+            run_mallet(
+                "verify-lock", "create", "--run-id", "eval-main", "eval.py",
+                "--repo", str(repo), "--state-dir", str(state),
+            )
+            ok_proc = run_mallet(
+                "doctor", "--strict-locks", "--require-lock", "eval-main",
+                "--repo", str(repo), "--state-dir", str(state), "--format", "json",
+            )
+            d_ok = json.loads(ok_proc.stdout)
+            self.assertTrue(d_ok["ok"])
+            self.assertEqual(d_ok["active_locks"], 1)
+            self.assertEqual(d_ok["missing_locks"], [])
+            self.assertTrue({c["name"]: c for c in d_ok["checks"]}["active_locks"]["ok"])
+
+            # 4. Repeatable --require-lock with one missing lock fails
+            rep_miss = run_mallet(
+                "doctor", "--strict-locks", "--require-lock", "eval-main", "--require-lock", "missing-extra",
+                "--repo", str(repo), "--state-dir", str(state), "--format", "json", check=False,
+            )
+            self.assertEqual(rep_miss.returncode, 1)
+            d_rep = json.loads(rep_miss.stdout)
+            self.assertFalse(d_rep["ok"])
+            self.assertEqual(d_rep["missing_locks"], ["missing-extra"])
+
+            # 5. Tampering with locked file causes --strict-locks --require-lock eval-main to fail
+            (repo / "eval.py").write_text("print(999)\n", encoding="utf-8")
+            tampered = run_mallet(
+                "doctor", "--strict-locks", "--require-lock", "eval-main",
+                "--repo", str(repo), "--state-dir", str(state), "--format", "json", check=False,
+            )
+            self.assertEqual(tampered.returncode, 1)
+            d_tamp = json.loads(tampered.stdout)
+            self.assertFalse(d_tamp["ok"])
+            self.assertEqual(len(d_tamp["broken_locks"]), 1)
+            self.assertFalse({c["name"]: c for c in d_tamp["checks"]}["active_locks"]["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

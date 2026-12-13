@@ -56,54 +56,44 @@ STRATEGY_AREA_PRIORITY: dict[str, dict[str, int]] = {
     },
 }
 
+_BASE_PRESET: dict[str, Any] = {
+    "strategy": "balanced",
+    "min_impact_tier": "incremental",
+    "min_blast_radius": "file",
+    "require_campaign": False,
+    "require_quantified_north_star": False,
+    "allow_breaking_refactor": False,
+    "allow_public_api_break": False,
+    "allow_schema_migration": False,
+    "allow_new_dependencies": False,
+    "max_files_per_pr": 15,
+    "required_gates": ["tests"],
+    "min_churn_90d": 0,
+    "min_file_loc": 0,
+    "prioritize_lenses": ["bug-audit", "efficiency"],
+    "plateau_escalation_after": 3,
+    "max_consecutive_incremental": None,
+}
+
 AMBITION_PRESETS: dict[str, dict[str, Any]] = {
     "conservative": {
+        **_BASE_PRESET,
         "tier": "conservative",
-        "strategy": "balanced",
-        "min_impact_tier": "incremental",
-        "min_blast_radius": "file",
-        "require_campaign": False,
-        "require_quantified_north_star": False,
-        "allow_breaking_refactor": False,
-        "allow_public_api_break": False,
-        "allow_schema_migration": False,
-        "allow_new_dependencies": False,
         "max_files_per_pr": 5,
-        "required_gates": ["tests"],
-        "min_churn_90d": 0,
-        "min_file_loc": 0,
         "prioritize_lenses": ["bug-audit", "reliability", "security"],
-        "plateau_escalation_after": 3,
-        "max_consecutive_incremental": None,
     },
     "standard": {
+        **_BASE_PRESET,
         "tier": "standard",
-        "strategy": "balanced",
-        "min_impact_tier": "incremental",
-        "min_blast_radius": "file",
-        "require_campaign": False,
-        "require_quantified_north_star": False,
-        "allow_breaking_refactor": False,
-        "allow_public_api_break": False,
-        "allow_schema_migration": False,
-        "allow_new_dependencies": False,
-        "max_files_per_pr": 15,
-        "required_gates": ["tests"],
-        "min_churn_90d": 0,
-        "min_file_loc": 0,
-        "prioritize_lenses": ["bug-audit", "efficiency"],
-        "plateau_escalation_after": 3,
-        "max_consecutive_incremental": None,
     },
     "high": {
+        **_BASE_PRESET,
         "tier": "high",
-        "strategy": "balanced",
         "min_impact_tier": "major",
         "min_blast_radius": "subsystem",
         "require_campaign": True,
         "require_quantified_north_star": True,
         "allow_breaking_refactor": True,
-        "allow_public_api_break": False,
         "allow_schema_migration": True,
         "allow_new_dependencies": True,
         "max_files_per_pr": 40,
@@ -115,8 +105,8 @@ AMBITION_PRESETS: dict[str, dict[str, Any]] = {
         "max_consecutive_incremental": 3,
     },
     "moonshot": {
+        **_BASE_PRESET,
         "tier": "moonshot",
-        "strategy": "balanced",
         "min_impact_tier": "breakthrough",
         "min_blast_radius": "repo",
         "require_campaign": True,
@@ -466,6 +456,26 @@ def _build_override_dict(
     return out
 
 
+def _normalize_optional_tier(tier: str | None) -> str | None:
+    if tier is None:
+        return None
+    if not isinstance(tier, str):
+        raise ValueError(f"Unsupported ambition tier {tier!r}; expected one of {VALID_AMBITIONS}")
+    clean = tier.strip().lower()
+    if clean not in VALID_AMBITIONS:
+        raise ValueError(f"Unsupported ambition tier {tier!r}; expected one of {VALID_AMBITIONS}")
+    return clean
+
+
+def _prepare_config_path(repo: Path | None, state_dir: Path | None) -> tuple[Path, Path, Path]:
+    from .git_audit import resolve_repo_root, resolve_state_dir
+
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    resolved_state.mkdir(parents=True, exist_ok=True)
+    return root, resolved_state, resolved_state / "config.json"
+
+
 def set_ambition_policy(
     repo: Path | None = None,
     state_dir: Path | None = None,
@@ -489,15 +499,9 @@ def set_ambition_policy(
     reset_overrides: bool = False,
 ) -> dict[str, Any]:
     """Persist ambition tier and/or custom mechanical ambition_policy overrides in config.json."""
-    from .git_audit import atomic_write_json, load_config, resolve_repo_root, resolve_state_dir, state_lock
+    from .git_audit import atomic_write_json, load_config, state_lock
 
-    clean_tier: str | None = None
-    if tier is not None:
-        if not isinstance(tier, str):
-            raise ValueError(f"Unsupported ambition tier {tier!r}; expected one of {VALID_AMBITIONS}")
-        clean_tier = tier.strip().lower()
-        if clean_tier not in VALID_AMBITIONS:
-            raise ValueError(f"Unsupported ambition tier {tier!r}; expected one of {VALID_AMBITIONS}")
+    clean_tier = _normalize_optional_tier(tier)
 
     new_overrides = _build_override_dict(
         strategy=strategy,
@@ -518,10 +522,7 @@ def set_ambition_policy(
         max_consecutive_incremental=max_consecutive_incremental,
     )
 
-    root = resolve_repo_root(repo, require_git=False)
-    resolved_state = resolve_state_dir(root, state_dir)
-    resolved_state.mkdir(parents=True, exist_ok=True)
-    cfg_path = resolved_state / "config.json"
+    root, resolved_state, cfg_path = _prepare_config_path(repo, state_dir)
 
     with state_lock(resolved_state, "config"):
         cfg = load_config(root, state_dir=resolved_state)
@@ -561,7 +562,7 @@ def set_path_policy(
     **kwargs: Any,
 ) -> dict[str, Any]:
     """Create or update a glob-keyed path_policies overlay in config.json."""
-    from .git_audit import atomic_write_json, load_config, resolve_repo_root, resolve_state_dir, state_lock
+    from .git_audit import atomic_write_json, load_config, state_lock
 
     if not isinstance(pattern, str):
         raise ValueError("Path policy glob pattern must be a non-empty string.")
@@ -569,20 +570,10 @@ def set_path_policy(
     if not clean_pat or not _normalize_selector(clean_pat):
         raise ValueError("Path policy glob pattern must be non-empty.")
 
-    clean_tier: str | None = None
-    if tier is not None:
-        if not isinstance(tier, str):
-            raise ValueError(f"Unsupported ambition tier {tier!r}; expected one of {VALID_AMBITIONS}")
-        clean_tier = tier.strip().lower()
-        if clean_tier not in VALID_AMBITIONS:
-            raise ValueError(f"Unsupported ambition tier {tier!r}; expected one of {VALID_AMBITIONS}")
-
+    clean_tier = _normalize_optional_tier(tier)
     new_overrides = _build_override_dict(**kwargs)
 
-    root = resolve_repo_root(repo, require_git=False)
-    resolved_state = resolve_state_dir(root, state_dir)
-    resolved_state.mkdir(parents=True, exist_ok=True)
-    cfg_path = resolved_state / "config.json"
+    root, resolved_state, cfg_path = _prepare_config_path(repo, state_dir)
 
     with state_lock(resolved_state, "config"):
         cfg = load_config(root, state_dir=resolved_state)

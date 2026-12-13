@@ -225,22 +225,26 @@ def _record_audit_entries(
 
 def _collect_tree_state_manifests(
     repo: Path,
-    target_lens: str,
+    target_lens: str | None,
     state_dir: Path,
 ) -> list[tuple[str, dict[str, Any], str]]:
     """Load manifests from state_dir/audits/ and HEAD:.mallet/audits/ via single batched git cat-file."""
     found: dict[str, tuple[str, dict[str, Any], str]] = {}
+
+    def _matches_lens(data: dict[str, Any]) -> bool:
+        raw_lens = data.get("lens")
+        if not isinstance(raw_lens, str) or not raw_lens.strip():
+            return False
+        return target_lens is None or raw_lens.strip().lower() == target_lens
 
     audits_dir = state_dir / "audits"
     if audits_dir.is_dir():
         for mf in sorted(audits_dir.glob("*.json")):
             try:
                 data = json.loads(mf.read_text(encoding="utf-8"))
-            except (json.JSONDecodeError, OSError):
+            except (json.JSONDecodeError, OSError, UnicodeDecodeError):
                 continue
-            if not isinstance(data, dict):
-                continue
-            if str(data.get("lens", "")).strip().lower() != target_lens:
+            if not isinstance(data, dict) or not _matches_lens(data):
                 continue
             key = str(data.get("run_id") or mf.stem)
             found[key] = (_display_path(mf, repo), data, "state-dir")
@@ -265,9 +269,7 @@ def _collect_tree_state_manifests(
                     data = json.loads(raw_bytes.decode("utf-8", errors="replace"))
                 except json.JSONDecodeError:
                     continue
-                if not isinstance(data, dict):
-                    continue
-                if str(data.get("lens", "")).strip().lower() != target_lens:
+                if not isinstance(data, dict) or not _matches_lens(data):
                     continue
                 key = str(data.get("run_id") or Path(rel).stem)
                 if key not in found:
@@ -379,20 +381,34 @@ def compact_audits(
     audits_dir = resolved_state / "audits"
     target_lens = lens.strip().lower()
 
-    if not audits_dir.is_dir():
-        return {
+    def _compact_response(
+        compacted: bool,
+        source_manifests: int,
+        removed_manifests: list[str],
+        output_manifests: list[str],
+        files_count: int,
+        pruned_count: int,
+        max_lv: int | None = None,
+    ) -> dict[str, Any]:
+        res: dict[str, Any] = {
             "ok": True,
-            "compacted": False,
+            "compacted": compacted,
             "dry_run": dry_run,
             "prune_deleted": prune_deleted,
             "lens": lens,
-            "source_manifests": 0,
-            "removed_manifests": [],
-            "output_manifest": None,
-            "output_manifests": [],
-            "files_count": 0,
-            "pruned_deleted_count": 0,
+            "source_manifests": source_manifests,
+            "removed_manifests": removed_manifests,
+            "output_manifest": output_manifests[0] if output_manifests else None,
+            "output_manifests": output_manifests,
+            "files_count": files_count,
+            "pruned_deleted_count": pruned_count,
         }
+        if max_lv is not None:
+            res["max_lens_version"] = max_lv
+        return res
+
+    if not audits_dir.is_dir():
+        return _compact_response(False, 0, [], [], 0, 0)
 
     head_blobs = list_tracked_blobs(root, ref="HEAD") if prune_deleted else None
 
@@ -407,19 +423,11 @@ def compact_audits(
                 matched.append((mf, data))
 
         if len(matched) == 0 or (len(matched) == 1 and not prune_deleted):
-            return {
-                "ok": True,
-                "compacted": False,
-                "dry_run": dry_run,
-                "prune_deleted": prune_deleted,
-                "lens": lens,
-                "source_manifests": len(matched),
-                "removed_manifests": [],
-                "output_manifest": _display_path(matched[0][0], root) if matched else None,
-                "output_manifests": [_display_path(matched[0][0], root)] if matched else [],
-                "files_count": len(_extract_manifest_files(matched[0][1])) if matched else 0,
-                "pruned_deleted_count": 0,
-            }
+            existing_out = [_display_path(matched[0][0], root)] if matched else []
+            return _compact_response(
+                False, len(matched), [], existing_out,
+                len(_extract_manifest_files(matched[0][1])) if matched else 0, 0,
+            )
 
         # Sort oldest -> newest so the most recent audit per path always wins (never drop a newer lower-version blob audit)
         matched.sort(key=lambda item: (str(item[1].get("created_at", "")), _parse_lens_version(item[1].get("lens_version", 1)), str(item[1].get("run_id", ""))))
@@ -484,20 +492,11 @@ def compact_audits(
                         _display_path(existing_by_lv[lv][0], root)
                         for lv in sorted(existing_by_lv.keys(), reverse=True)
                     ]
-                    return {
-                        "ok": True,
-                        "compacted": False,
-                        "dry_run": dry_run,
-                        "prune_deleted": prune_deleted,
-                        "lens": lens,
-                        "source_manifests": len(matched),
-                        "removed_manifests": [],
-                        "output_manifest": ordered_existing[0] if ordered_existing else None,
-                        "output_manifests": ordered_existing,
-                        "files_count": sum(len(b) for b in by_version.values()),
-                        "pruned_deleted_count": 0,
-                        "max_lens_version": max(by_version.keys()) if by_version else 1,
-                    }
+                    return _compact_response(
+                        False, len(matched), [], ordered_existing,
+                        sum(len(b) for b in by_version.values()), 0,
+                        max_lv=max(by_version.keys()) if by_version else 1,
+                    )
 
         output_specs: list[tuple[Path, dict[str, Any]]] = []
         total_files = 0
@@ -547,17 +546,6 @@ def compact_audits(
                 if old_path.resolve() not in written_resolved:
                     old_path.unlink(missing_ok=True)
 
-    return {
-        "ok": True,
-        "compacted": True,
-        "dry_run": dry_run,
-        "prune_deleted": prune_deleted,
-        "lens": lens,
-        "source_manifests": len(matched),
-        "removed_manifests": removed_paths,
-        "output_manifest": out_displays[0] if out_displays else None,
-        "output_manifests": out_displays,
-        "files_count": total_files,
-        "pruned_deleted_count": pruned_deleted_count,
-        "max_lens_version": max_lv,
-    }
+    return _compact_response(
+        True, len(matched), removed_paths, out_displays, total_files, pruned_deleted_count, max_lv=max_lv
+    )

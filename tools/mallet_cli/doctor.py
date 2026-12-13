@@ -19,7 +19,7 @@ from .ambition_policy import (
 )
 from .codeowners import load_codeowners
 from .git_audit import resolve_repo_root, resolve_state_dir, run_git
-from .verifier_guard import check_lock
+from .verifier_guard import check_all_locks
 
 OPTIONAL_TOOLCHAINS = ("gh", "lean", "lake", "kani", "tlc", "verus", "dafny")
 
@@ -34,6 +34,8 @@ def _nearest_existing_ancestor(path: Path) -> Path:
 def run_doctor(
     repo: Path | None = None,
     state_dir: Path | None = None,
+    strict_locks: bool = False,
+    required_locks: list[str] | None = None,
 ) -> dict[str, Any]:
     checks: list[dict[str, Any]] = []
     warnings: list[str] = []
@@ -306,31 +308,46 @@ def run_doctor(
         warnings.append(f"Failed to read CODEOWNERS: {exc}")
         checks.append({"name": "codeowners", "ok": True, "detail": f"unreadable ({exc})"})
 
-    # 6. Active verifier locks integrity check
-    locks_dir = resolved_state / "locks"
-    lock_files = sorted(locks_dir.glob("*.lock.json")) if locks_dir.is_dir() else []
-    active_locks = len(lock_files)
+    # 6. Active verifier locks integrity check (with optional strict & required lock enforcement)
+    lock_report = check_all_locks(
+        repo=root,
+        state_dir=resolved_state,
+        required_locks=required_locks,
+        strict=strict_locks,
+    )
+    active_locks = int(lock_report.get("checked_count", 0))
+    missing_locks: list[str] = list(lock_report.get("missing_locks", []))
     broken_locks: list[str] = []
-    for lf in lock_files:
-        try:
-            res = check_lock(lf, repo=root)
-            if not res["ok"]:
-                overall_ok = False
-                reasons = ", ".join(str(v.get("reason", "violation")) for v in res.get("violations", []))
-                broken_locks.append(f"{lf.name}: {reasons}")
-        except Exception as exc:
-            overall_ok = False
-            broken_locks.append(f"{lf.name}: {exc}")
+    for res in lock_report.get("results", []):
+        if not res.get("ok", False):
+            lf_name = Path(str(res.get("lockfile", "unknown"))).name
+            reasons = ", ".join(
+                str(v.get("reason") or v.get("error") or "violation")
+                for v in res.get("violations", [])
+            ) or "violation"
+            broken_locks.append(f"{lf_name}: {reasons}")
+
+    locks_ok = bool(lock_report.get("ok", False))
+    if not locks_ok:
+        overall_ok = False
+        detail_parts: list[str] = []
+        if missing_locks:
+            detail_parts.append(f"missing required lock(s): {', '.join(missing_locks)}")
+        if broken_locks:
+            detail_parts.append(f"{len(broken_locks)}/{active_locks} lockfile(s) failed: {'; '.join(broken_locks)}")
+        if not detail_parts:
+            detail_parts.append(
+                f"strict lock enforcement failed ({lock_report.get('reason', 'no_locks_found')}): 0 active lockfiles found"
+            )
+        locks_detail = "; ".join(detail_parts)
+    else:
+        locks_detail = f"{active_locks} active lockfile(s), all intact"
 
     checks.append(
         {
             "name": "active_locks",
-            "ok": len(broken_locks) == 0,
-            "detail": (
-                f"{active_locks} active lockfile(s), all intact"
-                if not broken_locks
-                else f"{len(broken_locks)}/{active_locks} lockfile(s) failed: {'; '.join(broken_locks)}"
-            ),
+            "ok": locks_ok,
+            "detail": locks_detail,
         }
     )
 
@@ -344,6 +361,7 @@ def run_doctor(
         "shallow_clone": is_shallow,
         "active_locks": active_locks,
         "broken_locks": broken_locks,
+        "missing_locks": missing_locks,
         "corrupt_state_files": corrupt_state_files,
         "checks": checks,
         "warnings": warnings,

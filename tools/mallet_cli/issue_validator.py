@@ -208,6 +208,43 @@ def _scan_existing_issues(
     return duplicates, semantic_overlaps
 
 
+def _resolve_effective_min_impact(
+    cfg: dict[str, Any],
+    policy: dict[str, Any],
+    min_impact_tier: str | None,
+) -> str:
+    effective = (
+        min_impact_tier
+        if min_impact_tier is not None
+        else str(cfg.get("min_impact_tier") or policy["min_impact_tier"] or "incremental")
+    ).strip().lower()
+    if effective not in _IMPACT_TIER_RANK:
+        raise ValueError(
+            f"Invalid min_impact_tier {effective!r}; expected one of {VALID_IMPACT_TIERS}."
+        )
+    return effective
+
+
+def _collect_conflict_errors(
+    fingerprint: str,
+    duplicates: list[str],
+    semantic_overlaps: list[dict[str, Any]],
+    pr_collisions: list[dict[str, Any]],
+) -> list[str]:
+    errs: list[str] = []
+    if duplicates:
+        errs.append(f"Duplicate fingerprint '{fingerprint}' found in: {', '.join(duplicates)}")
+    for ov in semantic_overlaps:
+        errs.append(
+            f"Semantic overlap with {ov['path']}: same lens '{ov['lens']}' "
+            f"and overlapping scope {ov['overlapping_scope']}"
+        )
+    for col in pr_collisions:
+        ref = col.get("url") or f"PR#{col.get('number')}"
+        errs.append(f"OPEN_PR_COLLISION with {ref}: overlapping files {col['overlapping_files']}")
+    return errs
+
+
 def validate_issue(
     issue_file: Path,
     repo: Path | None = None,
@@ -275,15 +312,7 @@ def validate_issue(
         errors.append(f"Invalid blast_radius {blast_radius!r}; expected one of {VALID_BLAST_RADII}.")
 
     policy = resolve_ambition_policy(cfg, paths=scope_files or None)
-    effective_min_impact = (
-        min_impact_tier
-        if min_impact_tier is not None
-        else str(cfg.get("min_impact_tier") or policy["min_impact_tier"] or "incremental")
-    ).strip().lower()
-    if effective_min_impact not in _IMPACT_TIER_RANK:
-        raise ValueError(
-            f"Invalid min_impact_tier {effective_min_impact!r}; expected one of {VALID_IMPACT_TIERS}."
-        )
+    effective_min_impact = _resolve_effective_min_impact(cfg, policy, min_impact_tier)
 
     too_marginal = False
     effective_issue_tier = impact_tier or "incremental"
@@ -320,24 +349,8 @@ def validate_issue(
         search_dirs=search_dirs,
         forge_json=forge_json,
     )
-    if duplicates:
-        errors.append(
-            f"Duplicate fingerprint '{fingerprint}' found in: {', '.join(duplicates)}"
-        )
-    if semantic_overlaps:
-        for ov in semantic_overlaps:
-            errors.append(
-                f"Semantic overlap with {ov['path']}: same lens '{ov['lens']}' "
-                f"and overlapping scope {ov['overlapping_scope']}"
-            )
-
     pr_collisions = _find_pr_collisions(scope_files, prs_json)
-    if pr_collisions:
-        for col in pr_collisions:
-            ref = col.get("url") or f"PR#{col.get('number')}"
-            errors.append(
-                f"OPEN_PR_COLLISION with {ref}: overlapping files {col['overlapping_files']}"
-            )
+    errors.extend(_collect_conflict_errors(fingerprint, duplicates, semantic_overlaps, pr_collisions))
 
     return {
         "valid": len(errors) == 0,
@@ -458,15 +471,7 @@ def create_issue(
     resolved_state = resolve_state_dir(root, state_dir)
     cfg = load_config(root, state_dir=resolved_state)
     policy = resolve_ambition_policy(cfg, paths=norm_scope or None)
-    effective_min_impact = (
-        min_impact_tier
-        if min_impact_tier is not None
-        else str(cfg.get("min_impact_tier") or policy["min_impact_tier"] or "incremental")
-    ).strip().lower()
-    if effective_min_impact not in _IMPACT_TIER_RANK:
-        raise ValueError(
-            f"Invalid min_impact_tier {effective_min_impact!r}; expected one of {VALID_IMPACT_TIERS}."
-        )
+    effective_min_impact = _resolve_effective_min_impact(cfg, policy, min_impact_tier)
 
     if output is not None:
         target_path = output.resolve()
@@ -538,17 +543,7 @@ def create_issue(
             duplicates = [str(target_path), *duplicates]
 
         pr_collisions = _find_pr_collisions(set(norm_scope), prs_json)
-        errors: list[str] = []
-        if duplicates:
-            errors.append(f"Duplicate fingerprint '{fingerprint}' found in: {', '.join(duplicates)}")
-        for ov in semantic_overlaps:
-            errors.append(
-                f"Semantic overlap with {ov['path']}: same lens '{ov['lens']}' "
-                f"and overlapping scope {ov['overlapping_scope']}"
-            )
-        for col in pr_collisions:
-            ref = col.get("url") or f"PR#{col.get('number')}"
-            errors.append(f"OPEN_PR_COLLISION with {ref}: overlapping files {col['overlapping_files']}")
+        errors = _collect_conflict_errors(fingerprint, duplicates, semantic_overlaps, pr_collisions)
 
         if errors:
             return {

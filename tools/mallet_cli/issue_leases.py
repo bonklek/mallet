@@ -250,6 +250,65 @@ def release_issue(
     }
 
 
+def _build_inspected_issue(
+    *,
+    source: str,
+    path_str: str,
+    abs_path: str | None,
+    fmt: str,
+    title: str,
+    fields: dict[str, Any],
+    priority: str,
+    impact_tier: str | None,
+    scope_files: set[str],
+    raw_status: str,
+    claim: dict[str, Any] | None,
+    top_pr_url: str | None,
+    prs: list[dict[str, Any]],
+    now: dt.datetime,
+    **extra: Any,
+) -> dict[str, Any]:
+    queue_state = _classify_queue_state(raw_status, claim, top_pr_url=top_pr_url, now=now)
+    pr_collisions = _find_pr_collisions_from_list(scope_files, prs)
+    open_pr_collision = bool(pr_collisions)
+    claimable = queue_state in ("unclaimed", "lease_expired") and not open_pr_collision
+    claimed_by = (
+        str(claim["claimed_by"]).strip()
+        if isinstance(claim, dict) and claim.get("claimed_by") and str(claim["claimed_by"]).strip()
+        else None
+    )
+    pr_url = (
+        str(claim["pr_url"]).strip()
+        if isinstance(claim, dict) and claim.get("pr_url") and str(claim["pr_url"]).strip()
+        else top_pr_url
+    )
+    rec: dict[str, Any] = {
+        "source": source,
+        "path": path_str,
+        "abs_path": abs_path,
+        "format": fmt,
+        "title": title,
+        "lens": _extract_scalar_str(fields.get("lens")),
+        "priority": priority,
+        "impact_tier": impact_tier,
+        "blast_radius": _extract_scalar_str(fields.get("blast_radius")).lower() or None,
+        "expected_reward": _extract_scalar_str(fields.get("expected_reward")) or None,
+        "campaign_id": _extract_scalar_str(fields.get("campaign_id")) or None,
+        "fingerprint": _extract_scalar_str(fields.get("fingerprint")),
+        "scope_files": sorted(scope_files),
+        "issue_status": raw_status,
+        "queue_state": queue_state,
+        "claimable": claimable,
+        "open_pr_collision": open_pr_collision,
+        "pr_collisions": pr_collisions,
+        "claimed_by": claimed_by,
+        "lease_expires_at": claim.get("lease_expires_at") if isinstance(claim, dict) else None,
+        "pr_url": pr_url,
+    }
+    rec.update(extra)
+    return rec
+
+
 def _inspect_local_issue(
     path: Path,
     root: Path,
@@ -280,50 +339,27 @@ def _inspect_local_issue(
         title = path.stem
         priority = ""
 
-    queue_state = _classify_queue_state(raw_status, claim, top_pr_url=top_pr_url, now=now)
-    pr_collisions = _find_pr_collisions_from_list(scope_files, prs)
-    open_pr_collision = bool(pr_collisions)
-    claimable = queue_state in ("unclaimed", "lease_expired") and not open_pr_collision
-
     try:
         rel_path = path.resolve().relative_to(root.resolve()).as_posix()
     except ValueError:
         rel_path = str(path.resolve())
 
-    claimed_by = (
-        str(claim["claimed_by"]).strip()
-        if isinstance(claim, dict) and claim.get("claimed_by") and str(claim["claimed_by"]).strip()
-        else None
+    return _build_inspected_issue(
+        source="local",
+        path_str=rel_path,
+        abs_path=str(path.resolve()),
+        fmt=fmt,
+        title=title,
+        fields=fields,
+        priority=priority,
+        impact_tier=_extract_scalar_str(fields.get("impact_tier")).lower() or None,
+        scope_files=scope_files,
+        raw_status=raw_status,
+        claim=claim,
+        top_pr_url=top_pr_url,
+        prs=prs,
+        now=now,
     )
-    pr_url = (
-        str(claim["pr_url"]).strip()
-        if isinstance(claim, dict) and claim.get("pr_url") and str(claim["pr_url"]).strip()
-        else top_pr_url
-    )
-
-    return {
-        "source": "local",
-        "path": rel_path,
-        "abs_path": str(path.resolve()),
-        "format": fmt,
-        "title": title,
-        "lens": _extract_scalar_str(fields.get("lens")),
-        "priority": priority,
-        "impact_tier": _extract_scalar_str(fields.get("impact_tier")).lower() or None,
-        "blast_radius": _extract_scalar_str(fields.get("blast_radius")).lower() or None,
-        "expected_reward": _extract_scalar_str(fields.get("expected_reward")) or None,
-        "campaign_id": _extract_scalar_str(fields.get("campaign_id")) or None,
-        "fingerprint": _extract_scalar_str(fields.get("fingerprint")),
-        "scope_files": sorted(scope_files),
-        "issue_status": raw_status,
-        "queue_state": queue_state,
-        "claimable": claimable,
-        "open_pr_collision": open_pr_collision,
-        "pr_collisions": pr_collisions,
-        "claimed_by": claimed_by,
-        "lease_expires_at": claim.get("lease_expires_at") if isinstance(claim, dict) else None,
-        "pr_url": pr_url,
-    }
 
 
 def _inspect_forge_issue(
@@ -347,52 +383,27 @@ def _inspect_forge_issue(
             except json.JSONDecodeError:
                 claim = None
 
-    raw_status = str(item.get("state") or item.get("status") or "open").strip().lower()
-    top_pr_url = str(item.get("pr_url") or "").strip() or None
-    queue_state = _classify_queue_state(raw_status, claim, top_pr_url=top_pr_url, now=now)
-    pr_collisions = _find_pr_collisions_from_list(scope_files, prs)
-    open_pr_collision = bool(pr_collisions)
-    claimable = queue_state in ("unclaimed", "lease_expired") and not open_pr_collision
-
-    claimed_by = (
-        str(claim["claimed_by"]).strip()
-        if isinstance(claim, dict) and claim.get("claimed_by") and str(claim["claimed_by"]).strip()
-        else None
-    )
-    pr_url = (
-        str(claim["pr_url"]).strip()
-        if isinstance(claim, dict) and claim.get("pr_url") and str(claim["pr_url"]).strip()
-        else top_pr_url
-    )
-
-    return {
-        "source": "forge",
-        "tracker": str(item.get("tracker") or "github"),
-        "path": ref,
-        "abs_path": None,
-        "number": item.get("number"),
-        "format": "forge",
-        "title": str(item.get("title") or ref),
-        "lens": _extract_scalar_str(fields.get("lens")),
-        "priority": _extract_scalar_str(fields.get("priority")).upper()
+    return _build_inspected_issue(
+        source="forge",
+        path_str=ref,
+        abs_path=None,
+        fmt="forge",
+        title=str(item.get("title") or ref),
+        fields=fields,
+        priority=_extract_scalar_str(fields.get("priority")).upper()
         or str(item.get("priority") or "").strip().upper(),
-        "impact_tier": _extract_scalar_str(fields.get("impact_tier")).lower()
+        impact_tier=_extract_scalar_str(fields.get("impact_tier")).lower()
         or str(item.get("impact_tier") or "").strip().lower()
         or None,
-        "blast_radius": _extract_scalar_str(fields.get("blast_radius")).lower() or None,
-        "expected_reward": _extract_scalar_str(fields.get("expected_reward")) or None,
-        "campaign_id": _extract_scalar_str(fields.get("campaign_id")) or None,
-        "fingerprint": _extract_scalar_str(fields.get("fingerprint")),
-        "scope_files": sorted(scope_files),
-        "issue_status": raw_status,
-        "queue_state": queue_state,
-        "claimable": claimable,
-        "open_pr_collision": open_pr_collision,
-        "pr_collisions": pr_collisions,
-        "claimed_by": claimed_by,
-        "lease_expires_at": claim.get("lease_expires_at") if isinstance(claim, dict) else None,
-        "pr_url": pr_url,
-    }
+        scope_files=scope_files,
+        raw_status=str(item.get("state") or item.get("status") or "open").strip().lower(),
+        claim=claim,
+        top_pr_url=str(item.get("pr_url") or "").strip() or None,
+        prs=prs,
+        now=now,
+        tracker=str(item.get("tracker") or "github"),
+        number=item.get("number"),
+    )
 
 
 def list_issues(

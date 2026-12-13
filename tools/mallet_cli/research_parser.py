@@ -343,14 +343,4 @@ def _snapshot_watched_file_hashes(
     return snapshots
 
 
-def _parse_iso_utc(raw: str) -> dt.datetime | None:
-    if not raw:
-        return None
-    try:
-        norm = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
-        parsed = dt.datetime.fromisoformat(norm)
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=dt.timezone.utc)
-        return parsed
-    except ValueError:
-        return None
+from .issue_parser import _parse_iso_utc

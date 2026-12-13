@@ -6,13 +6,13 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .audit_manifests import _collect_tree_state_manifests
 from .campaign import list_campaigns
 from .experiment_ledger import list_experiments
 from .git_audit import (
     GitError,
     _extract_manifest_files,
     _parse_lens_version,
-    batch_read_git_blobs,
     is_ignored,
     list_snapshot_blobs,
     load_config,
@@ -20,7 +20,6 @@ from .git_audit import (
     resolve_repo_root,
     resolve_snapshot,
     resolve_state_dir,
-    run_git,
     scan_repo,
 )
 from .issue_validator import check_issue_budget
@@ -28,51 +27,8 @@ from .research_dedup import check_stale_dead_ends, load_all_entries
 
 
 def _load_all_manifests(repo: Path, state_dir: Path) -> list[dict[str, Any]]:
-    found: dict[str, dict[str, Any]] = {}
-
-    audits_dir = state_dir / "audits"
-    if audits_dir.is_dir():
-        for mf in sorted(audits_dir.glob("*.json")):
-            try:
-                data = json.loads(mf.read_text(encoding="utf-8"))
-            except (json.JSONDecodeError, OSError, UnicodeDecodeError):
-                continue
-            if isinstance(data, dict) and isinstance(data.get("lens"), str) and data["lens"].strip():
-                key = str(data.get("run_id") or mf.stem)
-                found[key] = data
-
-    ls_proc = run_git(repo, ["ls-tree", "-r", "-z", "HEAD", "--", ".mallet/audits"], check=False)
-    if ls_proc.returncode == 0 and ls_proc.stdout:
-        rel_to_sha: list[tuple[str, str]] = []
-        for entry in ls_proc.stdout.split("\0"):
-            if not entry or "\t" not in entry:
-                continue
-            meta, rel = entry.split("\t", 1)
-            parts = meta.split()
-            if len(parts) >= 3 and parts[1] == "blob" and rel.endswith(".json"):
-                rel_to_sha.append((rel, parts[2]))
-        if rel_to_sha:
-            blob_map = batch_read_git_blobs(repo, [sha for _, sha in rel_to_sha])
-            for rel, sha in sorted(rel_to_sha):
-                raw_bytes = blob_map.get(sha)
-                if not raw_bytes:
-                    continue
-                try:
-                    data = json.loads(raw_bytes.decode("utf-8", errors="replace"))
-                except json.JSONDecodeError:
-                    continue
-                if isinstance(data, dict) and isinstance(data.get("lens"), str) and data["lens"].strip():
-                    key = str(data.get("run_id") or Path(rel).stem)
-                    found.setdefault(key, data)
-
-    manifests = list(found.values())
-    manifests.sort(
-        key=lambda m: (
-            str(m.get("created_at", "")),
-            _parse_lens_version(m.get("lens_version", 1)),
-            str(m.get("run_id", "")),
-        )
-    )
+    manifests = [data for _path, data, _src in _collect_tree_state_manifests(repo, None, state_dir)]
+    manifests.reverse()
     return manifests
 
 

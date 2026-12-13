@@ -130,26 +130,17 @@ def init_repo(
         detected_stack = _detect_stack_and_oracles(root, tracked_files, mallet_dir)
 
     config_path = mallet_dir / "config.json"
-    config_created = False
+    config_created = not config_path.exists()
     config_updated = False
-    if not config_path.exists():
-        cfg = dict(DEFAULT_CONFIG)
+    if config_created or detect or ambition is not None:
+        cfg = dict(DEFAULT_CONFIG) if config_created else load_config(root, state_dir=mallet_dir)
         if detected_stack is not None:
             cfg["default_lenses"] = list(detected_stack["recommended_lenses"])
             cfg["detected_stack"] = detected_stack
         if ambition is not None:
             cfg["default_ambition"] = ambition
         atomic_write_json(config_path, cfg)
-        config_created = True
-    elif detect or ambition is not None:
-        cfg = load_config(root, state_dir=mallet_dir)
-        if detected_stack is not None:
-            cfg["default_lenses"] = list(detected_stack["recommended_lenses"])
-            cfg["detected_stack"] = detected_stack
-        if ambition is not None:
-            cfg["default_ambition"] = ambition
-        atomic_write_json(config_path, cfg)
-        config_updated = True
+        config_updated = not config_created
 
     res: dict[str, Any] = {
         "repo": str(root),
