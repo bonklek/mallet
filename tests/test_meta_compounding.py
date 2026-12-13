@@ -445,6 +445,67 @@ class TestMetaCompounding(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compare_compounding(repo, before_ref="nonexistent-ref-xyz")
 
+    def test_recent_window_wrights_law_slope_and_edge_cases(self) -> None:
+        from mallet_cli.meta_telemetry import summarize_telemetry
+
+        # Edge cases: 0, 1, 2 events -> recent_slope_b is None
+        s0 = summarize_telemetry([])
+        self.assertIsNone(s0["recent_slope_b"])
+        self.assertEqual(s0["recent_window_size"], 0)
+
+        s1 = summarize_telemetry([{"verified_win": True, "first_pass": True, "wall_clock_sec": 100.0}])
+        self.assertIsNone(s1["recent_slope_b"])
+        self.assertEqual(s1["recent_window_size"], 1)
+
+        s2 = summarize_telemetry(
+            [
+                {"verified_win": True, "first_pass": True, "wall_clock_sec": 100.0},
+                {"verified_win": True, "first_pass": True, "wall_clock_sec": 80.0},
+            ]
+        )
+        self.assertIsNone(s2["recent_slope_b"])
+        self.assertEqual(s2["recent_window_size"], 2)
+
+        # Noisy/rising early events followed by 5 strongly improving recent verified wins
+        noisy_early = [
+            {"verified_win": True, "first_pass": True, "wall_clock_sec": 30.0},
+            {"verified_win": True, "first_pass": True, "wall_clock_sec": 90.0},
+            {"verified_win": True, "first_pass": True, "wall_clock_sec": 140.0},
+            {"verified_win": False, "first_pass": False, "wall_clock_sec": 500.0},
+        ]
+        improving_recent = [
+            {"verified_win": True, "first_pass": True, "wall_clock_sec": 160.0},
+            {"verified_win": True, "first_pass": True, "wall_clock_sec": 110.0},
+            {"verified_win": True, "first_pass": True, "wall_clock_sec": 75.0},
+            {"verified_win": True, "first_pass": True, "wall_clock_sec": 50.0},
+            {"verified_win": True, "first_pass": True, "wall_clock_sec": 30.0},
+        ]
+        summary = summarize_telemetry(noisy_early + improving_recent)
+        self.assertEqual(summary["recent_window_size"], 5)
+        self.assertIsNotNone(summary["recent_slope_b"])
+        self.assertGreater(summary["recent_slope_b"], 0.5)
+
+        # End-to-end via measure_compounding exposes recent_slope_b in both telemetry and wrights_law
+        with tempfile.TemporaryDirectory() as td:
+            repo = _init_git_repo(Path(td))
+            state_dir = Path(td) / "state"
+            init_repo(repo, state_dir=state_dir)
+            for idx, sec in enumerate([30.0, 90.0, 140.0, 160.0, 110.0, 75.0, 50.0, 30.0]):
+                record_telemetry_event(
+                    repo,
+                    campaign_id=f"camp-{idx}",
+                    lens="architecture",
+                    verified_win=True,
+                    first_pass=True,
+                    wall_clock_sec=sec,
+                    state_dir=state_dir,
+                )
+            res = measure_compounding(repo=repo, state_dir=state_dir)
+            self.assertEqual(res["telemetry"]["recent_window_size"], 5)
+            self.assertGreater(res["telemetry"]["recent_slope_b"], 0.5)
+            self.assertEqual(res["wrights_law"]["recent_window_size"], 5)
+            self.assertGreater(res["wrights_law"]["recent_slope_b"], 0.5)
+
 
 if __name__ == "__main__":
     unittest.main()

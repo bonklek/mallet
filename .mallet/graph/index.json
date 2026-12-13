@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "generated_at": "2026-12-13T16:06:23Z",
+  "generated_at": "2026-12-13T16:14:59Z",
   "repo": ".",
-  "file_count": 140,
-  "edge_count": 301,
-  "total_lines": 44505,
+  "file_count": 144,
+  "edge_count": 310,
+  "total_lines": 45772,
   "nodes": {
     "examples/audit-demo/src/__init__.py": {
       "path": "examples/audit-demo/src/__init__.py",
@@ -431,6 +431,45 @@
       "imports": [],
       "imported_by": [],
       "related_tests": []
+    },
+    "templates/lenses/mutation_oracle.py": {
+      "path": "templates/lenses/mutation_oracle.py",
+      "language": "python",
+      "is_test": false,
+      "line_count": 426,
+      "classes": [
+        "MutantSite"
+      ],
+      "functions": [
+        "_collect_mutant_sites",
+        "_apply_mutant",
+        "_select_sites",
+        "_build_shadow_workspace",
+        "_run_test_cmd",
+        "run_mutation_oracle",
+        "_render_text",
+        "build_parser",
+        "main"
+      ],
+      "raw_imports": [
+        "__future__",
+        "argparse",
+        "ast",
+        "copy",
+        "json",
+        "os",
+        "subprocess",
+        "sys",
+        "tempfile",
+        "dataclasses",
+        "pathlib",
+        "typing"
+      ],
+      "imports": [],
+      "imported_by": [],
+      "related_tests": [
+        "tests/test_mutation_oracle.py"
+      ]
     },
     "templates/lenses/prose_audit_oracle.py": {
       "path": "templates/lenses/prose_audit_oracle.py",
@@ -1504,7 +1543,7 @@
       "path": "tests/test_meta_compounding.py",
       "language": "python",
       "is_test": true,
-      "line_count": 450,
+      "line_count": 511,
       "classes": [
         "TestMetaCompounding"
       ],
@@ -1527,13 +1566,15 @@
         "mallet_cli.meta_compounding",
         "mallet_cli.research_dedup",
         "mallet_cli.verifier_guard",
-        "test_schemas"
+        "test_schemas",
+        "mallet_cli.meta_telemetry"
       ],
       "imports": [
         "tools/mallet_cli/campaign.py",
         "tools/mallet_cli/git_audit.py",
         "tools/mallet_cli/greenfield.py",
         "tools/mallet_cli/meta_compounding.py",
+        "tools/mallet_cli/meta_telemetry.py",
         "tools/mallet_cli/research_dedup.py",
         "tools/mallet_cli/verifier_guard.py"
       ],
@@ -1601,6 +1642,31 @@
       ],
       "related_tests": []
     },
+    "tests/test_mutation_oracle.py": {
+      "path": "tests/test_mutation_oracle.py",
+      "language": "python",
+      "is_test": true,
+      "line_count": 235,
+      "classes": [
+        "TestMutationOracle"
+      ],
+      "functions": [
+        "_sha256"
+      ],
+      "raw_imports": [
+        "__future__",
+        "hashlib",
+        "json",
+        "subprocess",
+        "sys",
+        "tempfile",
+        "unittest",
+        "pathlib"
+      ],
+      "imports": [],
+      "imported_by": [],
+      "related_tests": []
+    },
     "tests/test_next_action.py": {
       "path": "tests/test_next_action.py",
       "language": "python",
@@ -1659,11 +1725,44 @@
       "imported_by": [],
       "related_tests": []
     },
+    "tests/test_orchestrator_step.py": {
+      "path": "tests/test_orchestrator_step.py",
+      "language": "python",
+      "is_test": true,
+      "line_count": 260,
+      "classes": [
+        "TestOrchestratorStepAndDashboardMarkdown"
+      ],
+      "functions": [
+        "_run_mallet"
+      ],
+      "raw_imports": [
+        "__future__",
+        "json",
+        "subprocess",
+        "sys",
+        "tempfile",
+        "unittest",
+        "pathlib",
+        "mallet_cli.mcp_tools_orchestrator",
+        "mallet_cli.orchestrator",
+        "mallet_cli.orchestrator_step",
+        "mallet_cli.campaign"
+      ],
+      "imports": [
+        "tools/mallet_cli/campaign.py",
+        "tools/mallet_cli/mcp_tools_orchestrator.py",
+        "tools/mallet_cli/orchestrator.py",
+        "tools/mallet_cli/orchestrator_step.py"
+      ],
+      "imported_by": [],
+      "related_tests": []
+    },
     "tests/test_orchestrator_templates.py": {
       "path": "tests/test_orchestrator_templates.py",
       "language": "python",
       "is_test": true,
-      "line_count": 241,
+      "line_count": 257,
       "classes": [
         "TestOrchestratorTemplatesAndHistory"
       ],
@@ -2312,6 +2411,7 @@
         "tests/test_meta_compounding.py",
         "tests/test_next_action.py",
         "tests/test_orchestrator.py",
+        "tests/test_orchestrator_step.py",
         "tests/test_portfolio.py",
         "tests/test_report.py",
         "tests/test_report_dashboard.py",
@@ -2554,6 +2654,7 @@
         "tests/test_meta_compounding.py",
         "tests/test_next_action.py",
         "tests/test_orchestrator.py",
+        "tests/test_orchestrator_step.py",
         "tests/test_schemas.py",
         "tools/mallet_cli/cli_ops.py",
         "tools/mallet_cli/cli_parser.py",
@@ -2575,6 +2676,7 @@
         "tests/test_meta_compounding.py",
         "tests/test_next_action.py",
         "tests/test_orchestrator.py",
+        "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py",
         "tests/test_portfolio.py",
         "tests/test_report.py",
@@ -2686,6 +2788,7 @@
         "tools/mallet_cli/loop_profiler.py",
         "tools/mallet_cli/meta_compounding.py",
         "tools/mallet_cli/orchestrator.py",
+        "tools/mallet_cli/orchestrator_step.py",
         "tools/mallet_cli/orchestrator_templates.py",
         "tools/mallet_cli/playbooks.py",
         "tools/mallet_cli/portfolio.py",
@@ -3005,6 +3108,7 @@
       ],
       "related_tests": [
         "tests/test_dashboard.py",
+        "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py"
       ]
     },
@@ -3150,6 +3254,7 @@
         "tests/test_evolve.py",
         "tests/test_fuzz_parsers.py",
         "tests/test_mcp_server.py",
+        "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py"
       ]
     },
@@ -3323,6 +3428,7 @@
         "tools/mallet_cli/next_action.py",
         "tools/mallet_cli/next_action_helpers.py",
         "tools/mallet_cli/orchestrator.py",
+        "tools/mallet_cli/orchestrator_step.py",
         "tools/mallet_cli/orchestrator_templates.py",
         "tools/mallet_cli/playbooks.py",
         "tools/mallet_cli/portfolio.py",
@@ -3361,6 +3467,7 @@
         "tests/test_monorepo_feedback.py",
         "tests/test_next_action.py",
         "tests/test_orchestrator.py",
+        "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py",
         "tests/test_playbooks.py",
         "tests/test_portfolio.py",
@@ -3806,6 +3913,7 @@
       ],
       "related_tests": [
         "tests/test_kickoff.py",
+        "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py"
       ]
     },
@@ -4010,15 +4118,18 @@
         "tools/mallet_cli/evolve.py",
         "tools/mallet_cli/kickoff.py",
         "tools/mallet_cli/orchestrator.py",
+        "tools/mallet_cli/orchestrator_step.py",
         "tools/mallet_cli/orchestrator_templates.py",
         "tools/mallet_cli/portfolio.py",
         "tools/mallet_cli/resources.py"
       ],
       "imported_by": [
+        "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py",
         "tools/mallet_cli/mcp_tools_compounding.py"
       ],
       "related_tests": [
+        "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py"
       ]
     },
@@ -4076,6 +4187,7 @@
         "tests/test_meta_compounding.py",
         "tests/test_next_action.py",
         "tests/test_orchestrator.py",
+        "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py",
         "tests/test_portfolio.py",
         "tests/test_report.py",
@@ -4086,12 +4198,13 @@
       "path": "tools/mallet_cli/meta_telemetry.py",
       "language": "python",
       "is_test": false,
-      "line_count": 350,
+      "line_count": 387,
       "classes": [],
       "functions": [
         "_telemetry_path",
         "record_telemetry_event",
         "load_telemetry_events",
+        "_ols_wrights_slope",
         "_summarize_telemetry",
         "_fit_wrights_law",
         "_classify_s_curve"
@@ -4111,6 +4224,7 @@
         "tools/mallet_cli/git_audit.py"
       ],
       "imported_by": [
+        "tests/test_meta_compounding.py",
         "tools/mallet_cli/meta_compounding.py"
       ],
       "related_tests": [
@@ -4268,15 +4382,49 @@
       "imported_by": [
         "tests/test_dashboard.py",
         "tests/test_orchestrator.py",
+        "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py",
         "tools/mallet_cli/cli_compounding.py",
         "tools/mallet_cli/dashboard.py",
         "tools/mallet_cli/mcp_tools_orchestrator.py",
+        "tools/mallet_cli/orchestrator_step.py",
         "tools/mallet_cli/orchestrator_templates.py"
       ],
       "related_tests": [
         "tests/test_dashboard.py",
         "tests/test_orchestrator.py",
+        "tests/test_orchestrator_step.py",
+        "tests/test_orchestrator_templates.py"
+      ]
+    },
+    "tools/mallet_cli/orchestrator_step.py": {
+      "path": "tools/mallet_cli/orchestrator_step.py",
+      "language": "python",
+      "is_test": false,
+      "line_count": 208,
+      "classes": [],
+      "functions": [
+        "build_orchestrator_step",
+        "render_orchestrator_step_text"
+      ],
+      "raw_imports": [
+        "__future__",
+        "pathlib",
+        "typing",
+        ".git_audit",
+        ".orchestrator"
+      ],
+      "imports": [
+        "tools/mallet_cli/git_audit.py",
+        "tools/mallet_cli/orchestrator.py"
+      ],
+      "imported_by": [
+        "tests/test_orchestrator_step.py",
+        "tools/mallet_cli/cli_compounding.py",
+        "tools/mallet_cli/mcp_tools_orchestrator.py"
+      ],
+      "related_tests": [
+        "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py"
       ]
     },
@@ -4284,7 +4432,7 @@
       "path": "tools/mallet_cli/orchestrator_templates.py",
       "language": "python",
       "is_test": false,
-      "line_count": 273,
+      "line_count": 297,
       "classes": [],
       "functions": [
         "_goal_history_path",
@@ -4321,6 +4469,7 @@
         "tests/test_dashboard.py",
         "tests/test_kickoff.py",
         "tests/test_orchestrator.py",
+        "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py"
       ]
     },
@@ -4384,6 +4533,7 @@
         "tests/test_fuzz_parsers.py",
         "tests/test_loop_profiler.py",
         "tests/test_orchestrator.py",
+        "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py",
         "tests/test_playbooks.py",
         "tests/test_portfolio.py"
@@ -4429,6 +4579,7 @@
         "tests/test_dashboard.py",
         "tests/test_kickoff.py",
         "tests/test_orchestrator.py",
+        "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py",
         "tests/test_portfolio.py",
         "tests/test_report.py",
@@ -4813,6 +4964,7 @@
       "related_tests": [
         "tests/test_fuzz_parsers.py",
         "tests/test_kickoff.py",
+        "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py",
         "tests/test_resources.py"
       ]
