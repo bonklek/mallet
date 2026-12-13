@@ -621,6 +621,131 @@ class TestVerifierGuardExtra(unittest.TestCase):
                     f"Missing EMPTY_LOCK_CONTRACT diagnostic in {data}",
                 )
 
+    def test_path_traversal_and_identical_bytes_symlink_escape_rejected(self) -> None:
+        from mallet_cli.verifier_guard import sha256_file
+
+        mallet_bin = REPO_ROOT / "tools" / "mallet.py"
+        with tempfile.TemporaryDirectory() as outside_tmp:
+            outside_file = Path(outside_tmp) / "outside.txt"
+            verifier_bytes = (self.repo / "bench" / "verifier.sh").read_bytes()
+            outside_file.write_bytes(verifier_bytes)
+            outside_sha, outside_size = sha256_file(outside_file)
+
+            # 1. create_lock rejects out-of-repo relative traversal and absolute external paths
+            with self.assertRaises(ValueError):
+                create_lock(run_id="trav-create-1", files=[str(outside_file)], repo=self.repo)
+            with self.assertRaises(ValueError):
+                create_lock(run_id="trav-create-2", files=["../../outside.txt"], repo=self.repo)
+
+            # 2. Tampered lockfile with "../../outside.txt" or absolute path fails closed in check & check-all --strict
+            for case_name, bad_key in (
+                ("dotdot_traversal", "../../outside.txt"),
+                ("absolute_key", str(outside_file)),
+            ):
+                with self.subTest(case=case_name):
+                    ext_state = self.repo / f"state-{case_name}"
+                    locks_dir = ext_state / "locks"
+                    locks_dir.mkdir(parents=True, exist_ok=True)
+                    lockfile = locks_dir / "trav.lock.json"
+                    lockfile.write_text(
+                        json.dumps(
+                            {
+                                "version": 1,
+                                "algorithm": "sha256",
+                                "run_id": "trav",
+                                "repo_root": str(self.repo),
+                                "files": {bad_key: {"sha256": outside_sha, "size_bytes": outside_size}},
+                            }
+                        ),
+                        encoding="utf-8",
+                    )
+
+                    direct = check_lock(lockfile, repo=self.repo)
+                    self.assertFalse(direct["ok"])
+                    self.assertTrue(
+                        any(v.get("reason") == "PATH_TRAVERSAL" for v in direct["violations"]),
+                        f"Expected PATH_TRAVERSAL in {direct}",
+                    )
+
+                    proc = subprocess.run(
+                        [
+                            sys.executable,
+                            str(mallet_bin),
+                            "verify-lock",
+                            "check-all",
+                            "--strict",
+                            "--require-lock",
+                            "trav",
+                            "--repo",
+                            str(self.repo),
+                            "--state-dir",
+                            str(ext_state),
+                            "--format",
+                            "json",
+                        ],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertNotEqual(proc.returncode, 0)
+                    data = json.loads(proc.stdout)
+                    self.assertFalse(data["ok"])
+                    self.assertTrue(
+                        any(
+                            v.get("reason") == "PATH_TRAVERSAL"
+                            for res in data["results"]
+                            for v in res.get("violations", [])
+                        )
+                    )
+
+            # 3. Replacing a locked file with a symlink pointing outside repo_root MUST fail EVEN WITH IDENTICAL BYTES
+            ext_state_sym = self.repo / "state-sym-same-bytes"
+            lock_res = create_lock(
+                run_id="sym-same",
+                files=["bench/verifier.sh"],
+                repo=self.repo,
+                state_dir=ext_state_sym,
+            )
+            lockfile_sym = Path(lock_res["lockfile_abs"])
+            self.assertTrue(check_lock(lockfile_sym, repo=self.repo)["ok"])
+
+            verifier = self.repo / "bench" / "verifier.sh"
+            verifier.unlink()
+            verifier.symlink_to(outside_file)  # exact same bytes & sha256!
+
+            res_sym = check_lock(lockfile_sym, repo=self.repo)
+            self.assertFalse(res_sym["ok"])
+            self.assertTrue(
+                any(
+                    v.get("path") == "bench/verifier.sh" and v.get("reason") == "symlink_escape"
+                    for v in res_sym["violations"]
+                ),
+                f"Expected symlink_escape even with identical bytes, got: {res_sym}",
+            )
+
+            proc_sym = subprocess.run(
+                [
+                    sys.executable,
+                    str(mallet_bin),
+                    "verify-lock",
+                    "check-all",
+                    "--strict",
+                    "--require-lock",
+                    "sym-same",
+                    "--repo",
+                    str(self.repo),
+                    "--state-dir",
+                    str(ext_state_sym),
+                    "--format",
+                    "json",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc_sym.returncode, 0)
+            self.assertFalse(json.loads(proc_sym.stdout)["ok"])
+
     def test_paired_interleaved_compare_defeats_thermal_drift(self) -> None:
         # +50% linear thermal drift across 6 trials, with a consistent 5% per-trial speedup
         base_samples = [100.0, 110.0, 120.0, 130.0, 140.0, 150.0]

@@ -110,15 +110,14 @@ def create_lock(
     for raw in files:
         p = Path(raw)
         unres_path = p if p.is_absolute() else (root / p)
-        if unres_path.is_symlink() and not _is_within_root(unres_path.resolve(), root):
-            raise ValueError(f"Verifier file symlink escapes repository root: {raw}")
         abs_path = unres_path.resolve()
+        if not _is_within_root(abs_path, root):
+            if unres_path.is_symlink():
+                raise ValueError(f"Verifier file symlink escapes repository root: {raw}")
+            raise ValueError(f"Verifier file path escapes repository root: {raw}")
         if not abs_path.is_file():
             raise FileNotFoundError(f"Verifier file not found: {raw}")
-        try:
-            key = abs_path.relative_to(root).as_posix()
-        except ValueError:
-            key = str(abs_path)
+        key = abs_path.relative_to(root).as_posix()
         hex_digest, size_bytes = sha256_file(abs_path)
         locked[key] = {
             "sha256": hex_digest,
@@ -383,14 +382,33 @@ def check_lock(
                 }
             )
             continue
+        if not isinstance(rel_key, str) or not rel_key.strip():
+            violations.append(
+                {
+                    "path": str(rel_key),
+                    "reason": "PATH_TRAVERSAL",
+                    "message": "Locked file key must be a non-empty repo-relative path.",
+                }
+            )
+            continue
         target = Path(rel_key)
-        abs_target = target if target.is_absolute() else (base_root / target)
-        if abs_target.is_symlink() and not _is_within_root(abs_target.resolve(), base_root):
+        if target.is_absolute() or ".." in target.parts:
+            violations.append(
+                {
+                    "path": rel_key,
+                    "reason": "PATH_TRAVERSAL",
+                    "message": f"Locked file key {rel_key!r} must be a repo-relative path without '..' traversal.",
+                }
+            )
+            continue
+        abs_target = base_root / target
+        resolved_target = abs_target.resolve()
+        if not _is_within_root(resolved_target, base_root):
             violations.append(
                 {
                     "path": rel_key,
                     "reason": "symlink_escape",
-                    "target": str(abs_target.resolve()),
+                    "target": str(resolved_target),
                 }
             )
             continue
