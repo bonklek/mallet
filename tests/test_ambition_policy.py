@@ -304,14 +304,15 @@ class TestAmbitionPolicyControlPlane(unittest.TestCase):
 
         # 1. Verify preset defaults across all 4 tiers
         expected = {
-            "conservative": (False, 0.0),
-            "standard": (False, 0.05),
-            "high": (True, 0.15),
-            "moonshot": (True, 0.35),
+            "conservative": (False, 0.0, 0.0),
+            "standard": (False, 0.05, 0.05),
+            "high": (True, 0.15, 0.15),
+            "moonshot": (True, 0.35, 0.25),
         }
-        for tier, (exp_allow, exp_ratio) in expected.items():
+        for tier, (exp_allow, exp_ratio, exp_comp) in expected.items():
             self.assertIs(AMBITION_PRESETS[tier]["allow_greenfield"], exp_allow)
             self.assertEqual(AMBITION_PRESETS[tier]["exploration_ratio"], exp_ratio)
+            self.assertEqual(AMBITION_PRESETS[tier]["compounding_ratio"], exp_comp)
 
         # 2. Valid set_ambition_policy and set_path_policy overrides persist cleanly
         res_set = set_ambition_policy(
@@ -320,9 +321,11 @@ class TestAmbitionPolicyControlPlane(unittest.TestCase):
             tier="standard",
             allow_greenfield=True,
             exploration_ratio=0.25,
+            compounding_ratio=0.2,
         )
         self.assertTrue(res_set["effective_policy"]["allow_greenfield"])
         self.assertEqual(res_set["effective_policy"]["exploration_ratio"], 0.25)
+        self.assertEqual(res_set["effective_policy"]["compounding_ratio"], 0.2)
 
         res_path = set_path_policy(
             "src/**",
@@ -330,9 +333,11 @@ class TestAmbitionPolicyControlPlane(unittest.TestCase):
             state_dir=self.state,
             allow_greenfield=False,
             exploration_ratio=0.0,
+            compounding_ratio=0.3,
         )
         self.assertFalse(res_path["effective_policy"]["allow_greenfield"])
         self.assertEqual(res_path["effective_policy"]["exploration_ratio"], 0.0)
+        self.assertEqual(res_path["effective_policy"]["compounding_ratio"], 0.3)
 
         # 3. Invalid bounds (-0.1, 1.5, True, False, NaN, Inf) and non-bool allow_greenfield rejected
         cfg_path = self.state / "config.json"
@@ -343,6 +348,12 @@ class TestAmbitionPolicyControlPlane(unittest.TestCase):
                     repo=self.repo,
                     state_dir=self.state,
                     exploration_ratio=bad_ratio,  # type: ignore[arg-type]
+                )
+            with self.assertRaises(ValueError, msg=f"Expected ValueError for compounding_ratio={bad_ratio!r}"):
+                set_ambition_policy(
+                    repo=self.repo,
+                    state_dir=self.state,
+                    compounding_ratio=bad_ratio,  # type: ignore[arg-type]
                 )
         for bad_allow in (1, 0, "true"):
             with self.assertRaises(ValueError, msg=f"Expected ValueError for allow_greenfield={bad_allow!r}"):
@@ -359,12 +370,15 @@ class TestAmbitionPolicyControlPlane(unittest.TestCase):
             "ambition_policy": {
                 "allow_greenfield": "no",
                 "exploration_ratio": True,
+                "compounding_ratio": 1.5,
             },
         }
         explained = explain_ambition_policy(poisoned)
         self.assertTrue(explained["effective_policy"]["allow_greenfield"])
         self.assertEqual(explained["effective_policy"]["exploration_ratio"], 0.15)
+        self.assertEqual(explained["effective_policy"]["compounding_ratio"], 0.15)
         self.assertEqual(explained["sources"]["exploration_ratio"], "preset:high")
+        self.assertEqual(explained["sources"]["compounding_ratio"], "preset:high")
 
 
 if __name__ == "__main__":

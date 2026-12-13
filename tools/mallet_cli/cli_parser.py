@@ -131,6 +131,12 @@ def _add_policy_knob_args(target_parser: argparse.ArgumentParser) -> None:
         default=None,
         help="Share of cycles reserved for orthogonal greenfield discovery (0.0 to 1.0).",
     )
+    target_parser.add_argument(
+        "--compounding-ratio",
+        type=float,
+        default=None,
+        help="Share of cycles reserved for second-order meta-compounding (0.0 to 1.0).",
+    )
     target_parser.add_argument("--required-gates", nargs="+", default=None, help="Required verification gates (e.g. tests verify_lock benchmark_delta).")
     target_parser.add_argument("--prioritize-lenses", nargs="+", default=None, help="Ordered default lens priority queue.")
 
@@ -582,5 +588,30 @@ def build_parser() -> argparse.ArgumentParser:
     p_gf_rej.add_argument("--opportunity-id", "--id", dest="opportunity_id", required=True, help="Greenfield proposal ID to reject.")
     p_gf_rej.add_argument("--reason", required=True, help="Concrete rejection rationale.")
     _add_common_state_args(p_gf_rej)
+
+    # mallet meta
+    p_meta = subparsers.add_parser(
+        "meta",
+        help="Measure second-order improvement acceleration (d2Q/dt2), rework rate, and compounding leverage.",
+    )
+    meta_sub = p_meta.add_subparsers(dest="meta_cmd", required=True)
+
+    p_meta_meas = meta_sub.add_parser(
+        "measure",
+        help="Compute rolling-window verified throughput, rework rate, knowledge density, and S-curve trajectory.",
+    )
+    p_meta_meas.add_argument(
+        "--window-commits",
+        type=int,
+        default=20,
+        help="Commits per rolling comparison window (default: 20).",
+    )
+    p_meta_meas.add_argument(
+        "--rework-window-hours",
+        type=float,
+        default=48.0,
+        help="Hours within which same-file fix/revert commits count as rework (default: 48).",
+    )
+    _add_common_state_args(p_meta_meas)
 
     return parser

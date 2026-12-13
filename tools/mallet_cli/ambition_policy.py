@@ -69,6 +69,7 @@ _BASE_PRESET: dict[str, Any] = {
     "allow_new_dependencies": False,
     "allow_greenfield": False,
     "exploration_ratio": 0.05,
+    "compounding_ratio": 0.05,
     "max_files_per_pr": 15,
     "required_gates": ["tests"],
     "min_churn_90d": 0,
@@ -84,6 +85,7 @@ AMBITION_PRESETS: dict[str, dict[str, Any]] = {
         "tier": "conservative",
         "allow_greenfield": False,
         "exploration_ratio": 0.0,
+        "compounding_ratio": 0.0,
         "max_files_per_pr": 5,
         "prioritize_lenses": ["bug-audit", "reliability", "security"],
     },
@@ -92,6 +94,7 @@ AMBITION_PRESETS: dict[str, dict[str, Any]] = {
         "tier": "standard",
         "allow_greenfield": False,
         "exploration_ratio": 0.05,
+        "compounding_ratio": 0.05,
     },
     "high": {
         **_BASE_PRESET,
@@ -105,6 +108,7 @@ AMBITION_PRESETS: dict[str, dict[str, Any]] = {
         "allow_new_dependencies": True,
         "allow_greenfield": True,
         "exploration_ratio": 0.15,
+        "compounding_ratio": 0.15,
         "max_files_per_pr": 40,
         "required_gates": ["tests", "verify_lock"],
         "min_churn_90d": 2,
@@ -126,6 +130,7 @@ AMBITION_PRESETS: dict[str, dict[str, Any]] = {
         "allow_new_dependencies": True,
         "allow_greenfield": True,
         "exploration_ratio": 0.35,
+        "compounding_ratio": 0.25,
         "max_files_per_pr": None,
         "required_gates": ["tests", "verify_lock", "benchmark_delta"],
         "min_churn_90d": 5,
@@ -272,11 +277,12 @@ def _apply_policy_overrides(
         if isinstance(overrides.get(bool_key), bool):
             policy[bool_key] = overrides[bool_key]
             sources[bool_key] = source_label
-    if "exploration_ratio" in overrides:
-        val = overrides["exploration_ratio"]
-        if _is_valid_exploration_ratio(val):
-            policy["exploration_ratio"] = float(val)
-            sources["exploration_ratio"] = source_label
+    for ratio_key in ("exploration_ratio", "compounding_ratio"):
+        if ratio_key in overrides:
+            val = overrides[ratio_key]
+            if _is_valid_exploration_ratio(val):
+                policy[ratio_key] = float(val)
+                sources[ratio_key] = source_label
     for int_key in ("min_churn_90d", "min_file_loc"):
         val = overrides.get(int_key)
         if _is_strict_int(val) and val >= 0:
@@ -410,6 +416,7 @@ def _build_override_dict(
     allow_new_dependencies: bool | None = None,
     allow_greenfield: bool | None = None,
     exploration_ratio: float | None = None,
+    compounding_ratio: float | None = None,
     max_files_per_pr: int | None = None,
     required_gates: list[str] | None = None,
     min_churn_90d: int | None = None,
@@ -447,12 +454,16 @@ def _build_override_dict(
             if not isinstance(val, bool):
                 raise ValueError(f"{key} must be a boolean, got {val!r}")
             out[key] = val
-    if exploration_ratio is not None:
-        if not _is_valid_exploration_ratio(exploration_ratio):
-            raise ValueError(
-                f"exploration_ratio must be a finite number in [0.0, 1.0], got {exploration_ratio!r}"
-            )
-        out["exploration_ratio"] = float(exploration_ratio)
+    for ratio_key, ratio_val in (
+        ("exploration_ratio", exploration_ratio),
+        ("compounding_ratio", compounding_ratio),
+    ):
+        if ratio_val is not None:
+            if not _is_valid_exploration_ratio(ratio_val):
+                raise ValueError(
+                    f"{ratio_key} must be a finite number in [0.0, 1.0], got {ratio_val!r}"
+                )
+            out[ratio_key] = float(ratio_val)
     if max_files_per_pr is not None:
         if not _is_strict_int(max_files_per_pr) or max_files_per_pr < 1:
             raise ValueError(f"max_files_per_pr must be an integer >= 1, got {max_files_per_pr!r}")
@@ -526,6 +537,7 @@ def set_ambition_policy(
     allow_new_dependencies: bool | None = None,
     allow_greenfield: bool | None = None,
     exploration_ratio: float | None = None,
+    compounding_ratio: float | None = None,
     max_files_per_pr: int | None = None,
     required_gates: list[str] | None = None,
     min_churn_90d: int | None = None,
@@ -552,6 +564,7 @@ def set_ambition_policy(
         allow_new_dependencies=allow_new_dependencies,
         allow_greenfield=allow_greenfield,
         exploration_ratio=exploration_ratio,
+        compounding_ratio=compounding_ratio,
         max_files_per_pr=max_files_per_pr,
         required_gates=required_gates,
         min_churn_90d=min_churn_90d,
