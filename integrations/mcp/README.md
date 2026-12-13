@@ -31,12 +31,12 @@ If you have not installed `mallet` with `pip install -e <mallet>`, point directl
 
 For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE_DIR` under `"env"`.
 
-## Exposed Tools (12 Tools: Read, Plan, Verify, and State Mutation)
+## Exposed Tools (13 Tools: Read, Plan, Verify, and State Mutation)
 
 | Tool | Purpose | Key Parameters |
 |---|---|---|
 | `mallet_next` | Route the next bounded action under the active policy. | `repo`, `state_dir`, `lens`, `ambition`, `strategy`, `snapshot`, `paths`, `owners` |
-| `mallet_autocritique` | Surface structural high-leverage AREAS and policy telemetry. | `repo`, `state_dir`, `ambition`, `strategy`, `snapshot`, `paths`, `owners` |
+| `mallet_autocritique` | Surface structural high-leverage AREAS and policy telemetry. | `repo`, `state_dir`, `ambition`, `strategy`, `snapshot`, `paths`, `owners`, `separate_test_coupling` |
 | `mallet_greenfield_scan` | Scan repository negative space for orthogonal capability proposals. | `repo`, `state_dir`, `snapshot` |
 | `mallet_status` | Inspect cross-lens coverage, research, locks, experiments, and issue budget. | `repo`, `state_dir`, `snapshot` |
 | `mallet_doctor` | Verify Python, git, config schema, state integrity, and locks. | `repo`, `state_dir`, `strict_locks`, `required_locks` |
@@ -47,6 +47,7 @@ For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE
 | `mallet_campaign_status` | Return campaign progress summary and next pending milestone. | `repo`, `state_dir`, `campaign_id` |
 | `mallet_campaign_update_milestone` | Update a campaign milestone status, outcome, and PR URL. | `repo`, `state_dir`, `campaign_id`, `index`, `status`, `outcome`, `pr_url` |
 | `mallet_greenfield_propose` | Record a falsifiable greenfield proposal with spike and kill criteria. | `repo`, `state_dir`, `opportunity_id`, `title`, `archetype`, `why_absent`, `orthogonal_to`, `user_value_hypothesis`, `validation_spike`, `kill_criteria`, `target_lenses` |
+| `mallet_meta_measure` | Measure second-order compounding acceleration, rework rate, and leverage opportunities. | `repo`, `state_dir`, `window_commits`, `rework_window_hours` |
 
 ## Transport Notes
 

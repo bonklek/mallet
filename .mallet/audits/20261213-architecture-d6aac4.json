@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "run_id": "20261213-architecture-d6aac4",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T02:05:14Z",
+  "head_commit": "4db9e8276c87a4b5acaa2a3d2a7b061142bb06cf",
+  "files": {
+    ".mallet/config.json": "88653036700a5ec37b06ed33294e86ed7d7d0412",
+    "tools/mallet_cli/mcp_server.py": "951ec85bac14d8d5989c4b61369d25af0b997992",
+    "tools/mallet_cli/meta_compounding.py": "01ae5301bf6ac4d0cf23947dbf4c2c47a9d9d28c"
+  },
+  "findings_summary": "Added squash-merge verified_wins in meta_compounding, 13th MCP tool mallet_meta_measure + separate_test_coupling ([P2]), and doubled Mallet knowledge substrate"
+}

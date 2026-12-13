@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "security/verifier-lock-confinement",
+  "domain": "security",
+  "slug": "verifier-lock-confinement",
+  "title": "Fail-Closed Verifier Lock Confinement (Empty Contracts, Traversal & Symlinks)",
+  "status": "applied",
+  "summary": "Verifier lock checks must reject empty files maps (EMPTY_LOCK_CONTRACT), relative .. path traversal, and out-of-repo symlinks even when the external target has identical bytes, before hashing any file contents.",
+  "applicability_tags": [
+    "security",
+    "verify-lock",
+    "confinement",
+    "symlinks",
+    "path-traversal"
+  ],
+  "aliases": [
+    "security/empty-lock-contract",
+    "security/lock-symlink-escape"
+  ],
+  "sources": [
+    "tools/mallet_cli/verifier_guard.py"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-13T02:03:12Z",
+      "summary": "Hardened verify-lock check and check-all --strict with regression tests catching empty contracts (EMPTY_LOCK_CONTRACT), ../../outside.txt traversal, and identical-bytes out-of-repo symlinks.",
+      "source": "tools/mallet_cli/verifier_guard.py",
+      "commit_sha": "4db9e82"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-13T02:03:12Z",
+      "approach": "Hash locked paths directly via Path(repo / rel).read_bytes() without checking empty maps, .. segments, or symlink resolution",
+      "reason": "Empty lock contracts passed vacuously, .. segments escaped repo_root, and symlinks pointing to identical-bytes external files bypassed SHA-256 verification.",
+      "tested_at_commit": "4db9e82",
+      "invalidated_when": {
+        "files_changed": [
+          "tools/mallet_cli/verifier_guard.py",
+          "tests/test_verifier_guard_extra.py"
+        ],
+        "condition": "Lock verification runs inside an OS-enforced read-only mount namespace"
+      },
+      "status": "active",
+      "watched_file_hashes": {
+        "tools/mallet_cli/verifier_guard.py": "9ba3197b3ace7328358941649786e9993793d97f499b1f94b15f05f2a6786a9c",
+        "tests/test_verifier_guard_extra.py": "da1a7c5286452e5b7b76ec8fd99ffc09b73d9c89c71b9d97ce3c110fffe9b941"
+      },
+      "commit_sha": "4db9e82",
+      "lens": "security"
+    }
+  ],
+  "supersedes": null,
+  "linked_issues": [],
+  "created_at": "2026-12-13T02:03:12Z",
+  "updated_at": "2026-12-13T02:03:12Z"
+}

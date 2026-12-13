@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "greenfield/negative-space-vs-autocritique",
+  "domain": "greenfield",
+  "slug": "negative-space-vs-autocritique",
+  "title": "Negative-Space Greenfield Discovery vs. Existing-Code Autocritique",
+  "status": "applied",
+  "summary": "Structural code profilers only analyze existing files and churn, so they cannot discover absent orthogonal capabilities such as native MCP servers or interactive dashboards; pairing negative-space archetype scanning with falsifiable 1-PR spikes and kill criteria prevents feature wishlists.",
+  "applicability_tags": [
+    "greenfield",
+    "exploration",
+    "autocritique",
+    "discovery",
+    "spikes"
+  ],
+  "aliases": [
+    "greenfield/explore-vs-exploit",
+    "discovery/negative-space"
+  ],
+  "sources": [
+    "tools/mallet_cli/greenfield.py"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-13T02:03:12Z",
+      "summary": "mallet greenfield scan surfaced absent MCP server and interactive dashboard capabilities on mallet itself, each validated via 1-PR spikes and promoted into verified campaigns.",
+      "source": "tools/mallet_cli/greenfield.py",
+      "commit_sha": "4db9e82"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-13T02:03:12Z",
+      "approach": "Rely solely on file-churn autocritique or ungrounded brainstorm wishlists to generate new product capabilities",
+      "reason": "File-churn profilers only see existing files (exploitation), while ungrounded wishlists lack falsifiable 1-PR validation spikes and kill criteria.",
+      "tested_at_commit": "4db9e82",
+      "invalidated_when": {
+        "files_changed": [
+          "tools/mallet_cli/greenfield.py",
+          "skills/mallet-greenfield/SKILL.md"
+        ],
+        "condition": "Autocritique natively merges negative-space archetype discovery with falsifiable spike gates"
+      },
+      "status": "active",
+      "watched_file_hashes": {
+        "tools/mallet_cli/greenfield.py": "51a211dd388a44f3304f03fcfa4d5ae332856c0f5a25f482e594b3875c98f4c6",
+        "skills/mallet-greenfield/SKILL.md": "bf29330f4feae1e2627505c48afcaa5bf00b3254f793b43bc1161e019615e5b1"
+      },
+      "commit_sha": "4db9e82",
+      "lens": "greenfield"
+    }
+  ],
+  "supersedes": null,
+  "linked_issues": [],
+  "created_at": "2026-12-13T02:03:12Z",
+  "updated_at": "2026-12-13T02:03:12Z"
+}
