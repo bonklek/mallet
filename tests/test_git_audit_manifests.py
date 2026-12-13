@@ -202,6 +202,111 @@ class TestGitAuditManifests(unittest.TestCase):
         self.assertNotIn("src/auth.py", [f["path"] for f in scan["files"]])
         self.assertEqual(scan["summary"]["up_to_date"], 1)
 
+    def test_audit_compact_preserves_contract_blobs_and_is_idempotent(self) -> None:
+        run_mallet("init", "--repo", str(self.repo))
+        cfg_path = self.repo / ".mallet" / "config.json"
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        cfg["contract_dependencies"] = [
+            {
+                "name": "utils-to-auth",
+                "contracts": ["src/utils.py"],
+                "dependents": ["src/auth.py", "src/billing.py"],
+                "lenses": ["bug-audit"],
+            }
+        ]
+        cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+        # Record 2 v1 manifests and 1 v2 manifest with contract_blobs
+        run_mallet(
+            "record-audit", "--lens", "bug-audit", "--lens-version", "1",
+            "--files", "src/auth.py", "--run-id", "c-v1-a", "--repo", str(self.repo),
+        )
+        run_mallet(
+            "record-audit", "--lens", "bug-audit", "--lens-version", "1",
+            "--files", "src/utils.py", "--run-id", "c-v1-b", "--repo", str(self.repo),
+        )
+        run_mallet(
+            "record-audit", "--lens", "bug-audit", "--lens-version", "2",
+            "--files", "src/billing.py", "--run-id", "c-v2-a", "--repo", str(self.repo),
+        )
+
+        # First compaction collapses 3 manifests into 2 (v2 + v1) and MUST preserve contract_blobs
+        comp1 = json.loads(
+            run_mallet("audit-compact", "--lens", "bug-audit", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        self.assertTrue(comp1["compacted"])
+        self.assertEqual(len(comp1["output_manifests"]), 2)
+
+        # Zero stale_dependency false positives after compaction
+        scan_after = json.loads(
+            run_mallet("scan", "--lens", "bug-audit", "--history-depth", "0", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        self.assertEqual(scan_after["summary"]["stale_dependency"], 0)
+        self.assertEqual(scan_after["summary"]["up_to_date"], 3)
+
+        # Second compaction MUST be a no-op (idempotent across multi-version buckets) with zero .tmp files
+        before_files = sorted(p.name for p in (self.repo / ".mallet" / "audits").iterdir())
+        comp2 = json.loads(
+            run_mallet("audit-compact", "--lens", "bug-audit", "--repo", str(self.repo), "--format", "json").stdout
+        )
+        self.assertFalse(comp2["compacted"])
+        after_files = sorted(p.name for p in (self.repo / ".mallet" / "audits").iterdir())
+        self.assertEqual(before_files, after_files)
+        self.assertFalse(any(name.endswith(".tmp") for name in after_files))
+
+    def test_load_manifest_blocks_traversal_and_external_state_dir_compacts_cleanly(self) -> None:
+        import sys
+        repo_root = Path(__file__).resolve().parent.parent
+        sys.path.insert(0, str(repo_root / "tools"))
+        from mallet_cli.audit_manifests import load_manifest
+
+        with tempfile.TemporaryDirectory() as ext_tmp:
+            ext_state = Path(ext_tmp) / "mallet-state"
+            outside_secret = Path(ext_tmp) / "outside_secret.json"
+            outside_secret.write_text(json.dumps({"lens": "bug-audit", "files": {"src/auth.py": "deadbeef"}}), encoding="utf-8")
+
+            run_mallet("init", "--repo", str(self.repo), "--state-dir", str(ext_state))
+            rec1 = json.loads(
+                run_mallet(
+                    "record-audit", "--lens", "bug-audit", "--files", "src/auth.py",
+                    "--run-id", "ext-1", "--repo", str(self.repo), "--state-dir", str(ext_state), "--format", "json",
+                ).stdout
+            )
+            run_mallet(
+                "record-audit", "--lens", "bug-audit", "--files", "src/billing.py",
+                "--run-id", "ext-2", "--repo", str(self.repo), "--state-dir", str(ext_state), "--format", "json",
+            )
+
+            # Valid state:// URI resolves inside external state_dir
+            loaded = load_manifest(self.repo, rec1["manifest_path"], state_dir=ext_state)
+            self.assertIsNotNone(loaded)
+            assert loaded is not None
+            self.assertEqual(loaded["run_id"], "ext-1")
+
+            # Traversal via state://, relative .., and out-of-repo absolute paths MUST be blocked
+            self.assertIsNone(load_manifest(self.repo, "state://../outside_secret.json", state_dir=ext_state))
+            self.assertIsNone(load_manifest(self.repo, "state://..\\outside_secret.json", state_dir=ext_state))
+            self.assertIsNone(load_manifest(self.repo, str(outside_secret), state_dir=ext_state))
+            self.assertIsNone(load_manifest(self.repo, "../../etc/passwd", state_dir=ext_state))
+
+            # Compacting external state_dir works cleanly and leaves target repo git status clean
+            comp = json.loads(
+                run_mallet(
+                    "audit-compact", "--lens", "bug-audit",
+                    "--repo", str(self.repo), "--state-dir", str(ext_state), "--format", "json",
+                ).stdout
+            )
+            self.assertTrue(comp["compacted"])
+            self.assertEqual(comp["files_count"], 2)
+            self.assertEqual(run_git(self.repo, "status", "--porcelain"), "")
+            scan_ext = json.loads(
+                run_mallet(
+                    "scan", "--lens", "bug-audit", "--history-depth", "0",
+                    "--repo", str(self.repo), "--state-dir", str(ext_state), "--format", "json",
+                ).stdout
+            )
+            self.assertEqual(scan_ext["summary"]["up_to_date"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

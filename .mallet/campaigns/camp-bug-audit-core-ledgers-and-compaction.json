@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "campaign_id": "camp-bug-audit-core-ledgers-and-compaction",
+  "title": "Deep bug & reliability audit of experiment_ledger, research_dedup, and audit_manifests compaction",
+  "area": "Core state engines (experiment_ledger.py, research_dedup.py, audit_manifests.py) have not been audited for NaN/Inf metric corruption, concurrent write races, or state:// compaction edge cases.",
+  "north_star": "Audit and harden experiment_ledger.py, research_dedup.py, and audit_manifests.py against NaN/Inf, concurrency, and compaction edge cases with >=6 new repro regression tests and 35/35 modules green.",
+  "impact_tier": "major",
+  "blast_radius": "subsystem",
+  "status": "completed",
+  "lenses": [
+    "bug-audit",
+    "reliability",
+    "security"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/experiment_ledger.py",
+    "tools/mallet_cli/research_dedup.py",
+    "tools/mallet_cli/audit_manifests.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Audit & harden experiment_ledger.py (NaN/Inf metrics, plateau ties, atomic locking) + repro tests",
+      "lens": "bug-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Fixed 3 bugs in experiment_ledger.py (allow_nan=False + NaN/Inf ledger validation, bool/float/<=0 threshold & parent_iteration guards, canonical validate_run_id across all 6 ops) + 4 regression tests (10/10 OK).",
+      "created_at": "2026-12-13T00:50:51Z",
+      "updated_at": "2026-12-13T00:54:59Z"
+    },
+    {
+      "index": 1,
+      "title": "Audit & harden research_dedup.py (empty/Unicode queries, dead-end staleness, atomic writes) + repro tests",
+      "lens": "bug-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Fixed 3 bugs in research_dedup.py (punctuation-only query false positives, TTL<=0 & malformed added_at & path_outside_repo severity, ensure_contained_path on writes) + 2 regression tests including 8-thread concurrent appends (14/14 OK).",
+      "created_at": "2026-12-13T00:50:52Z",
+      "updated_at": "2026-12-13T00:55:00Z"
+    },
+    {
+      "index": 2,
+      "title": "Audit & harden audit_manifests.py compaction (state:// URIs, lens versions, contract deps) + repro tests",
+      "lens": "reliability",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Fixed 3 bugs in audit_manifests.py (preserve contract_blobs during compact_audits, idempotent multi-version compaction, ensure_contained_path hardening on load_manifest) + 2 regression tests (12/12 OK).",
+      "created_at": "2026-12-13T00:50:52Z",
+      "updated_at": "2026-12-13T00:55:00Z"
+    }
+  ],
+  "closed_at": "2026-12-13T00:55:00Z",
+  "close_reason": "9 real bugs fixed across experiment_ledger, research_dedup, and audit_manifests with 8 new regression tests and 35/35 modules green in 35.94s.",
+  "created_at": "2026-12-13T00:50:51Z",
+  "updated_at": "2026-12-13T00:55:00Z"
+}

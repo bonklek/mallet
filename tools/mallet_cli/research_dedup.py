@@ -67,6 +67,19 @@ def lookup_research(
     if filter_status is not None and filter_status not in VALID_STATUSES:
         raise ValueError(f"Invalid status {status!r}; expected one of {VALID_STATUSES}")
     wildcard_mode = list_all or q_lower in ("", "*")
+    if not wildcard_mode and not q_tokens and not q_tags and not any(ch.isalnum() for ch in q_lower):
+        return {
+            "repo": str(root),
+            "query": query,
+            "filters": {
+                "domain": filter_domain,
+                "status": filter_status,
+                "dead_ends_only": dead_ends_only,
+            },
+            "total_entries": len(entries),
+            "match_count": 0,
+            "matches": [],
+        }
 
     matches: list[dict[str, Any]] = []
     for path, entry in entries:
@@ -337,6 +350,7 @@ def add_research_entry(
                 data["dead_ends"] = de_list
 
             data["updated_at"] = now
+            ensure_contained_path(research_dir(root, state_dir=resolved_state), existing_path)
             atomic_write_json(existing_path, data)
 
             result: dict[str, Any] = {
@@ -420,7 +434,10 @@ def add_research_entry(
             "updated_at": now,
         }
 
-        target_path = entry_path_for_id(root, canonical_id, state_dir=resolved_state)
+        target_path = ensure_contained_path(
+            research_dir(root, state_dir=resolved_state),
+            entry_path_for_id(root, canonical_id, state_dir=resolved_state),
+        )
         atomic_write_json(target_path, data)
 
         result = {
@@ -498,6 +515,8 @@ def check_stale_dead_ends(
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Flag dead_ends[] whose watched files changed since tested_at_commit, whose commit is unreachable, or whose age exceeds max_age_days."""
+    if max_age_days < 0:
+        raise ValueError(f"max_age_days must be >= 0, got {max_age_days!r}")
     root = resolve_repo_root(repo, require_git=False)
     entries = load_all_entries(root, state_dir=state_dir)
     now = dt.datetime.now(dt.timezone.utc)
@@ -518,6 +537,8 @@ def check_stale_dead_ends(
             reasons: list[str] = []
             changed_matches: list[str] = []
             commit_unreachable = False
+            path_outside = False
+            invalid_timestamp = False
 
             tested_commit = str(de.get("tested_at_commit") or de.get("commit_sha") or "").strip()
             inv = de.get("invalidated_when")
@@ -536,6 +557,7 @@ def check_stale_dead_ends(
                     try:
                         target = ensure_contained_path(root, root / norm_rel)
                     except ValueError:
+                        path_outside = True
                         reasons.append(f"path_outside_repo({norm_rel})")
                         continue
                     current_sha = (
@@ -586,18 +608,29 @@ def check_stale_dead_ends(
                     if changed_matches:
                         reasons.append(f"watched_files_changed({','.join(sorted(set(changed_matches)))})")
 
-            added_dt = _parse_iso_utc(str(de.get("added_at", "")))
-            if added_dt is not None and max_age_days >= 0:
-                age_days = (now - added_dt).days
-                if age_days > max_age_days:
+            raw_added_at = str(de.get("added_at", "")).strip()
+            added_dt = _parse_iso_utc(raw_added_at)
+            if raw_added_at and added_dt is None:
+                invalid_timestamp = True
+                reasons.append(f"invalid_timestamp({raw_added_at})")
+            elif added_dt is not None:
+                delta = now - added_dt
+                age_days = delta.days
+                if (max_age_days == 0 and delta.total_seconds() > 0) or age_days > max_age_days:
                     reasons.append(f"age_exceeded({age_days}d>{max_age_days}d)")
 
             if reasons:
-                if changed_matches:
+                if path_outside:
+                    primary_reason = "path_outside_repo"
+                    severity = "high"
+                elif changed_matches:
                     primary_reason = "watched_files_changed"
                     severity = "high"
                 elif commit_unreachable:
                     primary_reason = "commit_unreachable"
+                    severity = "warning"
+                elif invalid_timestamp:
+                    primary_reason = "invalid_timestamp"
                     severity = "warning"
                 else:
                     primary_reason = "age_exceeded"
@@ -673,6 +706,7 @@ def update_dead_end(
             de_item["note"] = note
         de_list[index] = de_item
         target_data["updated_at"] = now
+        ensure_contained_path(research_dir(root, state_dir=resolved_state), target_path)
         atomic_write_json(target_path, target_data)
 
     return {

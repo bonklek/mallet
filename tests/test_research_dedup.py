@@ -668,6 +668,109 @@ class TestResearchDedup(unittest.TestCase):
         self.assertFalse(chk["ok"])
         self.assertTrue(any("object" in err.lower() for err in chk["errors"]))
 
+    def test_entry_id_traversal_punctuation_and_unicode_queries(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+        from mallet_cli.research_dedup import add_research_entry, lookup_research
+
+        # 1. Path traversal in entry_id is rejected
+        for bad_id in ("../../evil", "../escape/slug", "domain/../../evil", "a/b/c", "/etc/passwd"):
+            with self.subTest(bad_id=bad_id):
+                with self.assertRaises(ValueError):
+                    add_research_entry(entry_id=bad_id, repo=self.repo, title="Bad")
+
+        # 2. Seed an entry with Unicode title/summary
+        add_research_entry(
+            entry_id="i18n/unicode-query",
+            repo=self.repo,
+            title="Café résumé normalization",
+            summary="Handles 日本語 tokenization cleanly.",
+        )
+
+        # Punctuation-only queries must NOT false-positive match '/' or '-' in domain/slug
+        for punct in ("/", "-", "---", "..."):
+            res = lookup_research(punct, repo=self.repo)
+            self.assertEqual(res["match_count"], 0, f"Punctuation query {punct!r} should not match")
+
+        # Whitespace-only query acts as wildcard listing all entries
+        ws = lookup_research("   ", repo=self.repo)
+        self.assertEqual(ws["match_count"], 1)
+
+        # Unicode queries match title/summary accurately
+        uni1 = lookup_research("café", repo=self.repo)
+        self.assertEqual(uni1["match_count"], 1)
+        self.assertEqual(uni1["matches"][0]["id"], "i18n/unicode-query")
+
+        uni2 = lookup_research("日本語", repo=self.repo)
+        self.assertEqual(uni2["match_count"], 1)
+        self.assertEqual(uni2["matches"][0]["id"], "i18n/unicode-query")
+
+    def test_stale_dead_ends_ttl_bounds_malformed_timestamp_and_concurrent_writes(self) -> None:
+        import concurrent.futures
+        import threading
+
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+        from mallet_cli.research_dedup import add_research_entry, check_stale_dead_ends
+
+        # 1. Negative max_age_days raises ValueError
+        with self.assertRaises(ValueError):
+            check_stale_dead_ends(repo=self.repo, max_age_days=-1)
+
+        # 2. Malformed added_at timestamp is flagged as invalid_timestamp (warning), not silently ignored
+        res = add_research_entry(
+            entry_id="ops/ts-check",
+            repo=self.repo,
+            title="Timestamp validation",
+            dead_end="Broken approach",
+            dead_end_reason="Failed",
+        )
+        entry_path = self.repo / res["path"]
+        doc = json.loads(entry_path.read_text(encoding="utf-8"))
+        doc["dead_ends"][0]["added_at"] = "not-a-valid-iso-timestamp"
+        entry_path.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+
+        stale_ts = check_stale_dead_ends(repo=self.repo, max_age_days=90)
+        self.assertFalse(stale_ts["ok"])
+        self.assertEqual(stale_ts["stale_dead_ends"][0]["reason"], "invalid_timestamp")
+        self.assertEqual(stale_ts["stale_dead_ends"][0]["severity"], "warning")
+
+        # 3. max_age_days=0 flags any existing dead end with valid past timestamp
+        doc["dead_ends"][0]["added_at"] = "2020-01-01T00:00:00Z"
+        entry_path.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+        stale_zero = check_stale_dead_ends(repo=self.repo, max_age_days=0)
+        self.assertFalse(stale_zero["ok"])
+        self.assertEqual(stale_zero["stale_dead_ends"][0]["reason"], "age_exceeded")
+
+        # 4. Concurrent writes to the same canonical entry preserve all evidence items cleanly
+        add_research_entry(
+            entry_id="concurrency/shared-entry",
+            repo=self.repo,
+            title="Concurrent evidence append",
+        )
+        n_workers = 8
+        barrier = threading.Barrier(n_workers)
+
+        def _append(idx: int) -> dict:
+            barrier.wait()
+            return add_research_entry(
+                entry_id="concurrency/shared-entry",
+                repo=self.repo,
+                evidence=f"Concurrent evidence item #{idx}",
+            )
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=n_workers) as pool:
+            results = list(pool.map(_append, range(n_workers)))
+
+        self.assertTrue(all(r["ok"] for r in results))
+        final_doc = json.loads(
+            (self.repo / ".mallet" / "research" / "concurrency" / "shared-entry.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(len(final_doc["evidence"]), n_workers)
+        self.assertEqual(list((self.repo / ".mallet").rglob("*.lock")), [])
+
 
 if __name__ == "__main__":
     unittest.main()

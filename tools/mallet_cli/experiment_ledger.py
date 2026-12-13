@@ -44,6 +44,50 @@ def _ledger_path(repo: Path, run_id: str, state_dir: Path | None = None) -> Path
     return ensure_contained_path(exp_dir, exp_dir / f"{clean_id}.json")
 
 
+def _validate_finite_score(value: Any, label: str = "score") -> float:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(float(value))
+    ):
+        raise ValueError(f"{label} must be a finite number, got {value!r}")
+    return float(value)
+
+
+def _validate_positive_int(value: Any, label: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{label} must be an integer >= 1, got {value!r}")
+    return value
+
+
+def _write_ledger(path: Path, ledger: dict[str, Any]) -> None:
+    # Enforce strict RFC 8259 JSON (reject NaN / Infinity before writing)
+    json.dumps(ledger, allow_nan=False)
+    atomic_write_json(path, ledger)
+
+
+def _load_ledger(path: Path, run_id: str) -> dict[str, Any]:
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"Corrupted experiment ledger for run_id '{run_id}': expected JSON object.")
+    direction = raw.get("direction")
+    if direction not in VALID_DIRECTIONS:
+        raise ValueError(
+            f"Corrupted experiment ledger for run_id '{run_id}': invalid direction {direction!r}."
+        )
+    if raw.get("best_score") is not None:
+        _validate_finite_score(raw["best_score"], label="ledger best_score")
+    islands = raw.get("islands")
+    if isinstance(islands, dict):
+        for isl_name, isl_data in islands.items():
+            if isinstance(isl_data, dict) and isl_data.get("best_score") is not None:
+                _validate_finite_score(
+                    isl_data["best_score"],
+                    label=f"island '{isl_name}' best_score",
+                )
+    return raw
+
+
 def _is_strictly_better(score: float, best: float | None, direction: str) -> bool:
     if best is None:
         return True
@@ -106,33 +150,34 @@ def init_experiment(
 ) -> dict[str, Any]:
     if direction not in VALID_DIRECTIONS:
         raise ValueError(f"direction must be one of {VALID_DIRECTIONS}, got {direction!r}")
-    if not metric.strip():
+    if not isinstance(metric, str) or not metric.strip():
         raise ValueError("metric name must be non-empty.")
 
+    clean_id = validate_run_id(run_id)
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
     if plateau_threshold is None:
         cfg = load_config(root, state_dir=resolved_state)
         policy = resolve_ambition_policy(cfg)
+        raw_after = (cfg.get("ambition_policy") or {}).get("plateau_escalation_after")
         if (
             policy["tier"] in ("high", "moonshot")
-            or isinstance((cfg.get("ambition_policy") or {}).get("plateau_escalation_after"), int)
+            or (isinstance(raw_after, int) and not isinstance(raw_after, bool))
         ):
             plateau_threshold = int(policy["plateau_escalation_after"])
         else:
             plateau_threshold = 5
-    if plateau_threshold < 1:
-        raise ValueError("plateau_threshold must be >= 1.")
-    path = _ledger_path(root, run_id, state_dir=resolved_state)
+    plateau_threshold = _validate_positive_int(plateau_threshold, "plateau_threshold")
+    path = _ledger_path(root, clean_id, state_dir=resolved_state)
 
     with state_lock(resolved_state, "experiments"):
         if path.is_file():
-            raise ValueError(f"Experiment ledger already exists for run_id '{run_id}': {path}")
+            raise ValueError(f"Experiment ledger already exists for run_id '{clean_id}': {path}")
         now = utc_now_iso()
-        default_isl = island.strip() or "main"
+        default_isl = (island.strip() if isinstance(island, str) else "") or "main"
         ledger: dict[str, Any] = {
             "version": MALLET_VERSION,
-            "run_id": run_id,
+            "run_id": clean_id,
             "status": "active",
             "closed_at": None,
             "close_reason": None,
@@ -162,11 +207,11 @@ def init_experiment(
             "created_at": now,
             "updated_at": now,
         }
-        atomic_write_json(path, ledger)
+        _write_ledger(path, ledger)
 
     return {
         "ok": True,
-        "run_id": run_id,
+        "run_id": clean_id,
         "path": _display_path(path, root),
         "ledger": ledger,
     }
@@ -186,31 +231,28 @@ def record_experiment(
 ) -> dict[str, Any]:
     if status not in VALID_ITERATION_STATUSES:
         raise ValueError(f"status must be one of {VALID_ITERATION_STATUSES}, got {status!r}")
-    if (
-        isinstance(score, bool)
-        or not isinstance(score, (int, float))
-        or not math.isfinite(float(score))
-    ):
-        raise ValueError(f"score must be a finite number, got {score!r}")
-    score = float(score)
+    score = _validate_finite_score(score, label="score")
+    if parent_iteration is not None:
+        _validate_positive_int(parent_iteration, "parent_iteration")
 
+    clean_id = validate_run_id(run_id)
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
-    path = _ledger_path(root, run_id, state_dir=resolved_state)
+    path = _ledger_path(root, clean_id, state_dir=resolved_state)
 
     with state_lock(resolved_state, "experiments"):
         if not path.is_file():
             raise FileNotFoundError(
-                f"Experiment ledger not found for run_id '{run_id}'. Run `mallet experiment init` first."
+                f"Experiment ledger not found for run_id '{clean_id}'. Run `mallet experiment init` first."
             )
-        ledger = json.loads(path.read_text(encoding="utf-8"))
+        ledger = _load_ledger(path, clean_id)
         exp_status = str(ledger.get("status", "active"))
         if exp_status != "active":
             raise ValueError(
-                f"Experiment '{run_id}' has status '{exp_status}' and cannot accept new iterations."
+                f"Experiment '{clean_id}' has status '{exp_status}' and cannot accept new iterations."
             )
         direction = ledger["direction"]
-        threshold = int(ledger.get("plateau_threshold", 5))
+        threshold = _validate_positive_int(ledger.get("plateau_threshold", 5), "plateau_threshold")
         resolved_island = (
             (island.strip() if isinstance(island, str) else "")
             or str(ledger.get("default_island") or "").strip()
@@ -223,6 +265,10 @@ def record_experiment(
             resolved_commit = head_proc.stdout.strip() if head_proc.returncode == 0 else None
 
         iteration_num = len(ledger.get("iterations", [])) + 1
+        if parent_iteration is not None and parent_iteration >= iteration_num:
+            raise ValueError(
+                f"parent_iteration must be < current iteration ({iteration_num}), got {parent_iteration}"
+            )
         now = utc_now_iso()
 
         # Global best tracking (only 'keep' iterations can establish a new best)
@@ -283,11 +329,11 @@ def record_experiment(
         }
         ledger.setdefault("iterations", []).append(record)
         ledger["updated_at"] = now
-        atomic_write_json(path, ledger)
+        _write_ledger(path, ledger)
 
     return {
         "ok": True,
-        "run_id": run_id,
+        "run_id": clean_id,
         "status": ledger.get("status", "active"),
         "path": _display_path(path, root),
         "iteration": record,
@@ -312,26 +358,27 @@ def close_experiment(
     if status not in VALID_CLOSE_STATUSES:
         raise ValueError(f"Close status must be one of {VALID_CLOSE_STATUSES}, got {status!r}")
 
+    clean_id = validate_run_id(run_id)
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
-    path = _ledger_path(root, run_id, state_dir=resolved_state)
+    path = _ledger_path(root, clean_id, state_dir=resolved_state)
 
     with state_lock(resolved_state, "experiments"):
         if not path.is_file():
             raise FileNotFoundError(
-                f"Experiment ledger not found for run_id '{run_id}': {path}"
+                f"Experiment ledger not found for run_id '{clean_id}': {path}"
             )
-        ledger = json.loads(path.read_text(encoding="utf-8"))
+        ledger = _load_ledger(path, clean_id)
         now = utc_now_iso()
         ledger["status"] = status
         ledger["closed_at"] = now
         ledger["close_reason"] = reason
         ledger["updated_at"] = now
-        atomic_write_json(path, ledger)
+        _write_ledger(path, ledger)
 
     return {
         "ok": True,
-        "run_id": run_id,
+        "run_id": clean_id,
         "path": _display_path(path, root),
         "status": status,
         "closed_at": now,
@@ -345,12 +392,13 @@ def get_experiment_status(
     repo: Path | None = None,
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
+    clean_id = validate_run_id(run_id)
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
-    path = _ledger_path(root, run_id, state_dir=resolved_state)
+    path = _ledger_path(root, clean_id, state_dir=resolved_state)
     if not path.is_file():
-        raise FileNotFoundError(f"Experiment ledger not found for run_id '{run_id}': {path}")
-    ledger = json.loads(path.read_text(encoding="utf-8"))
+        raise FileNotFoundError(f"Experiment ledger not found for run_id '{clean_id}': {path}")
+    ledger = _load_ledger(path, clean_id)
     return {
         "ok": True,
         "run_id": ledger["run_id"],
@@ -423,13 +471,14 @@ def summarize_experiment(
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Produce a structured JSON + PR-ready Markdown leaderboard summary across all islands."""
+    clean_id = validate_run_id(run_id)
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
-    path = _ledger_path(root, run_id, state_dir=resolved_state)
+    path = _ledger_path(root, clean_id, state_dir=resolved_state)
     if not path.is_file():
-        raise FileNotFoundError(f"Experiment ledger not found for run_id '{run_id}': {path}")
+        raise FileNotFoundError(f"Experiment ledger not found for run_id '{clean_id}': {path}")
 
-    ledger = json.loads(path.read_text(encoding="utf-8"))
+    ledger = _load_ledger(path, clean_id)
     direction = str(ledger.get("direction", "maximize"))
     iterations = list(ledger.get("iterations", []))
     islands = ledger.get("islands", {})
@@ -557,13 +606,14 @@ def compare_islands(
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Compare two islands in an experiment ledger and return delta, winner, and winning lineage."""
+    clean_id = validate_run_id(run_id)
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
-    path = _ledger_path(root, run_id, state_dir=resolved_state)
+    path = _ledger_path(root, clean_id, state_dir=resolved_state)
     if not path.is_file():
-        raise FileNotFoundError(f"Experiment ledger not found for run_id '{run_id}': {path}")
+        raise FileNotFoundError(f"Experiment ledger not found for run_id '{clean_id}': {path}")
 
-    ledger = json.loads(path.read_text(encoding="utf-8"))
+    ledger = _load_ledger(path, clean_id)
     islands = ledger.get("islands", {})
     if island_a not in islands:
         raise ValueError(

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import math
 import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -385,6 +387,186 @@ class TestExperimentLedger(unittest.TestCase):
         self.assertEqual(res["iteration"]["island"], "main")
         self.assertNotIn("", res["islands"])
         self.assertIn("main", res["islands"])
+
+    def test_plateau_ties_revert_better_score_and_win_reset(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.experiment_ledger import init_experiment, record_experiment
+
+        # Maximize: tie and revert-with-higher-score must NOT improve; strict win resets streak
+        init_experiment("tie-max", metric="rps", direction="maximize", plateau_threshold=2, repo=self.repo)
+        r1 = record_experiment("tie-max", score=100.0, status="keep", repo=self.repo)
+        self.assertEqual(r1["best_score"], 100.0)
+        self.assertEqual(r1["consecutive_non_improving"], 0)
+
+        # Equal-value tie increments plateau streak
+        r2 = record_experiment("tie-max", score=100.0, status="keep", repo=self.repo)
+        self.assertFalse(r2["iteration"]["improved"])
+        self.assertEqual(r2["consecutive_non_improving"], 1)
+        self.assertFalse(r2["plateau_triggered"])
+
+        # Revert with strictly higher numeric score must NOT update best_score and triggers tier1 plateau
+        r3 = record_experiment("tie-max", score=999.0, status="revert", repo=self.repo)
+        self.assertEqual(r3["best_score"], 100.0)
+        self.assertEqual(r3["consecutive_non_improving"], 2)
+        self.assertTrue(r3["plateau_triggered"])
+        self.assertEqual(r3["recommended_escalation"], "tier1_prior_art")
+
+        # Strict win resets streak, plateau flag, and escalation
+        r4 = record_experiment("tie-max", score=101.0, status="keep", repo=self.repo)
+        self.assertTrue(r4["iteration"]["improved"])
+        self.assertEqual(r4["best_score"], 101.0)
+        self.assertEqual(r4["consecutive_non_improving"], 0)
+        self.assertFalse(r4["plateau_triggered"])
+        self.assertEqual(r4["recommended_escalation"], "continue")
+
+        # Minimize: equal-value tie and crash-with-lower-score do NOT improve; reaches tier3_stop_and_log
+        init_experiment("tie-min", metric="latency_ms", direction="minimize", plateau_threshold=1, repo=self.repo)
+        record_experiment("tie-min", score=50.0, status="keep", repo=self.repo)
+        m2 = record_experiment("tie-min", score=50.0, status="keep", repo=self.repo)
+        self.assertEqual(m2["best_score"], 50.0)
+        self.assertEqual(m2["recommended_escalation"], "tier1_prior_art")
+        m3 = record_experiment("tie-min", score=10.0, status="crash", repo=self.repo)
+        self.assertEqual(m3["best_score"], 50.0)
+        self.assertEqual(m3["recommended_escalation"], "tier2_island_branch")
+        m4 = record_experiment("tie-min", score=50.0, status="keep", repo=self.repo)
+        self.assertEqual(m4["recommended_escalation"], "tier3_stop_and_log")
+
+    def test_non_finite_corrupted_ledger_bool_threshold_and_parent_iteration_guards(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.experiment_ledger import (
+            _write_ledger,
+            compare_islands,
+            get_experiment_status,
+            init_experiment,
+            record_experiment,
+            summarize_experiment,
+        )
+
+        # Reject bool, float, zero, and negative plateau_threshold
+        for bad_thresh in (True, False, 0, -3, 2.5):
+            with self.assertRaises(ValueError):
+                init_experiment(
+                    "bad-thresh",
+                    metric="score",
+                    direction="maximize",
+                    plateau_threshold=bad_thresh,  # type: ignore[arg-type]
+                    repo=self.repo,
+                )
+
+        init_experiment("guard-run", metric="score", direction="maximize", plateau_threshold=2, repo=self.repo)
+        record_experiment("guard-run", score=10.0, status="keep", island="main", repo=self.repo)
+        record_experiment("guard-run", score=12.0, status="keep", island="alt", repo=self.repo)
+
+        # Reject invalid parent_iteration (bool, <= 0, or >= current iteration)
+        for bad_parent in (True, 0, -1, 3, 99):
+            with self.assertRaises(ValueError):
+                record_experiment(
+                    "guard-run",
+                    score=15.0,
+                    status="keep",
+                    parent_iteration=bad_parent,  # type: ignore[arg-type]
+                    repo=self.repo,
+                )
+
+        # _write_ledger must strictly forbid NaN / Infinity (allow_nan=False)
+        ledger_path = self.repo / ".mallet" / "experiments" / "guard-run.json"
+        with self.assertRaises(ValueError):
+            _write_ledger(ledger_path, {"best_score": float("nan")})
+        with self.assertRaises(ValueError):
+            _write_ledger(ledger_path, {"best_score": math.inf})
+
+        # Corrupted ledger with NaN best_score on disk must fail loudly across read/write APIs
+        corrupt = json.loads(ledger_path.read_text(encoding="utf-8"))
+        corrupt["islands"]["main"]["best_score"] = float("nan")
+        ledger_path.write_text(json.dumps(corrupt, allow_nan=True), encoding="utf-8")
+
+        with self.assertRaises(ValueError):
+            record_experiment("guard-run", score=20.0, status="keep", repo=self.repo)
+        with self.assertRaises(ValueError):
+            get_experiment_status("guard-run", repo=self.repo)
+        with self.assertRaises(ValueError):
+            summarize_experiment("guard-run", repo=self.repo)
+        with self.assertRaises(ValueError):
+            compare_islands("guard-run", "main", "alt", repo=self.repo)
+
+    def test_run_id_path_traversal_and_normalization_across_all_ops(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.experiment_ledger import (
+            close_experiment,
+            compare_islands,
+            get_experiment_status,
+            init_experiment,
+            record_experiment,
+            summarize_experiment,
+        )
+
+        for bad_id in ("../../evil", "../escape", "/tmp/evil", "a/b", ".", "..", "", "  padded-run  "):
+            with self.assertRaises(ValueError):
+                init_experiment(bad_id, metric="m", direction="maximize", repo=self.repo)
+            with self.assertRaises(ValueError):
+                record_experiment(bad_id, score=1.0, status="keep", repo=self.repo)
+            with self.assertRaises(ValueError):
+                close_experiment(bad_id, repo=self.repo)
+            with self.assertRaises(ValueError):
+                get_experiment_status(bad_id, repo=self.repo)
+            with self.assertRaises(ValueError):
+                summarize_experiment(bad_id, repo=self.repo)
+            with self.assertRaises(ValueError):
+                compare_islands(bad_id, "main", "alt", repo=self.repo)
+
+        # Valid run_id succeeds and round-trips consistently
+        init_res = init_experiment("clean-run", metric="m", direction="maximize", repo=self.repo)
+        self.assertEqual(init_res["run_id"], "clean-run")
+        self.assertEqual(init_res["ledger"]["run_id"], "clean-run")
+        rec_res = record_experiment("clean-run", score=42.0, status="keep", repo=self.repo)
+        self.assertEqual(rec_res["run_id"], "clean-run")
+
+    def test_concurrent_record_experiment_write_safety(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.experiment_ledger import (
+            get_experiment_status,
+            init_experiment,
+            record_experiment,
+        )
+
+        init_experiment("concurrent-run", metric="rps", direction="maximize", plateau_threshold=10, repo=self.repo)
+        scores = [10.0 * i for i in range(1, 9)]
+
+        def _worker(sc: float) -> dict[str, object]:
+            return record_experiment(
+                "concurrent-run",
+                score=sc,
+                status="keep",
+                commit_sha="deadbeef",
+                hypothesis=f"score-{sc}",
+                repo=self.repo,
+            )
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(_worker, scores))
+
+        self.assertEqual(len(results), 8)
+        st = get_experiment_status("concurrent-run", repo=self.repo)
+        self.assertEqual(st["total_iterations"], 8)
+        self.assertEqual(st["best_score"], 80.0)
+
+        ledger_path = self.repo / ".mallet" / "experiments" / "concurrent-run.json"
+        ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+        self.assertEqual([it["iteration"] for it in ledger["iterations"]], list(range(1, 9)))
+        self.assertEqual(sorted(it["score"] for it in ledger["iterations"]), scores)
+        self.assertEqual(list((self.repo / ".mallet").rglob("*.lock")), [])
 
 
 if __name__ == "__main__":
