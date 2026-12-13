@@ -215,24 +215,39 @@ def collect_audit_history(
     runs: list[dict[str, Any]] = []
     seen_run_ids: set[str] = set()
 
+    def _record_from_manifest(
+        manifest_doc: dict[str, Any],
+        mfiles: dict[str, str],
+        *,
+        commit_sha: str | None,
+        run_id: Any,
+        manifest_path: str | None,
+        source: str,
+        default_lv: int = 1,
+    ) -> None:
+        _record_audit_entries(
+            audited_by_path,
+            audited_by_blob,
+            mfiles,
+            commit_sha=commit_sha,
+            run_id=run_id,
+            manifest_path=manifest_path,
+            source=source,
+            lens_version=_parse_lens_version(manifest_doc.get("lens_version", default_lv)),
+            scope_type=str(manifest_doc.get("scope_type", "file")),
+            created_at=str(manifest_doc.get("created_at", "")),
+            contract_blobs=manifest_doc.get("contract_blobs"),
+        )
+
     # 1. Tree-state-first discovery (HEAD/.mallet/audits/*.json & state_dir/audits/*.json)
     for mpath, manifest, source in _collect_tree_state_manifests(repo, target_lens, resolved_state):
         mfiles = _extract_manifest_files(manifest)
         run_id = manifest.get("run_id")
         if isinstance(run_id, str) and run_id:
             seen_run_ids.add(run_id)
-        _record_audit_entries(
-            audited_by_path,
-            audited_by_blob,
-            mfiles,
-            commit_sha=manifest.get("head_commit") or None,
-            run_id=run_id,
-            manifest_path=mpath,
-            source=source,
-            lens_version=_parse_lens_version(manifest.get("lens_version", 1)),
-            scope_type=str(manifest.get("scope_type", "file")),
-            created_at=str(manifest.get("created_at", "")),
-            contract_blobs=manifest.get("contract_blobs"),
+        _record_from_manifest(
+            manifest, mfiles, commit_sha=manifest.get("head_commit") or None,
+            run_id=run_id, manifest_path=mpath, source=source,
         )
         runs.append(
             {
@@ -277,18 +292,10 @@ def collect_audit_history(
                     if str(manifest.get("lens", "")).lower() not in ("", target_lens):
                         continue
                     mfiles = _extract_manifest_files(manifest)
-                    _record_audit_entries(
-                        audited_by_path,
-                        audited_by_blob,
-                        mfiles,
-                        commit_sha=commit_sha,
-                        run_id=run_id or manifest.get("run_id"),
-                        manifest_path=mpath,
-                        source="commit-trailer",
-                        lens_version=_parse_lens_version(manifest.get("lens_version", trailer_lv)),
-                        scope_type=str(manifest.get("scope_type", "file")),
-                        created_at=str(manifest.get("created_at", "")),
-                        contract_blobs=manifest.get("contract_blobs"),
+                    _record_from_manifest(
+                        manifest, mfiles, commit_sha=commit_sha,
+                        run_id=run_id or manifest.get("run_id"), manifest_path=mpath,
+                        source="commit-trailer", default_lv=trailer_lv,
                     )
                     loaded_count += len(mfiles)
 
@@ -362,17 +369,9 @@ def collect_audit_history(
                     manifest = load_manifest(repo, manifest_path, commit_sha=target_commit, state_dir=resolved_state)
                     if manifest:
                         mfiles = _extract_manifest_files(manifest)
-                _record_audit_entries(
-                    audited_by_path,
-                    audited_by_blob,
-                    mfiles,
-                    commit_sha=target_commit,
-                    run_id=run_id,
-                    manifest_path=manifest_path,
-                    source="git-note",
-                    lens_version=_parse_lens_version(note_json.get("lens_version", 1)),
-                    scope_type=str(note_json.get("scope_type", "file")),
-                    created_at=str(note_json.get("created_at", "")),
+                _record_from_manifest(
+                    note_json, mfiles, commit_sha=target_commit,
+                    run_id=run_id, manifest_path=manifest_path, source="git-note",
                 )
                 runs.append(
                     {
@@ -392,17 +391,9 @@ def collect_audit_history(
                     if manifest is None:
                         continue
                     mfiles = _extract_manifest_files(manifest)
-                    _record_audit_entries(
-                        audited_by_path,
-                        audited_by_blob,
-                        mfiles,
-                        commit_sha=target_commit,
-                        run_id=run_id or manifest.get("run_id"),
-                        manifest_path=mpath,
-                        source="git-note",
-                        lens_version=_parse_lens_version(manifest.get("lens_version", 1)),
-                        scope_type=str(manifest.get("scope_type", "file")),
-                        created_at=str(manifest.get("created_at", "")),
+                    _record_from_manifest(
+                        manifest, mfiles, commit_sha=target_commit,
+                        run_id=run_id or manifest.get("run_id"), manifest_path=mpath, source="git-note",
                     )
                     loaded_count += len(mfiles)
                 runs.append(
@@ -525,6 +516,28 @@ def scan_repo(
         churn = churn_map.get(path, 0)
         prev = audited_by_path.get(path)
 
+        def _actionable(
+            st: str,
+            sc: int,
+            rsn: str,
+            prior: dict[str, Any] | None = None,
+            prior_lv: int | None = None,
+            **extra: Any,
+        ) -> dict[str, Any]:
+            rec: dict[str, Any] = {
+                "path": path,
+                "status": st,
+                "current_blob_sha": cur_sha,
+                "audited_blob_sha": prior["blob_sha"] if prior is not None else None,
+                "audited_lens_version": prior_lv,
+                "last_audit_run_id": prior.get("run_id") if prior is not None else None,
+                "last_audit_commit": prior.get("commit_sha") if prior is not None else None,
+                "priority_score": sc,
+                "priority_reason": rsn,
+            }
+            rec.update(extra)
+            return rec
+
         if prev is not None:
             prev_lv = _parse_lens_version(prev.get("lens_version", 1))
             if prev["blob_sha"] != cur_sha:
@@ -533,36 +546,13 @@ def scan_repo(
                 counts[status] += 1
                 parent_dir = Path(path).parent.as_posix()
                 modified_clusters.setdefault(parent_dir, []).append(path)
-                actionable_items.append(
-                    {
-                        "path": path,
-                        "status": status,
-                        "current_blob_sha": cur_sha,
-                        "audited_blob_sha": prev["blob_sha"],
-                        "audited_lens_version": prev_lv,
-                        "last_audit_run_id": prev.get("run_id"),
-                        "last_audit_commit": prev.get("commit_sha"),
-                        "priority_score": score,
-                        "priority_reason": reason,
-                    }
-                )
+                actionable_items.append(_actionable(status, score, reason, prev, prev_lv))
             elif prev_lv < min_lens_version:
                 status = "stale_lens_version"
                 score, reason = _score_file(path, status, churn, priority_paths)
                 counts[status] += 1
                 actionable_items.append(
-                    {
-                        "path": path,
-                        "status": status,
-                        "current_blob_sha": cur_sha,
-                        "audited_blob_sha": prev["blob_sha"],
-                        "audited_lens_version": prev_lv,
-                        "required_lens_version": min_lens_version,
-                        "last_audit_run_id": prev.get("run_id"),
-                        "last_audit_commit": prev.get("commit_sha"),
-                        "priority_score": score,
-                        "priority_reason": reason,
-                    }
+                    _actionable(status, score, reason, prev, prev_lv, required_lens_version=min_lens_version)
                 )
             else:
                 stale_contracts = _stale_contracts_for_file(path, prev, contract_rules, all_blobs)
@@ -574,18 +564,7 @@ def scan_repo(
                     )
                     counts[status] += 1
                     actionable_items.append(
-                        {
-                            "path": path,
-                            "status": status,
-                            "current_blob_sha": cur_sha,
-                            "audited_blob_sha": prev["blob_sha"],
-                            "audited_lens_version": prev_lv,
-                            "stale_contracts": stale_contracts,
-                            "last_audit_run_id": prev.get("run_id"),
-                            "last_audit_commit": prev.get("commit_sha"),
-                            "priority_score": score,
-                            "priority_reason": reason,
-                        }
+                        _actionable(status, score, reason, prev, prev_lv, stale_contracts=stale_contracts)
                     )
                 else:
                     up_to_date.append(
@@ -608,38 +587,15 @@ def scan_repo(
             status = "stale_lens_version" if prev_lv < min_lens_version else "renamed_since_audit"
             score, reason = _score_file(path, status, churn, priority_paths)
             counts[status] += 1
-            item: dict[str, Any] = {
-                "path": path,
-                "status": status,
-                "previous_path": renamed.get("path"),
-                "current_blob_sha": cur_sha,
-                "audited_blob_sha": renamed["blob_sha"],
-                "audited_lens_version": prev_lv,
-                "last_audit_run_id": renamed.get("run_id"),
-                "last_audit_commit": renamed.get("commit_sha"),
-                "priority_score": score,
-                "priority_reason": reason,
-            }
+            extra_kw: dict[str, Any] = {"previous_path": renamed.get("path")}
             if status == "stale_lens_version":
-                item["required_lens_version"] = min_lens_version
-            actionable_items.append(item)
+                extra_kw["required_lens_version"] = min_lens_version
+            actionable_items.append(_actionable(status, score, reason, renamed, prev_lv, **extra_kw))
         else:
             status = "never_audited"
             score, reason = _score_file(path, status, churn, priority_paths)
             counts[status] += 1
-            actionable_items.append(
-                {
-                    "path": path,
-                    "status": status,
-                    "current_blob_sha": cur_sha,
-                    "audited_blob_sha": None,
-                    "audited_lens_version": None,
-                    "last_audit_run_id": None,
-                    "last_audit_commit": None,
-                    "priority_score": score,
-                    "priority_reason": reason,
-                }
-            )
+            actionable_items.append(_actionable(status, score, reason))
 
     actionable_items.sort(key=lambda item: (-item["priority_score"], item["path"]))
     prioritized = actionable_items[:limit] if (limit is not None and limit >= 0) else actionable_items

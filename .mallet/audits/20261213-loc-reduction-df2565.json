@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "run_id": "20261213-loc-reduction-df2565",
+  "lens": "loc-reduction",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T00:05:28Z",
+  "head_commit": "f0724e168f0d438ea3e634f3382974ef58b8d503",
+  "files": {
+    "tools/mallet_cli/autocritique.py": "f3c54f10e5ce09dc3f8b0ea4fdec87cac286f4d8",
+    "tools/mallet_cli/campaign.py": "d416a3a7ed9564ff6a7e90908ce2934e11569b47",
+    "tools/mallet_cli/cli.py": "d81057b35490167ee0d37b69730736a447c3eb4c",
+    "tools/mallet_cli/codeowners.py": "563d8a14441e2635c8ed2e5a0c213db1665b8bfe",
+    "tools/mallet_cli/forge_sync.py": "5a3b02139a046504dbbf63c9f120522bcf86851e",
+    "tools/mallet_cli/git_audit.py": "d884d6e2628f0e7c7bf62ee4f11b4e6a2be00a9c",
+    "tools/mallet_cli/issue_leases.py": "cf8773fb4a0271e7805bdd6f1776fac68a2e2c51",
+    "tools/mallet_cli/next_action.py": "b4ca66e72feba58e8545c16780be01a95ead523c"
+  },
+  "findings_summary": "Cut tools/mallet_cli duplicate_block_lines 936->720 (-23.1%) and source_loc -146 via shared helpers"
+}

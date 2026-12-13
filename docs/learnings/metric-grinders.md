@@ -8,35 +8,35 @@ Metric grinders are **continuous, unbounded hillclimbing loops** targeting a qua
 
 ### 1. Profile-Guided Mutation (Not Blind Editing)
 - Blindly rewriting code "to make it faster" wastes >80% of tokens on cold paths.
-- **SWE-Perf** and real-world efficiency leaderboards show that high-leverage optimization always begins with a **flamegraph / profiler attribution** (`perf`, `samply`, `py-spy`, `pprof`, `cargo-flamegraph`, Chrome DevTools trace, or `ncu` for GPU kernels) on a **realistic, user-facing workload**.
+- **SWE-Perf** and efficiency leaderboards show that high-leverage optimization always begins with **flamegraph / profiler attribution** on a **realistic, user-facing workload**. Use `perf`, `samply`, `py-spy`, `pprof`, `cargo-flamegraph`, Chrome DevTools traces, or `ncu` for GPU kernels.
 - Every mutation must target a measured hotspot representing a material fraction (typically >=10%) of wall-clock time, allocations, or I/O.
 
 ### 2. Island & MAP-Elites Evolutionary Search (AlphaEvolve / OpenEvolve)
-- Pure greedy single-branch hillclimbing (`commit-on-win`) reliably gets trapped in **local optima** (e.g., micro-optimizing an $O(N^2)$ loop instead of replacing the data structure with an $O(N \log N)$ index).
+- Pure greedy single-branch hillclimbing (`commit-on-win`) reliably gets trapped in **local optima**. For example, it micro-optimizes an $O(N^2)$ loop instead of replacing the data structure with an $O(N \log N)$ index.
 - **AlphaEvolve** and **OpenEvolve** overcome local optima via two mechanisms:
-  - **Islands (Isolated Branches)**: Maintain multiple independent solution lineages (`git worktree` / branches) exploring structurally distinct algorithms (e.g., Island A: cache-friendly flat arrays; Island B: lazy incremental evaluation; Island C: SIMD/vectorized batching). Periodically migrate winning insights across islands.
-  - **MAP-Elites (Quality-Diversity Archive)**: Retain the best candidate in each behavioral/structural niche (e.g., `(algorithm_family, memory_tier)`), not just the single global maximum, so stepping-stone architectures survive long enough to mature.
+  - **Islands (Isolated Branches)**: Maintain multiple independent solution lineages (`git worktree` / branches) exploring structurally distinct algorithms. For example, run cache-friendly flat arrays (Island A), lazy incremental evaluation (Island B), and SIMD/vectorized batching (Island C), then periodically migrate winning insights.
+  - **MAP-Elites (Quality-Diversity Archive)**: Retain the best candidate in each behavioral/structural niche (e.g., `(algorithm_family, memory_tier)`), not only the single global maximum. Stepping-stone architectures survive long enough to mature.
 
 ### 3. Correctness-Gated Speedup Metrics (KernelBench `fast_p`)
-- **KernelBench** introduced `fast_p`: the fraction of generated kernels that are **both functionally correct** (within strict numerical tolerance across diverse randomized shapes/inputs) **and at least `p`x faster** than the baseline.
-- Key lesson: **Speed without correctness is scored as 0, never partial credit.** Furthermore, correctness must be tested on *randomized / out-of-distribution inputs* (not just the single benchmark input) to defeat lookup-table or input-memorization hacks.
+- **KernelBench** introduced `fast_p`: the fraction of generated kernels that are **both functionally correct** and **at least `p`x faster** than the baseline. Correctness requires strict numerical tolerance across diverse randomized shapes and inputs.
+- Key lesson: **Speed without correctness is scored as 0, never partial credit**. Correctness must also be tested on *randomized / out-of-distribution inputs* (not only the single benchmark input) to defeat lookup-table or input-memorization hacks.
 
 ---
 
 ## Concrete Patterns Mallet Adopts
 
 1. **Two-Stage Evaluation Contract (`correctness_oracle` → `perf_benchmark`)**:
-   - Every `mallet-metric-grind` and `mallet-efficiency` run executes a locked `verifier.sh` ([verifier-contract.schema.json](../../schemas/verifier-contract.schema.json)) that runs full correctness + randomized/edge-case tests *first*, and only measures performance if correctness passes 100%.
+   - Every `mallet-metric-grind` and `mallet-efficiency` run executes a locked `verifier.sh` ([verifier-contract.schema.json](../../schemas/verifier-contract.schema.json)). It runs full correctness and randomized/edge-case tests *first*, measuring performance only if correctness passes 100%.
 2. **Profile-First Mandate**:
-   - In `mallet-efficiency`, agents are forbidden from optimizing before capturing a baseline profile of the actual user-facing bottleneck (startup/load time, p99 request latency, build time, render frame time) and logging the hotspot in `.mallet/research/`.
+   - In `mallet-efficiency`, agents are forbidden from optimizing before profiling the actual user-facing bottleneck and logging the hotspot in `.mallet/research/`. Measure startup/load time, p99 request latency, build time, or render frame time first.
 3. **Island Branching & Per-Island Plateau Ledger (`mallet experiment`)**:
    - Every metric-grind run persists its iteration history in `.mallet/experiments/<run-id>.json` (schema: [experiment-ledger.schema.json](../../schemas/experiment-ledger.schema.json)) via `mallet experiment init|record|status`.
    - Across fresh-context Ralph iterations, the ledger rejects non-finite scores (`NaN`/`Inf`) and deterministically tracks global `best_score`/`best_commit`/`best_iteration` alongside **per-island** lineage (`islands{}` via `--island` and `--parent-iteration`).
-   - Crucially, `plateau_triggered` and `recommended_escalation` (`continue | tier1_prior_art | tier2_island_branch | tier3_stop_and_log`) are computed from the **active island's** `consecutive_non_improving` streak — not global best — so a newly forked Tier 2 island starting below the global incumbent while making steady local progress is never prematurely escalated to `tier3_stop_and_log`.
-   - When greedy local hillclimbing stalls for `plateau_threshold` consecutive iterations on an island, `mallet` spawns an isolated git branch/worktree ("island") informed by `mallet-prior-art` to test a structurally different algorithm without destabilizing the incumbent `HEAD`.
+   - Crucially, `plateau_triggered` and `recommended_escalation` (`continue | tier1_prior_art | tier2_island_branch | tier3_stop_and_log`) use the **active island's** `consecutive_non_improving` streak, not global best. A newly forked Tier 2 island making steady local progress below the global incumbent is never prematurely escalated to `tier3_stop_and_log`.
+   - When greedy local hillclimbing stalls for `plateau_threshold` consecutive iterations on an island, `mallet` spawns an isolated git branch/worktree ("island") informed by `mallet-prior-art`. This tests a structurally different algorithm without destabilizing the incumbent `HEAD`.
 4. **Interleaved A/B Execution & `median_mad` Zero-MAD Noise Rejection**:
-   - Run baseline and candidate in **interleaved A/B order** (`A, B, A, B, ...`, tagged `interleaved: true` in sample JSON) for `N >= 5` repeated trials after cache warmup so thermal throttling and background host load cancel out instead of biasing one side.
-   - Evaluate baseline vs. candidate via `mallet verify-lock compare --baseline <json> --candidate <json> --min-runs 5 --min-effect-pct 2.0` (`stats_policy` method `median_mad`). When quantized or low-variance metrics produce `MAD == 0`, `verify-lock compare` enforces a non-zero fallback noise floor (`max(mad_band, abs(base_med) * min_effect_pct / 100)`) plus IQR (`q25`/`q75`) separation so ties never collapse the noise band to zero.
+   - Run baseline and candidate in **interleaved A/B order** (`A, B, A, B, ...`, tagged `interleaved: true` in sample JSON) for `N >= 5` trials after cache warmup. Interleaving cancels thermal throttling and background host load instead of biasing one side.
+   - Evaluate baseline vs. candidate via `mallet verify-lock compare --baseline <json> --candidate <json> --min-runs 5 --min-effect-pct 2.0` (`stats_policy` method `median_mad`). When quantized or low-variance metrics produce `MAD == 0`, `verify-lock compare` enforces a non-zero fallback floor (`max(mad_band, abs(base_med) * min_effect_pct / 100)`). It also checks IQR (`q25`/`q75`) separation so ties never collapse the noise band to zero.
    - Any run whose median gain does not cleanly separate beyond the noise floor returns `INCONCLUSIVE_NOISE` (non-zero exit) and is rejected; only `IMPROVED` advances `HEAD`.
 5. **Diff-Targeted Surgical Patches (AlphaEvolve `SEARCH/REPLACE`)**:
    - Prefer minimal, localized mutations per iteration so each commit isolates the exact causal speedup of one idea; reject massive unattributable rewrites unless validated on an island branch.

@@ -1,6 +1,6 @@
 # Mallet Research Findings Format (Remispec-Inspired)
 
-`mallet` persists research findings, prior-art discoveries, and failed experiments under `.mallet/research/` inside the target repository. The format adapts remispec-style single-source-of-truth specifications to autonomous hillclimbing swarms so agents **never duplicate research, never contradict an active finding without explicit supersession, and never retry a proven dead end**.
+`mallet` persists research findings, prior-art discoveries, and failed experiments under `.mallet/research/` inside the target repository. The format adapts remispec-style single-source-of-truth specs to hillclimbing swarms. Agents **never duplicate research, never contradict an active finding without explicit supersession, and never retry a proven dead end**.
 
 See also: [research-claim.schema.json](../schemas/research-claim.schema.json), [mallet-prior-art](../skills/mallet-prior-art/SKILL.md), and [mallet.py](../tools/mallet.py).
 
@@ -8,7 +8,7 @@ See also: [research-claim.schema.json](../schemas/research-claim.schema.json), [
 
 ## 1. Core Invariants
 
-1. **One File Per Canonical Topic (Conflict-Free Sharded Writes + On-Demand Index)**: Every topic has exactly one canonical JSON file stored in sharded layout at `.mallet/research/<domain>/<slug>.json` (backwards-compatible with legacy flat `.mallet/research/*.json`). `mallet research add` writes **only** the sharded `<domain>/<slug>.json` file using atomic temp-file + `os.replace()` + advisory file locking (`fcntl.flock`) so parallel swarm PRs and shared `--state-dir` workers never suffer `INDEX.json` merge conflicts or last-writer-wins corruption. An optional deterministic `.mallet/research/INDEX.json` can be rebuilt on demand via `mallet research reindex`. Never create `topic-v2.json`, `topic-notes.json`, or per-agent scratch files.
+1. **One File Per Canonical Topic (Conflict-Free Sharded Writes + On-Demand Index)**: Each topic lives in one sharded JSON file at `.mallet/research/<domain>/<slug>.json`. It stays backwards-compatible with legacy flat `.mallet/research/*.json` files. `mallet research add` writes **only** `<domain>/<slug>.json` using atomic temp-file + `os.replace()` + `fcntl.flock` locking. Parallel PRs and shared `--state-dir` workers never suffer `INDEX.json` merge conflicts or last-writer-wins corruption. An optional deterministic `.mallet/research/INDEX.json` can be rebuilt on demand via `mallet research reindex`. Never create `topic-v2.json`, `topic-notes.json`, or per-agent scratch files.
 2. **Canonical Topic ID (`domain/slug`) & `aliases[]`**:
    - Format: `^[a-z0-9-]+/[a-z0-9-]+$` (lowercase ASCII, hyphen-separated).
    - Examples: `perf/json-streaming-parser`, `concurrency/lockfree-ringbuffer`, `fv/raft-log-matching-inv`, `math/erdos-418-density-bound`.
@@ -16,8 +16,8 @@ See also: [research-claim.schema.json](../schemas/research-claim.schema.json), [
    - `slug` names the specific mechanism, hypothesis, or problem — never a PR number, date, or agent name.
    - `aliases[]` records synonym slugs or alternate terminology (e.g., `["http/stale-revalidation", "swr-cache"]`) so agents using different vocabulary still hit the same canonical entry during `mallet research lookup`.
 3. **Append-Only `evidence[]`**: New measurements, citations, benchmark runs, or counterexamples are appended to `evidence[]`. Existing evidence entries are immutable once committed (never silently overwrite historical measurements).
-4. **Explicit, Invalidatable `dead_ends[]`**: Every rejected hypothesis, failed optimization, or broken proof tactic MUST be recorded in `dead_ends[]` with `tested_at_commit` (commit SHA), `approach`, `failure_reason`, `invalidated_when` (e.g., `{"files_changed": ["src/ws/frame.rs"], "assumption": "MSRV < 1.80"}`), and `status` (`active | stale | revisited`). Swarms check `dead_ends[]` before trying any mutation so failed ideas are never blindly retried — while `mallet research check-stale` automatically flags entries whose `invalidated_when` triggers have tripped so newly viable solutions are not permanently blocked.
-5. **Explicit `supersedes` Pointers**: If a new topic replaces an older one (e.g., reframing a problem at a higher abstraction), the new file sets `supersedes: ["<old-domain>/<old-slug>"]` and the old file transitions to `status: "superseded"` with `superseded_by: "<new-domain>/<new-slug>"`.
+4. **Explicit, Invalidatable `dead_ends[]`**: Every rejected hypothesis, failed optimization, or broken proof tactic MUST be recorded in `dead_ends[]`. Include `tested_at_commit` (commit SHA), `approach`, `failure_reason`, `invalidated_when` (e.g., `{"files_changed": ["src/ws/frame.rs"], "assumption": "MSRV < 1.80"}`), and `status` (`active | stale | revisited`). Swarms check `dead_ends[]` before trying any mutation so failed ideas are never blindly retried. Meanwhile, `mallet research check-stale` flags entries whose `invalidated_when` triggers have tripped so newly viable solutions are not permanently blocked.
+5. **Explicit `supersedes` Pointers**: When a new topic replaces an older one (e.g., reframing at a higher abstraction), set `supersedes: ["<old-domain>/<old-slug>"]` on the new file. Transition the old file to `status: "superseded"` with `superseded_by: "<new-domain>/<new-slug>"`.
 
 ---
 
@@ -126,7 +126,7 @@ Before researching or mutating code, query existing findings by keywords, tags, 
 python3 <mallet>/tools/mallet.py research lookup "<keywords or topic>" --repo .
 ```
 
-The CLI scans sharded `.mallet/research/<domain>/<slug>.json` files (and legacy flat files) directly — or lists all entries sorted by `updated_at` desc when called with `""`, `"*"`, or `--all` — matching by:
+The CLI scans sharded `.mallet/research/<domain>/<slug>.json` files (and legacy flat files) directly. Calling it with `""`, `"*"`, or `--all` lists all entries sorted by `updated_at` desc; otherwise it matches by:
 1. Exact `id` match (`domain/slug`).
 2. `aliases[]` match (cross-terminology semantic dedup).
 3. Normalized `slug` / `title` token overlap.
@@ -138,13 +138,13 @@ To detect dead ends whose underlying files or age assumptions have changed, run:
 python3 <mallet>/tools/mallet.py research check-stale --max-age-days 90 --repo .
 ```
 
-`research check-stale` runs `git diff <tested_at_commit>..HEAD` against each `dead_ends[].invalidated_when.files_changed` list and checks age thresholds, flagging entries as `stale` so swarms can safely reconsider previously blocked approaches. To close the loop atomically without hand-editing JSON (preserving file locking and schema integrity), transition a dead end via:
+`research check-stale` runs `git diff <tested_at_commit>..HEAD` against each `dead_ends[].invalidated_when.files_changed` list and checks age thresholds. It flags matching entries as `stale` so swarms can safely reconsider previously blocked approaches. To close the loop atomically without hand-editing JSON (preserving file locking and schema integrity), transition a dead end via:
 
 ```bash
 python3 <mallet>/tools/mallet.py research update-dead-end <domain/slug> --index 0 --status revisited --note "Re-tested after MSRV bump" --repo .
 ```
 
-When an explicit summary index is needed, generate a deterministic `.mallet/research/INDEX.json` on demand with `python3 <mallet>/tools/mallet.py research reindex --repo .` (`research add` intentionally avoids touching `INDEX.json` to eliminate PR merge conflicts across concurrent workers).
+Generate a deterministic `.mallet/research/INDEX.json` on demand with `python3 <mallet>/tools/mallet.py research reindex --repo .`. `research add` intentionally avoids touching `INDEX.json` to eliminate PR merge conflicts across concurrent workers.
 
 ### Step 2: Decision Tree
 
@@ -171,7 +171,7 @@ python3 <mallet>/tools/mallet.py research add \
 
 ### Step 3: Commit With Provenance
 
-Research updates travel in git alongside the PR or in a dedicated research/issue commit so every future agent in every worktree sees the updated `evidence[]` and `dead_ends[]` automatically via `git pull`.
+Research updates travel in git alongside the PR or in a dedicated research/issue commit. Every future agent in every worktree sees the updated `evidence[]` and `dead_ends[]` automatically via `git pull`.
 
 ---
 

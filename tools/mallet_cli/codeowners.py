@@ -230,3 +230,29 @@ def group_files_by_owner(rules: list[CodeownersRule], tracked_files: list[str]) 
         for owner in owners_for_file(rules, raw_path):
             clusters.setdefault(owner, []).append(raw_path)
     return dict(sorted(clusters.items()))
+
+
+def resolve_owner_scope(
+    repo: Path,
+    owners: list[str],
+    tracked_files: list[str],
+) -> tuple[set[str], list[str], list[str]]:
+    """Resolve multiple CODEOWNERS handles against tracked_files -> (matched_files, unmatched_owners, warnings)."""
+    codeowners_path = discover_codeowners(repo)
+    matched_files: set[str] = set()
+    unmatched_owners: list[str] = []
+    warnings: list[str] = []
+    for owner in owners:
+        matched = resolve_owner_paths(repo, owner, tracked_files)
+        if not matched:
+            unmatched_owners.append(owner)
+        else:
+            matched_files.update(matched)
+    if unmatched_owners:
+        if codeowners_path is None:
+            warnings.append(
+                f"No CODEOWNERS file found; no files matched owner(s): {', '.join(unmatched_owners)}"
+            )
+        else:
+            warnings.append(f"No files matched owner(s): {', '.join(unmatched_owners)}")
+    return matched_files, unmatched_owners, warnings

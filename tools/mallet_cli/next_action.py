@@ -16,7 +16,7 @@ from .ambition_policy import (
 )
 from .autocritique import generate_autocritique_dossier
 from .campaign import list_campaigns
-from .codeowners import discover_codeowners, resolve_owner_paths
+from .codeowners import resolve_owner_scope
 from .experiment_ledger import list_experiments
 from .git_audit import (
     _all_contract_patterns,
@@ -250,6 +250,46 @@ def compute_next_action(
     unmatched_owners: list[str] = []
     effective_owner_set: set[str] | None = None
 
+    def _scope_meta(**extra: Any) -> dict[str, Any]:
+        meta: dict[str, Any] = {
+            "scoped_paths": scoped_paths,
+            "unmatched_paths": unmatched_paths,
+            "scoped_owners": scoped_owners,
+            "unmatched_owners": unmatched_owners,
+        }
+        meta.update(extra)
+        return meta
+
+    def _stop_action(
+        reason: str,
+        *,
+        checked: list[str],
+        scope_complete_only: bool,
+        include_policy: bool = True,
+        extra_details: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        status_cmd = f"mallet status{snap_flag}"
+        details = _scope_meta(
+            checked_lenses=checked,
+            scope_complete_only=scope_complete_only,
+            recommended_command_scope="repository",
+            **(extra_details or {}),
+        )
+        res: dict[str, Any] = {
+            "action": "stop",
+            "lens": primary_lens,
+            "mode": mode,
+            "reason": reason,
+            "targets": [],
+            "recommended_command": status_cmd,
+            "warnings": warnings,
+            "details": details,
+        }
+        if include_policy:
+            res["ambition"] = resolved_ambition
+            res["ambition_policy"] = policy
+        return res
+
     if scoped_owners:
         ignore_patterns = load_ignore_patterns(root, state_dir=resolved_state)
         all_snapshot_blobs = list_snapshot_blobs(
@@ -262,21 +302,10 @@ def compute_next_action(
         non_ignored_tracked = sorted(
             rel for rel in all_snapshot_blobs.keys() if not is_ignored(rel, ignore_patterns)
         )
-        codeowners_path = discover_codeowners(root)
-        owner_file_set: set[str] = set()
-        for owner in scoped_owners:
-            matched = resolve_owner_paths(root, owner, non_ignored_tracked)
-            if not matched:
-                unmatched_owners.append(owner)
-            else:
-                owner_file_set.update(matched)
-        if unmatched_owners:
-            if codeowners_path is None:
-                warnings.append(
-                    f"No CODEOWNERS file found; no files matched owner(s): {', '.join(unmatched_owners)}"
-                )
-            else:
-                warnings.append(f"No files matched owner(s): {', '.join(unmatched_owners)}")
+        owner_file_set, unmatched_owners, owner_warnings = resolve_owner_scope(
+            root, scoped_owners, non_ignored_tracked
+        )
+        warnings.extend(owner_warnings)
         if scoped_paths:
             unmatched_paths = [
                 p for p in scoped_paths if not any(_matches_path_scope(rel, [p]) for rel in all_snapshot_blobs)
@@ -309,26 +338,7 @@ def compute_next_action(
                     f"and path(s) ({', '.join(scoped_paths)}) "
                     f"('{status_cmd}' shows full-repository coverage)."
                 )
-            return {
-                "action": "stop",
-                "lens": primary_lens,
-                "mode": mode,
-                "ambition": resolved_ambition,
-                "ambition_policy": policy,
-                "reason": stop_reason,
-                "targets": [],
-                "recommended_command": status_cmd,
-                "warnings": warnings,
-                "details": {
-                    "checked_lenses": lens_queue,
-                    "scoped_paths": scoped_paths,
-                    "unmatched_paths": unmatched_paths,
-                    "scoped_owners": scoped_owners,
-                    "unmatched_owners": unmatched_owners,
-                    "scope_complete_only": False,
-                    "recommended_command_scope": "repository",
-                },
-            }
+            return _stop_action(stop_reason, checked=lens_queue, scope_complete_only=False)
 
         shared_blobs = {
             rel: sha for rel, sha in all_snapshot_blobs.items() if rel in effective_owner_set
@@ -353,27 +363,12 @@ def compute_next_action(
     if policy["require_campaign"]:
         if scoped_paths and len(unmatched_paths) == len(scoped_paths):
             status_cmd = f"mallet status{snap_flag}"
-            return {
-                "action": "stop",
-                "lens": primary_lens,
-                "mode": mode,
-                "ambition": resolved_ambition,
-                "ambition_policy": policy,
-                "reason": (
-                    f"No files matched selected path(s): {', '.join(unmatched_paths)} "
-                    f"(check --path selector; '{status_cmd}' shows full-repository coverage)."
-                ),
-                "targets": [],
-                "recommended_command": status_cmd,
-                "warnings": warnings,
-                "details": {
-                    "checked_lenses": lens_queue,
-                    "scoped_paths": scoped_paths,
-                    "unmatched_paths": unmatched_paths,
-                    "scope_complete_only": False,
-                    "recommended_command_scope": "repository",
-                },
-            }
+            return _stop_action(
+                f"No files matched selected path(s): {', '.join(unmatched_paths)} "
+                f"(check --path selector; '{status_cmd}' shows full-repository coverage).",
+                checked=lens_queue,
+                scope_complete_only=False,
+            )
         active_campaigns = list_campaigns(repo=root, state_dir=resolved_state, status_filter="active")
         matched_scoped = [p for p in scoped_paths if p not in unmatched_paths]
         for camp in active_campaigns:
@@ -411,17 +406,13 @@ def compute_next_action(
                     "targets": [cid],
                     "recommended_command": f"mallet campaign status --campaign-id {cid}",
                     "warnings": warnings,
-                    "details": {
-                        "campaign_id": cid,
-                        "title": camp["title"],
-                        "area": camp["area"],
-                        "north_star": camp["north_star"],
-                        "milestone": ms,
-                        "scoped_paths": scoped_paths,
-                        "unmatched_paths": unmatched_paths,
-                        "scoped_owners": scoped_owners,
-                        "unmatched_owners": unmatched_owners,
-                    },
+                    "details": _scope_meta(
+                        campaign_id=cid,
+                        title=camp["title"],
+                        area=camp["area"],
+                        north_star=camp["north_star"],
+                        milestone=ms,
+                    ),
                 }
 
     open_pr_files: set[str] = set()
@@ -531,24 +522,20 @@ def compute_next_action(
                 f"{target_paths_flag}"
             ),
             "warnings": warnings,
-            "details": {
-                "skill": "skills/mallet-autocritique/SKILL.md",
-                "campaign_skill": "skills/mallet-campaign/SKILL.md",
-                "auto_ratchet_triggered": auto_ratchet_triggered,
-                "consecutive_file_audits": consecutive_file_audits,
-                "matched_path_policy": matched_path_policy,
-                "scoped_paths": scoped_paths,
-                "unmatched_paths": unmatched_paths,
-                "scoped_owners": scoped_owners,
-                "unmatched_owners": unmatched_owners,
-                "strategic_dossier": {
+            "details": _scope_meta(
+                skill="skills/mallet-autocritique/SKILL.md",
+                campaign_skill="skills/mallet-campaign/SKILL.md",
+                auto_ratchet_triggered=auto_ratchet_triggered,
+                consecutive_file_audits=consecutive_file_audits,
+                matched_path_policy=matched_path_policy,
+                strategic_dossier={
                     "summary": dossier["summary"],
                     "stack": dossier["stack"],
                     "top_subsystems": dossier["top_subsystems"][:3],
                     "cochange_clusters": dossier["cochange_clusters"][:3],
                     "candidate_areas": dossier["candidate_areas"][:3],
                 },
-            },
+            ),
         }
 
     # 4. Issue budget cap check (for issue-only generation mode)
@@ -624,16 +611,12 @@ def compute_next_action(
                 "targets": top_targets,
                 "recommended_command": cmd,
                 "warnings": warnings,
-                "details": {
-                    "summary": scan["summary"],
-                    "checked_lenses": checked_lenses,
-                    "filtered_by_open_prs": len(scan["files"]) - len(candidates) - filtered_by_churn,
-                    "filtered_by_min_churn": filtered_by_churn,
-                    "scoped_paths": scoped_paths,
-                    "unmatched_paths": unmatched_paths,
-                    "scoped_owners": scoped_owners,
-                    "unmatched_owners": unmatched_owners,
-                },
+                "details": _scope_meta(
+                    summary=scan["summary"],
+                    checked_lenses=checked_lenses,
+                    filtered_by_open_prs=len(scan["files"]) - len(candidates) - filtered_by_churn,
+                    filtered_by_min_churn=filtered_by_churn,
+                ),
             }
 
     status_cmd = f"mallet status{snap_flag}"
@@ -654,22 +637,10 @@ def compute_next_action(
             f"All tracked files across lens(es) {', '.join(checked_lenses)} "
             "are up_to_date or covered by open PRs."
         )
-    return {
-        "action": "stop",
-        "lens": primary_lens,
-        "mode": mode,
-        "reason": stop_reason,
-        "targets": [],
-        "recommended_command": status_cmd,
-        "warnings": warnings,
-        "details": {
-            "checked_lenses": checked_lenses,
-            "summary": last_summary,
-            "scoped_paths": scoped_paths,
-            "unmatched_paths": unmatched_paths,
-            "scoped_owners": scoped_owners,
-            "unmatched_owners": unmatched_owners,
-            "scope_complete_only": bool(scoped_paths or scoped_owners) and not no_files_matched,
-            "recommended_command_scope": "repository",
-        },
-    }
+    return _stop_action(
+        stop_reason,
+        checked=checked_lenses,
+        scope_complete_only=bool(scoped_paths or scoped_owners) and not no_files_matched,
+        include_policy=False,
+        extra_details={"summary": last_summary},
+    )

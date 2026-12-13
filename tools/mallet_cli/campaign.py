@@ -149,6 +149,30 @@ def init_campaign(
     }
 
 
+def _resolve_campaign_target(
+    campaign_id: str,
+    repo: Path | None,
+    state_dir: Path | None,
+) -> tuple[str, Path, Path, Path]:
+    clean_id = validate_run_id(campaign_id)
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    path = _campaign_path(root, clean_id, state_dir=resolved_state)
+    return clean_id, root, resolved_state, path
+
+
+def _load_existing_campaign(path: Path, clean_id: str) -> dict[str, Any]:
+    if not path.is_file():
+        raise FileNotFoundError(f"Campaign not found: {clean_id}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _campaign_ok(clean_id: str, path: Path, root: Path, **extra: Any) -> dict[str, Any]:
+    res: dict[str, Any] = {"ok": True, "campaign_id": clean_id, "path": _display_path(path, root)}
+    res.update(extra)
+    return res
+
+
 def add_milestone(
     campaign_id: str,
     title: str,
@@ -159,7 +183,6 @@ def add_milestone(
     repo: Path | None = None,
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
-    clean_id = validate_run_id(campaign_id)
     if not title.strip():
         raise ValueError("Milestone --title must be non-empty.")
     if not lens.strip():
@@ -167,14 +190,9 @@ def add_milestone(
     if status not in VALID_MILESTONE_STATUSES:
         raise ValueError(f"Milestone status must be one of {VALID_MILESTONE_STATUSES}, got {status!r}")
 
-    root = resolve_repo_root(repo, require_git=False)
-    resolved_state = resolve_state_dir(root, state_dir)
-    path = _campaign_path(root, clean_id, state_dir=resolved_state)
-
+    clean_id, root, resolved_state, path = _resolve_campaign_target(campaign_id, repo, state_dir)
     with state_lock(resolved_state, "campaigns"):
-        if not path.is_file():
-            raise FileNotFoundError(f"Campaign not found: {clean_id}")
-        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc = _load_existing_campaign(path, clean_id)
         if doc.get("status", "active") != "active":
             raise ValueError(f"Cannot add milestones to closed campaign '{clean_id}' (status={doc.get('status')}).")
         milestones = doc.setdefault("milestones", [])
@@ -197,13 +215,7 @@ def add_milestone(
         doc["updated_at"] = now
         atomic_write_json(path, doc)
 
-    return {
-        "ok": True,
-        "campaign_id": clean_id,
-        "path": _display_path(path, root),
-        "milestone": ms,
-        "summary": _summarize_campaign(doc),
-    }
+    return _campaign_ok(clean_id, path, root, milestone=ms, summary=_summarize_campaign(doc))
 
 
 def update_milestone(
@@ -215,18 +227,12 @@ def update_milestone(
     repo: Path | None = None,
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
-    clean_id = validate_run_id(campaign_id)
     if status not in VALID_MILESTONE_STATUSES:
         raise ValueError(f"Milestone status must be one of {VALID_MILESTONE_STATUSES}, got {status!r}")
 
-    root = resolve_repo_root(repo, require_git=False)
-    resolved_state = resolve_state_dir(root, state_dir)
-    path = _campaign_path(root, clean_id, state_dir=resolved_state)
-
+    clean_id, root, resolved_state, path = _resolve_campaign_target(campaign_id, repo, state_dir)
     with state_lock(resolved_state, "campaigns"):
-        if not path.is_file():
-            raise FileNotFoundError(f"Campaign not found: {clean_id}")
-        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc = _load_existing_campaign(path, clean_id)
         milestones = doc.get("milestones", [])
         if index < 0 or index >= len(milestones):
             raise ValueError(f"Milestone index {index} out of range for campaign '{clean_id}' (count={len(milestones)}).")
@@ -242,13 +248,7 @@ def update_milestone(
         doc["updated_at"] = now
         atomic_write_json(path, doc)
 
-    return {
-        "ok": True,
-        "campaign_id": clean_id,
-        "path": _display_path(path, root),
-        "milestone": ms,
-        "summary": _summarize_campaign(doc),
-    }
+    return _campaign_ok(clean_id, path, root, milestone=ms, summary=_summarize_campaign(doc))
 
 
 def get_campaign_status(
@@ -256,13 +256,8 @@ def get_campaign_status(
     repo: Path | None = None,
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
-    clean_id = validate_run_id(campaign_id)
-    root = resolve_repo_root(repo, require_git=False)
-    resolved_state = resolve_state_dir(root, state_dir)
-    path = _campaign_path(root, clean_id, state_dir=resolved_state)
-    if not path.is_file():
-        raise FileNotFoundError(f"Campaign not found: {clean_id}")
-    doc = json.loads(path.read_text(encoding="utf-8"))
+    clean_id, root, _resolved_state, path = _resolve_campaign_target(campaign_id, repo, state_dir)
+    doc = _load_existing_campaign(path, clean_id)
     summary = _summarize_campaign(doc)
     summary["ok"] = True
     summary["path"] = _display_path(path, root)
@@ -304,18 +299,12 @@ def close_campaign(
     repo: Path | None = None,
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
-    clean_id = validate_run_id(campaign_id)
     if status not in ("completed", "archived"):
         raise ValueError(f"Close status must be 'completed' or 'archived', got {status!r}")
 
-    root = resolve_repo_root(repo, require_git=False)
-    resolved_state = resolve_state_dir(root, state_dir)
-    path = _campaign_path(root, clean_id, state_dir=resolved_state)
-
+    clean_id, root, resolved_state, path = _resolve_campaign_target(campaign_id, repo, state_dir)
     with state_lock(resolved_state, "campaigns"):
-        if not path.is_file():
-            raise FileNotFoundError(f"Campaign not found: {clean_id}")
-        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc = _load_existing_campaign(path, clean_id)
         now = utc_now_iso()
         doc["status"] = status
         doc["closed_at"] = now
@@ -323,11 +312,6 @@ def close_campaign(
         doc["updated_at"] = now
         atomic_write_json(path, doc)
 
-    return {
-        "ok": True,
-        "campaign_id": clean_id,
-        "status": status,
-        "closed_at": doc["closed_at"],
-        "close_reason": doc["close_reason"],
-        "path": _display_path(path, root),
-    }
+    return _campaign_ok(
+        clean_id, path, root, status=status, closed_at=doc["closed_at"], close_reason=doc["close_reason"]
+    )
