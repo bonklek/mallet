@@ -174,6 +174,43 @@ class TestReport(unittest.TestCase):
         self.assertIn("Decompose core &lt;monolith&gt;", html_out)
         self.assertNotIn("Decompose core <monolith>", html_out)
 
+    def test_report_redacts_home_paths_in_markdown_and_html_preserving_json(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+        from mallet_cli.report import generate_report, render_report_html, render_report_markdown
+
+        report = generate_report(repo=self.repo, state_dir=self.state)
+        synthetic_repo = "/Users/alice/projects/demo-repo"
+        report["repo"] = synthetic_repo
+        report["dead_ends"]["stale_items"] = [
+            {
+                "id": "perf/home-leak",
+                "dead_end_index": 0,
+                "severity": "warning",
+                "approach": "Cached path /home/bob/cache/index.bin",
+                "reasons": ["age_exceeded"],
+            }
+        ]
+        report["dead_ends"]["stale_count"] = 1
+
+        # JSON contract preserves raw repo path
+        self.assertEqual(report["repo"], synthetic_repo)
+
+        # Markdown redacts home paths to ~/...
+        md = render_report_markdown(report)
+        self.assertIn("~/projects/demo-repo", md)
+        self.assertNotIn("/Users/alice", md)
+        self.assertIn("~/cache/index.bin", md)
+        self.assertNotIn("/home/bob", md)
+
+        # HTML redacts home paths to ~/...
+        html_doc = render_report_html(report)
+        self.assertIn("~/projects/demo-repo", html_doc)
+        self.assertNotIn("/Users/alice", html_doc)
+        self.assertIn("~/cache/index.bin", html_doc)
+        self.assertNotIn("/home/bob", html_doc)
+
 
 if __name__ == "__main__":
     unittest.main()

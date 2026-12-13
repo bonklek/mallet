@@ -61,10 +61,8 @@ def _lease_response(
 
 
 def _issue_lock_path(issue_path: Path) -> Path:
-    key = hashlib.sha256(str(issue_path.resolve()).encode("utf-8")).hexdigest()[:24]
-    lock_dir = Path(tempfile.gettempdir()) / "mallet-issue-locks"
-    lock_dir.mkdir(parents=True, exist_ok=True)
-    return lock_dir / f"{key}.lock"
+    resolved = issue_path.resolve()
+    return resolved.parent / f".{resolved.name}.mallet.lock"
 
 
 @contextlib.contextmanager

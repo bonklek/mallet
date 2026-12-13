@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "run_id": "20261213-security-ab859d",
+  "lens": "security",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T00:31:43Z",
+  "head_commit": "889aeddc575cddb88a913edd5fe1fad0170454c6",
+  "files": {
+    "tools/mallet_cli/autocritique.py": "60bae3c4929ddc95d037ae04a15124354278b785",
+    "tools/mallet_cli/issue_leases.py": "4024b75bf9ede4fe4239339464c992d0c4aa6190",
+    "tools/mallet_cli/report.py": "435128767a8dfa7ca4d44e82866134cd685de933",
+    "tools/mallet_cli/verifier_guard.py": "ca90c64cdbd02f93edcb683152b47659317329ca"
+  },
+  "findings_summary": "Fixed 3 P1 bugs (empty lock contract, strategy/local-CI autocritique, cross-TMPDIR issue lock) + report home-path redaction"
+}
