@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "campaign_id": "camp-p1-strict-locks-strategy-autocritique-and-report-privacy",
+  "title": "Reject empty verifier lock contracts, fix strategy & local CI routing in autocritique, and redact home paths in reports",
+  "area": "Empty verifier lockfiles bypass --strict check-all (P1), autocritique ignores strategy lens priority and package.json local CI entrypoints (P1), and shareable reports expose raw home paths.",
+  "north_star": "Reject missing/empty files in verifier locks (exit nonzero), align autocritique blind-spot lenses with active strategy + local CI scripts, and redact home paths in rendered reports with 100% tests passing.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "security",
+    "architecture",
+    "privacy-audit"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/verifier_guard.py",
+    "tools/mallet_cli/autocritique.py",
+    "tools/mallet_cli/report.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Reject empty or missing files map in verifier_guard.py lock verification (EMPTY_LOCK_CONTRACT) + regression tests",
+      "lens": "security",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Hardened verifier_guard.py to fail closed (EMPTY_LOCK_CONTRACT, nonzero exit) on missing/empty/non-dict files in verify-lock check and check-all --strict + regression tests (19/19 OK).",
+      "created_at": "2026-12-13T00:27:35Z",
+      "updated_at": "2026-12-13T00:31:41Z"
+    },
+    {
+      "index": 1,
+      "title": "Prioritize strategy lenses and include local package.json/Makefile CI check entrypoints in autocritique.py + tests",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Wired strategy prioritize_lenses into autocritique blind-spot areas and added local CI entrypoint detection (package.json/Makefile/pyproject.toml) + regression tests (8/8 OK).",
+      "created_at": "2026-12-13T00:27:35Z",
+      "updated_at": "2026-12-13T00:31:41Z"
+    },
+    {
+      "index": 2,
+      "title": "Redact local home-directory paths in shareable Markdown/HTML report output in report.py + tests/test_report.py",
+      "lens": "privacy-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Redacted local home paths in shareable Markdown/HTML reports (4/4 OK) and colocated _issue_lock beside issue_path for cross-TMPDIR/cross-state-dir race safety (13/13 OK).",
+      "created_at": "2026-12-13T00:27:35Z",
+      "updated_at": "2026-12-13T00:31:42Z"
+    }
+  ],
+  "closed_at": "2026-12-13T00:31:42Z",
+  "close_reason": "All 3 P1 correctness/security bugs fixed and verified with regression tests + shareable report path redaction.",
+  "created_at": "2026-12-13T00:27:34Z",
+  "updated_at": "2026-12-13T00:31:42Z"
+}

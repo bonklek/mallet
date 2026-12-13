@@ -306,6 +306,75 @@ def _detect_monorepo_workspaces(
     return is_monorepo, workspace_packages, sorted(dict.fromkeys(manifests))
 
 
+_LOCAL_CI_PREFIXES = ("tools/", "scripts/", "ci/", ".github/", "bin/", "hack/")
+_LOCAL_CI_TOKEN_SPLIT_RE = re.compile(r"[\s;&|()\"'=`]+")
+
+
+def _detect_local_ci_entrypoints(repo: Path, tracked_files: list[str]) -> list[str]:
+    """Detect tracked local CI/check scripts referenced by package.json scripts, Makefile, or pyproject.toml."""
+    tracked_set = set(tracked_files)
+    candidate_blobs: list[str] = []
+
+    def _read_safe(rel_name: str) -> str | None:
+        if rel_name not in tracked_set:
+            return None
+        full = repo / rel_name
+        if full.is_symlink() or not full.is_file():
+            return None
+        try:
+            return full.read_text(encoding="utf-8")
+        except OSError:
+            return None
+
+    pkg_text = _read_safe("package.json")
+    if pkg_text is not None:
+        try:
+            pkg_data = json.loads(pkg_text)
+        except json.JSONDecodeError:
+            pkg_data = {}
+        scripts = pkg_data.get("scripts") if isinstance(pkg_data, dict) else None
+        if isinstance(scripts, dict):
+            for val in scripts.values():
+                if isinstance(val, str) and val.strip():
+                    candidate_blobs.append(val)
+
+    for mk in ("Makefile", "GNUmakefile"):
+        mk_text = _read_safe(mk)
+        if mk_text is not None:
+            candidate_blobs.append(mk_text)
+
+    pyproj_text = _read_safe("pyproject.toml")
+    if pyproj_text is not None:
+        try:
+            pyproj_data = tomllib.loads(pyproj_text)
+        except (tomllib.TOMLDecodeError, ValueError):
+            pyproj_data = {}
+
+        def _collect_strings(obj: Any) -> None:
+            if isinstance(obj, str):
+                candidate_blobs.append(obj)
+            elif isinstance(obj, list):
+                for item in obj:
+                    _collect_strings(item)
+            elif isinstance(obj, dict):
+                for v in obj.values():
+                    _collect_strings(v)
+
+        _collect_strings(pyproj_data)
+
+    found: set[str] = set()
+    for blob in candidate_blobs:
+        for raw_tok in _LOCAL_CI_TOKEN_SPLIT_RE.split(blob):
+            tok = raw_tok.strip()
+            while tok.startswith("./"):
+                tok = tok[2:]
+            if not tok or tok not in tracked_set:
+                continue
+            if tok.startswith(_LOCAL_CI_PREFIXES):
+                found.add(tok)
+    return sorted(found)
+
+
 def _detect_stack_and_oracles(
     repo: Path,
     tracked_files: list[str],
@@ -353,6 +422,7 @@ def _detect_stack_and_oracles(
         for f in tracked_files
     )
     has_monorepo, workspace_packages, workspace_manifests = _detect_monorepo_workspaces(repo, tracked_files)
+    local_ci_entrypoints = _detect_local_ci_entrypoints(repo, tracked_files)
     locks_dir = state_dir / "locks"
     locks = sorted(locks_dir.glob("*.json")) if locks_dir.is_dir() else []
 
@@ -385,6 +455,7 @@ def _detect_stack_and_oracles(
         "workspace_packages": workspace_packages,
         "workspace_manifests": workspace_manifests,
         "has_ci": has_ci,
+        "local_ci_entrypoints": local_ci_entrypoints,
         "has_tests": has_tests,
         "has_benchmarks": has_benchmarks,
         "has_docker": has_docker,
@@ -538,6 +609,11 @@ def generate_autocritique_dossier(
 
     churn_map, coupled_pairs = _compute_churn_and_cochange(root, set(tracked_files))
     stack = _detect_stack_and_oracles(root, tracked_files, resolved_state)
+    active_strategy = str(policy.get("strategy") or "balanced")
+    if active_strategy != "balanced" and policy.get("prioritize_lenses"):
+        stack["recommended_lenses"] = list(
+            dict.fromkeys([*policy["prioritize_lenses"], *stack["recommended_lenses"]])
+        )
 
     # Compute audited coverage per lens from existing manifests
     audited_by_lens: dict[str, set[str]] = defaultdict(set)
@@ -733,19 +809,26 @@ def generate_autocritique_dossier(
         )
 
     # AREA D: Missing locked verification / benchmark / CI speed oracles
-    if tracked_files and (stack["missing_oracles"] or stack["has_ci"]):
+    has_ci_surface = bool(stack["has_ci"] or stack.get("local_ci_entrypoints"))
+    if tracked_files and (stack["missing_oracles"] or has_ci_surface):
         oracles_desc = ", ".join(stack["missing_oracles"]) if stack["missing_oracles"] else "CI critical-path wall-clock"
         title = "Establish locked benchmark & CI wall-clock verification oracles"
         area_desc = (
             f"Verification/CI leverage gap ({oracles_desc}); locking deterministic evaluators enables safe continuous metric grinding."
         )
         north_star = "Lock >= 1 immutable verifier contract (mallet verify-lock) and cut CI/test wall-clock >= 40% with zero dropped checks"
-        lenses = ["ci-perf", "efficiency", "metric-grind"] if stack["has_ci"] else ["efficiency", "metric-grind"]
-        ci_targets = _constrain_target_paths(
-            [f for f in tracked_files if f.startswith(".github/workflows/")][:3]
-            or ([subsystems[0]["subsystem"]] if subsystems else []),
-            matched_scoped,
+        lenses = ["ci-perf", "efficiency", "metric-grind"] if has_ci_surface else ["efficiency", "metric-grind"]
+        ci_raw_targets = list(
+            dict.fromkeys(
+                [
+                    *[f for f in tracked_files if f.startswith(".github/workflows/")][:3],
+                    *(stack.get("local_ci_entrypoints") or [])[:3],
+                ]
+            )
         )
+        if not ci_raw_targets and subsystems:
+            ci_raw_targets = [subsystems[0]["subsystem"]]
+        ci_targets = _constrain_target_paths(ci_raw_targets, matched_scoped)
         candidate_areas.append(
             {
                 "area_id": "area-verification-and-ci-oracles",

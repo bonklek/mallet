@@ -564,6 +564,63 @@ class TestVerifierGuardExtra(unittest.TestCase):
         self.assertEqual(tampered["reason"], "lock_violations_found")
         self.assertEqual(len(tampered["failed_locks"]), 1)
 
+    def test_empty_or_missing_files_lockfile_fails_closed_in_check_and_check_all(self) -> None:
+        mallet_bin = REPO_ROOT / "tools" / "mallet.py"
+        for case_name, payload in (
+            ("missing_files", {"algorithm": "sha256", "run_id": "worker"}),
+            ("empty_files", {"algorithm": "sha256", "run_id": "worker", "files": {}}),
+            ("non_dict_files", {"algorithm": "sha256", "run_id": "worker", "files": []}),
+        ):
+            with self.subTest(case=case_name):
+                ext_state = self.repo / f"state-{case_name}"
+                locks_dir = ext_state / "locks"
+                locks_dir.mkdir(parents=True, exist_ok=True)
+                lockfile = locks_dir / "worker.lock.json"
+                lockfile.write_text(json.dumps(payload), encoding="utf-8")
+
+                # Direct check_lock fails closed with EMPTY_LOCK_CONTRACT
+                direct = check_lock(lockfile, repo=self.repo)
+                self.assertFalse(direct["ok"])
+                self.assertTrue(
+                    any(v.get("reason") == "EMPTY_LOCK_CONTRACT" for v in direct["violations"]),
+                    f"Expected EMPTY_LOCK_CONTRACT in {direct}",
+                )
+
+                # CLI verify-lock check-all --strict --require-lock worker exits non-zero
+                proc = subprocess.run(
+                    [
+                        sys.executable,
+                        str(mallet_bin),
+                        "verify-lock",
+                        "check-all",
+                        "--strict",
+                        "--require-lock",
+                        "worker",
+                        "--repo",
+                        str(self.repo),
+                        "--state-dir",
+                        str(ext_state),
+                        "--format",
+                        "json",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(proc.returncode, 0, f"Expected non-zero exit for {case_name}: {proc.stdout}")
+                data = json.loads(proc.stdout)
+                self.assertFalse(data["ok"])
+                self.assertEqual(data["reason"], "lock_violations_found")
+                self.assertEqual(len(data["failed_locks"]), 1)
+                self.assertTrue(
+                    any(
+                        v.get("reason") == "EMPTY_LOCK_CONTRACT"
+                        for res in data["results"]
+                        for v in res.get("violations", [])
+                    ),
+                    f"Missing EMPTY_LOCK_CONTRACT diagnostic in {data}",
+                )
+
     def test_paired_interleaved_compare_defeats_thermal_drift(self) -> None:
         # +50% linear thermal drift across 6 trials, with a consistent 5% per-trial speedup
         base_samples = [100.0, 110.0, 120.0, 130.0, 140.0, 150.0]
