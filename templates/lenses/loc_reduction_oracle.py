@@ -39,17 +39,25 @@ def _iter_source_files(paths: list[Path]) -> list[Path]:
     discovered: list[Path] = []
     seen: set[Path] = set()
     for raw in paths:
+        if raw.is_symlink():
+            continue
         p = raw.resolve()
         if p.is_file():
             if p not in seen:
                 seen.add(p)
                 discovered.append(p)
         elif p.is_dir():
-            for dirpath, dirnames, filenames in os.walk(p):
-                dirnames[:] = sorted(d for d in dirnames if d not in _PRUNE_DIRS)
+            for dirpath, dirnames, filenames in os.walk(p, followlinks=False):
+                dp = Path(dirpath)
+                dirnames[:] = sorted(
+                    d for d in dirnames if d not in _PRUNE_DIRS and not (dp / d).is_symlink()
+                )
                 for fname in sorted(filenames):
-                    fp = (Path(dirpath) / fname).resolve()
-                    if fp.suffix.lower() in _SOURCE_EXTENSIONS and fp not in seen:
+                    raw_fp = dp / fname
+                    if raw_fp.is_symlink():
+                        continue
+                    fp = raw_fp.resolve()
+                    if fp.is_file() and fp.suffix.lower() in _SOURCE_EXTENSIONS and fp not in seen:
                         seen.add(fp)
                         discovered.append(fp)
     return discovered
@@ -116,7 +124,13 @@ def analyze_loc(paths: list[Path]) -> dict[str, Any]:
     total_tests = 0
 
     for fp in files:
-        text = fp.read_text(encoding="utf-8", errors="replace")
+        try:
+            raw_bytes = fp.read_bytes()
+        except OSError:
+            continue
+        if b"\x00" in raw_bytes[:1024]:
+            continue
+        text = raw_bytes.decode("utf-8", errors="replace")
         code_lines = _extract_code_lines(text, fp.suffix.lower())
         loc = len(code_lines)
         tests = _count_test_cases(text)
@@ -168,6 +182,8 @@ def compare_loc_snapshots(
     after: dict[str, Any],
 ) -> dict[str, Any]:
     """Compare before/after LOC snapshots; fail closed if test_case_count drops."""
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        raise ValueError("before and after snapshots must be JSON objects (dicts).")
     b_loc = int(before.get("source_loc", 0))
     a_loc = int(after.get("source_loc", 0))
     b_max = int(before.get("max_file_loc", 0))
@@ -266,8 +282,14 @@ def main(argv: list[str] | None = None) -> int:
         if not args.before_json.is_file():
             print(f"Error: --before-json not found: {args.before_json}", file=sys.stderr)
             return 2
-        before_data = json.loads(args.before_json.read_text(encoding="utf-8"))
-        comparison = compare_loc_snapshots(before_data, snapshot)
+        try:
+            before_data = json.loads(args.before_json.read_text(encoding="utf-8"))
+            if not isinstance(before_data, dict):
+                raise ValueError("--before-json must contain a JSON object.")
+            comparison = compare_loc_snapshots(before_data, snapshot)
+        except (json.JSONDecodeError, ValueError, OSError) as exc:
+            print(f"Error: invalid --before-json ({args.before_json}): {exc}", file=sys.stderr)
+            return 2
 
     payload: dict[str, Any] = dict(snapshot)
     if comparison is not None:

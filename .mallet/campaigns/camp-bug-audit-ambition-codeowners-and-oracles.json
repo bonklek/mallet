@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "campaign_id": "camp-bug-audit-ambition-codeowners-and-oracles",
+  "title": "Deep bug & edge-case audit of ambition_policy, codeowners, and prose/LOC deterministic oracles",
+  "area": "ambition_policy.py, codeowners.py, and prose/LOC oracles have not been audited for bool/negative bounds, CODEOWNERS inline comments/escaped spaces, or CRLF/tilde-fence/binary-file oracle edge cases.",
+  "north_star": "Audit and harden ambition_policy.py, codeowners.py, prose_audit_oracle.py, and loc_reduction_oracle.py with >=6 new repro regression tests and 35/35 modules green.",
+  "impact_tier": "major",
+  "blast_radius": "subsystem",
+  "status": "completed",
+  "lenses": [
+    "bug-audit",
+    "reliability"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/ambition_policy.py",
+    "tools/mallet_cli/codeowners.py",
+    "templates/lenses/prose_audit_oracle.py",
+    "templates/lenses/loc_reduction_oracle.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Audit & harden ambition_policy.py (bool/negative numeric bounds, empty/invalid path_policies overlays) + repro tests",
+      "lens": "bug-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Fixed 4 bugs in ambition_policy.py (dotfile .lstrip('./') bug, bool-as-int & negative bounds, invalid overlay tier suppressing repo overrides, state_lock on config.json) + 2 regression tests (8/8 OK).",
+      "created_at": "2026-12-13T01:01:33Z",
+      "updated_at": "2026-12-13T01:05:22Z"
+    },
+    {
+      "index": 1,
+      "title": "Audit & harden codeowners.py (inline comments, escaped spaces, anchored/dir rules, non-UTF8) + repro tests",
+      "lens": "bug-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Fixed 4 bugs in codeowners.py (attached inline # comments & escaped \\#, out-of-repo symlink escape, UTF-8 BOM/non-UTF-8 crash, malformed glob re.error) + 2 regression tests (10/10 OK).",
+      "created_at": "2026-12-13T01:01:33Z",
+      "updated_at": "2026-12-13T01:05:22Z"
+    },
+    {
+      "index": 2,
+      "title": "Audit & harden prose_audit_oracle.py & loc_reduction_oracle.py (CRLF, tilde fences, binary/symlink files) + repro tests",
+      "lens": "bug-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Fixed CRLF soft-wrap & HTML comments in prose_audit_oracle.py and symlink/binary/bad-before-json guards in loc_reduction_oracle.py + 2 regression tests (7/7 OK).",
+      "created_at": "2026-12-13T01:01:33Z",
+      "updated_at": "2026-12-13T01:05:23Z"
+    }
+  ],
+  "closed_at": "2026-12-13T01:05:23Z",
+  "close_reason": "11+ real bugs fixed across ambition_policy, codeowners, and prose/LOC oracles with 6 new regression tests and 35/35 modules green in 24.41s.",
+  "created_at": "2026-12-13T01:01:33Z",
+  "updated_at": "2026-12-13T01:05:23Z"
+}
