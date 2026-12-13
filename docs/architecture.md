@@ -101,6 +101,9 @@ Existing-code audits (**Exploit**) miss orthogonal capabilities absent from the 
 ### Meta-Compounding Auto-Routing & Scorecard
 When `compounding_ratio > 0` and no active campaign exists, `mallet next` checks `mallet meta measure` telemetry. If trajectory reports `diminishing_returns`, it automatically routes to `run_meta_compounding` (`skills/mallet-compounding/SKILL.md`). `mallet report` also surfaces a Meta-Compounding scorecard across JSON, Markdown, and HTML outputs.
 
+### Codebase Knowledge Graph & CoALA Episodic Memory
+`mallet graph build|impact|context` indexes repository imports, reverse-dependency impact, and budget-capped working-memory slices. `mallet next` automatically injects matching CoALA episodic warnings from `.mallet/meta/episodic.jsonl` into returned payloads so workers avoid repeating prior failures.
+
 ### Native MCP Server (`mallet-mcp`)
 Agents supporting the Model Context Protocol can invoke Mallet directly over JSON-RPC 2.0 stdio via `mallet-mcp` (or `python3 <mallet>/tools/mallet_mcp.py`) without shell-wrapping CLI output. The zero-dependency server exposes structured tools for `mallet_status`, `mallet_next`, `mallet_scan`, `mallet_autocritique`, `mallet_greenfield_scan`, `mallet_campaign`, `mallet_research`, and `mallet_verify_lock`.
 

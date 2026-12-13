@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "run_id": "20261213-architecture-12ec87",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T02:25:22Z",
+  "head_commit": "999be490fedcf5e8cc4bd1a820753b100af344b5",
+  "files": {
+    "README.md": "4cdb09ae0b89b4f4175f7b6ff588f9f7f962810b",
+    "docs/architecture.md": "d2455f99feb3d2bffb55ca9317476b9342a7fd8b",
+    "integrations/mcp/README.md": "2e7118ed4d6950d0d0daaba690c545cc7b89e4e0",
+    "schemas/episodic-memory.schema.json": "6f7e6457df4af8d39c1d86f93639a1ff929b4598",
+    "schemas/repo-graph.schema.json": "7117a6a22b56b58e1db866fc28136b6f43dc6bf0",
+    "tools/mallet_cli/cli.py": "07c24b2b431891f634fa6dc970199955d149aadf",
+    "tools/mallet_cli/cli_parser.py": "83b398e1a686916a7ee3c7f13584c6c89402c25d",
+    "tools/mallet_cli/cli_renderers.py": "9321bf9fba887f94b90933105c81233426c97568",
+    "tools/mallet_cli/episodic_memory.py": "f90946eae51dfd37b19313bd83b832e1fdc7a8c1",
+    "tools/mallet_cli/mcp_server.py": "4589ae1988b02e7ee2468474bc17c187db976688",
+    "tools/mallet_cli/next_action.py": "dbd1782e4a296ca1dd3836bfd588ff3e9388d9e9",
+    "tools/mallet_cli/repo_graph.py": "3a8375fae2b824ad3f486fed6ee36a29be802eb2"
+  },
+  "contract_blobs": {
+    "tools/mallet_cli/cli_parser.py": "83b398e1a686916a7ee3c7f13584c6c89402c25d",
+    "tools/mallet_cli/mcp_server.py": "4589ae1988b02e7ee2468474bc17c187db976688"
+  }
+}

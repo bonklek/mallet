@@ -31,7 +31,7 @@ If you have not installed `mallet` with `pip install -e <mallet>`, point directl
 
 For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE_DIR` under `"env"`.
 
-## Exposed Tools (14 Tools: Read, Plan, Verify, and State Mutation)
+## Exposed Tools (16 Tools: Read, Plan, Verify, and State Mutation)
 
 | Tool | Purpose | Key Parameters |
 |---|---|---|
@@ -49,6 +49,8 @@ For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE
 | `mallet_greenfield_propose` | Record a falsifiable greenfield proposal with spike and kill criteria. | `repo`, `state_dir`, `opportunity_id`, `title`, `archetype`, `why_absent`, `orthogonal_to`, `user_value_hypothesis`, `validation_spike`, `kill_criteria`, `target_lenses` |
 | `mallet_meta_measure` | Measure second-order compounding acceleration, rework rate, and leverage opportunities. | `repo`, `state_dir`, `window_commits`, `rework_window_hours` |
 | `mallet_meta_compare` | Compare counterfactual compounding windows across two git references. | `repo`, `state_dir`, `before_ref`, `after_ref`, `window_commits`, `rework_window_hours` |
+| `mallet_graph_impact` | Compute reverse-dependency impact, impacted tests, and suggested contract rules. | `repo`, `state_dir`, `files`, `max_depth` |
+| `mallet_graph_context` | Pack a minimal CoALA working-memory slice with 1-hop neighbors and episodic warnings. | `repo`, `state_dir`, `target`, `budget_lines` |
 
 ## Transport Notes
 

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mallet.local/schemas/episodic-memory.schema.json",
+  "title": "Mallet Episodic Failure Memory Record",
+  "description": "Distilled CoALA episodic failure memory entry mined from git reverts/fixups, failed experiments, and active research dead ends.",
+  "type": "object",
+  "required": [
+    "version",
+    "id",
+    "source",
+    "recorded_at",
+    "summary",
+    "lesson",
+    "trigger_paths",
+    "source_ref"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "git_revert",
+        "experiment_failure",
+        "research_dead_end"
+      ]
+    },
+    "recorded_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "lesson": {
+      "type": "string",
+      "minLength": 1
+    },
+    "trigger_paths": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "source_ref": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

@@ -430,6 +430,51 @@ class TestNextActionRouter(unittest.TestCase):
             res_zero = next_action_mod.compute_next_action(ambition="conservative", repo=self.repo)
             self.assertEqual(res_zero["action"], "audit_files")
 
+    def test_next_attaches_episodic_warnings_for_matching_target_files(self) -> None:
+        meta_dir = self.repo / ".mallet" / "meta"
+        meta_dir.mkdir(parents=True, exist_ok=True)
+        episodes = [
+            {
+                "id": f"ep-a-{i}",
+                "source": "research_dead_end",
+                "summary": f"Avoid static cache variant {i} in src/a.py",
+                "trigger_paths": ["src/a.py"],
+                "recorded_at": "2026-12-12T00:00:00Z",
+            }
+            for i in range(6)
+        ] + [
+            {
+                "id": "ep-unrelated",
+                "source": "git_revert",
+                "summary": "Unrelated file revert",
+                "trigger_paths": ["other/z.py"],
+                "recorded_at": "2026-12-12T00:00:00Z",
+            }
+        ]
+        (meta_dir / "episodic.jsonl").write_text(
+            "\n".join(json.dumps(ep) for ep in episodes) + "\n",
+            encoding="utf-8",
+        )
+
+        res = json.loads(
+            run_mallet(
+                "next",
+                "--lens",
+                "bug-audit",
+                "--path",
+                "src/a.py",
+                "--repo",
+                str(self.repo),
+                "--format",
+                "json",
+            ).stdout
+        )
+        self.assertEqual(res["action"], "audit_files")
+        self.assertIn("src/a.py", res["targets"])
+        self.assertIn("episodic_warnings", res)
+        self.assertEqual(len(res["episodic_warnings"]), 5)
+        self.assertTrue(all(w["id"].startswith("ep-a-") for w in res["episodic_warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()
