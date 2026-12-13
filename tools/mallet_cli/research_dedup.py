@@ -107,16 +107,14 @@ def lookup_research(
         summary = str(entry.get("summary", ""))
         entry_tags = {str(t).lower() for t in entry.get("applicability_tags", [])}
 
-        if wildcard_mode:
-            if q_tags and not (q_tags & entry_tags):
-                continue
-            item: dict[str, Any] = {
+        def _build_match(match_score: float, match_reasons: list[str]) -> dict[str, Any]:
+            rec: dict[str, Any] = {
                 "id": entry.get("id"),
                 "domain": entry_domain,
                 "title": title,
                 "status": entry_status,
-                "score": 1.0,
-                "matched_on": ["all"],
+                "score": match_score,
+                "matched_on": match_reasons,
                 "aliases": aliases,
                 "applicability_tags": entry.get("applicability_tags", []),
                 "evidence_count": len(entry.get("evidence", [])),
@@ -126,7 +124,7 @@ def lookup_research(
                 "path": _display_path(path, root),
             }
             if dead_ends_only:
-                item["active_dead_ends"] = [
+                rec["active_dead_ends"] = [
                     {
                         "approach": de.get("approach", ""),
                         "reason": de.get("reason", ""),
@@ -134,7 +132,12 @@ def lookup_research(
                     }
                     for de in active_dead_ends
                 ]
-            matches.append(item)
+            return rec
+
+        if wildcard_mode:
+            if q_tags and not (q_tags & entry_tags):
+                continue
+            matches.append(_build_match(1.0, ["all"]))
             continue
 
         entry_tokens = tokenize(_entry_text_blob(entry))
@@ -171,31 +174,7 @@ def lookup_research(
                 matched_on.append("tags")
 
         if score > 0:
-            item = {
-                "id": entry.get("id"),
-                "domain": entry_domain,
-                "title": title,
-                "status": entry_status,
-                "score": round(score, 4),
-                "matched_on": matched_on,
-                "aliases": aliases,
-                "applicability_tags": entry.get("applicability_tags", []),
-                "evidence_count": len(entry.get("evidence", [])),
-                "dead_ends_count": len(entry.get("dead_ends", [])),
-                "summary": summary,
-                "updated_at": entry.get("updated_at", ""),
-                "path": _display_path(path, root),
-            }
-            if dead_ends_only:
-                item["active_dead_ends"] = [
-                    {
-                        "approach": de.get("approach", ""),
-                        "reason": de.get("reason", ""),
-                        "tested_at_commit": de.get("tested_at_commit", ""),
-                    }
-                    for de in active_dead_ends
-                ]
-            matches.append(item)
+            matches.append(_build_match(round(score, 4), matched_on))
 
     if wildcard_mode:
         matches.sort(key=lambda item: (item.get("updated_at", ""), item["id"]), reverse=True)
@@ -309,16 +288,38 @@ def add_research_entry(
             if source:
                 data["sources"] = list(dict.fromkeys([*data.get("sources", []), source]))
 
+            def _make_ev_item() -> dict[str, Any]:
+                ev_item: dict[str, Any] = {"added_at": now, "summary": evidence}
+                if source:
+                    ev_item["source"] = source
+                if commit_sha:
+                    ev_item["commit_sha"] = commit_sha
+                return ev_item
+
+            def _make_de_item() -> dict[str, Any]:
+                de_item: dict[str, Any] = {
+                    "added_at": now,
+                    "approach": dead_end,
+                    "reason": dead_end_reason,
+                    "tested_at_commit": tested_commit,
+                    "invalidated_when": _build_invalidated_when(watch_files, invalidated_when),
+                    "status": dead_end_status,
+                }
+                if watch_files:
+                    de_item["watched_file_hashes"] = _snapshot_watched_file_hashes(
+                        root, watch_files, state_dir=resolved_state
+                    )
+                if commit_sha:
+                    de_item["commit_sha"] = commit_sha
+                if lens:
+                    de_item["lens"] = lens
+                return de_item
+
             evidence_added = False
             if evidence:
                 ev_list = list(data.get("evidence", []))
                 if not any(isinstance(e, dict) and e.get("summary") == evidence for e in ev_list):
-                    ev_item: dict[str, Any] = {"added_at": now, "summary": evidence}
-                    if source:
-                        ev_item["source"] = source
-                    if commit_sha:
-                        ev_item["commit_sha"] = commit_sha
-                    ev_list.append(ev_item)
+                    ev_list.append(_make_ev_item())
                     evidence_added = True
                 data["evidence"] = ev_list
 
@@ -329,23 +330,7 @@ def add_research_entry(
                     isinstance(d, dict) and d.get("approach") == dead_end and d.get("reason") == dead_end_reason
                     for d in de_list
                 ):
-                    de_item: dict[str, Any] = {
-                        "added_at": now,
-                        "approach": dead_end,
-                        "reason": dead_end_reason,
-                        "tested_at_commit": tested_commit,
-                        "invalidated_when": _build_invalidated_when(watch_files, invalidated_when),
-                        "status": dead_end_status,
-                    }
-                    if watch_files:
-                        de_item["watched_file_hashes"] = _snapshot_watched_file_hashes(
-                            root, watch_files, state_dir=resolved_state
-                        )
-                    if commit_sha:
-                        de_item["commit_sha"] = commit_sha
-                    if lens:
-                        de_item["lens"] = lens
-                    de_list.append(de_item)
+                    de_list.append(_make_de_item())
                     dead_end_added = True
                 data["dead_ends"] = de_list
 
@@ -388,32 +373,34 @@ def add_research_entry(
         clean_aliases = list(dict.fromkeys([a.strip().lower() for a in (aliases or []) if a.strip()]))
         ev_list: list[dict[str, Any]] = []
         if evidence:
-            ev_item = {"added_at": now, "summary": evidence}
-            if source:
-                ev_item["source"] = source
-            if commit_sha:
-                ev_item["commit_sha"] = commit_sha
-            ev_list.append(ev_item)
+            ev_list.append(
+                {
+                    "added_at": now,
+                    "summary": evidence,
+                    **({"source": source} if source else {}),
+                    **({"commit_sha": commit_sha} if commit_sha else {}),
+                }
+            )
 
         de_list: list[dict[str, Any]] = []
         if dead_end:
-            de_item = {
-                "added_at": now,
-                "approach": dead_end,
-                "reason": dead_end_reason,
-                "tested_at_commit": tested_commit,
-                "invalidated_when": _build_invalidated_when(watch_files, invalidated_when),
-                "status": dead_end_status,
-            }
-            if watch_files:
-                de_item["watched_file_hashes"] = _snapshot_watched_file_hashes(
-                    root, watch_files, state_dir=resolved_state
-                )
-            if commit_sha:
-                de_item["commit_sha"] = commit_sha
-            if lens:
-                de_item["lens"] = lens
-            de_list.append(de_item)
+            de_list.append(
+                {
+                    "added_at": now,
+                    "approach": dead_end,
+                    "reason": dead_end_reason,
+                    "tested_at_commit": tested_commit,
+                    "invalidated_when": _build_invalidated_when(watch_files, invalidated_when),
+                    "status": dead_end_status,
+                    **(
+                        {"watched_file_hashes": _snapshot_watched_file_hashes(root, watch_files, state_dir=resolved_state)}
+                        if watch_files
+                        else {}
+                    ),
+                    **({"commit_sha": commit_sha} if commit_sha else {}),
+                    **({"lens": lens} if lens else {}),
+                }
+            )
 
         data = {
             "version": MALLET_VERSION,

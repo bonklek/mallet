@@ -118,7 +118,12 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "doctor":
-            res = run_doctor(repo=args.repo, state_dir=state_dir)
+            res = run_doctor(
+                repo=args.repo,
+                state_dir=state_dir,
+                strict_locks=args.strict_locks,
+                required_locks=args.required_locks,
+            )
             _emit(res, args.format, _render_doctor_text)
             return 0 if res["ok"] else 1
 
