@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "orchestration/summary-envelope-and-review-separation",
+  "domain": "orchestration",
+  "slug": "summary-envelope-and-review-separation",
+  "title": "Strict Summary Envelope Return Contracts & Verifier-Reviewer Separation",
+  "status": "active",
+  "summary": "Workers return a strict <=10-line Summary Envelope (status, modified_files, verify_cmd, verify_ok, metric_delta, blockers, next_pointer) while the orchestrator delegates code review and verification to an independent verifier-reviewer subagent rather than inspecting raw diffs itself.",
+  "applicability_tags": [
+    "orchestration",
+    "summary-envelope",
+    "review-separation",
+    "verification",
+    "delegation"
+  ],
+  "aliases": [
+    "orchestration/summary-envelope",
+    "orchestration/verifier-reviewer"
+  ],
+  "sources": [
+    "Mallet 4-role autocritique-specifier-builder-verifier pipeline; structured handoff protocols"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-13T04:55:39Z",
+      "summary": "Separating implementer and verifier-reviewer roles with compact Summary Envelopes prevents builder self-judgment bias while keeping orchestrator turn cost bounded.",
+      "source": "Mallet 4-role autocritique-specifier-builder-verifier pipeline; structured handoff protocols",
+      "commit_sha": "3c36da5"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-13T04:55:39Z",
+      "approach": "Pass raw multi-thousand-line test logs or full parent conversation history across agent boundaries, or let the orchestrator review raw diffs inline",
+      "reason": "Raw log handoffs bloat downstream context windows and inline diff review turns the thin orchestrator back into a context-rotted fat supervisor.",
+      "tested_at_commit": "3c36da5",
+      "invalidated_when": {
+        "files_changed": [
+          "docs/learnings/orchestrator-goal-loop.md",
+          "docs/learnings/multi-agent-coordination.md"
+        ],
+        "condition": "Structured artifact-pointer handoffs are replaced by a native typed inter-agent RPC protocol"
+      },
+      "status": "active",
+      "watched_file_hashes": {
+        "docs/learnings/orchestrator-goal-loop.md": "missing",
+        "docs/learnings/multi-agent-coordination.md": "835767205c29ad720a61b86fefdc03b303591f756b361004cc505c42f05b35a5"
+      },
+      "commit_sha": "3c36da5",
+      "lens": "architecture"
+    }
+  ],
+  "supersedes": null,
+  "linked_issues": [],
+  "created_at": "2026-12-13T04:55:39Z",
+  "updated_at": "2026-12-13T04:55:39Z"
+}

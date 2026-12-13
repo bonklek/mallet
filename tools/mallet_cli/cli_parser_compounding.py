@@ -360,3 +360,83 @@ def register_compounding_subparsers(
     )
     add_snapshot_arg(p_kick, default="head", help_text="Snapshot mode for repo profiling: head (default) or worktree.")
     add_common_state_args(p_kick)
+
+    # mallet pulse
+    p_pulse = subparsers.add_parser(
+        "pulse",
+        help="Compute a compact thin-orchestrator goal-loop pulse with portfolio allocation and worker hysteresis.",
+    )
+    add_ambition_args(
+        p_pulse,
+        ambition_help="Optional ambition tier override (conservative|standard|high|moonshot).",
+        strategy_help="Optional strategy profile override (balanced|speed|hardening|modernize|cost).",
+    )
+    p_pulse.add_argument(
+        "--max-active-workers",
+        type=int,
+        default=4,
+        help="Maximum concurrent active workers before hysteresis caps spawning (default: 4).",
+    )
+    add_common_state_args(p_pulse)
+
+    # mallet roster
+    p_roster = subparsers.add_parser(
+        "roster",
+        help="Manage the elastic worker roster (register, heartbeat, list, retire).",
+    )
+    roster_sub = p_roster.add_subparsers(dest="roster_cmd", required=True)
+
+    p_ros_reg = roster_sub.add_parser("register", help="Register a worker in the elastic orchestrator roster.")
+    p_ros_reg.add_argument("--worker-id", required=True, help="Unique worker identifier.")
+    p_ros_reg.add_argument(
+        "--role",
+        required=True,
+        choices=("implementer", "verifier-reviewer", "autocritique-scout", "researcher", "compounding-eng"),
+        help="Worker role.",
+    )
+    p_ros_reg.add_argument("--objective-area", required=True, help="Bounded objective area owned by this worker.")
+    p_ros_reg.add_argument(
+        "--assigned-path",
+        action="append",
+        dest="assigned_paths",
+        default=[],
+        help="Disjoint file/directory path owned by this worker (repeatable).",
+    )
+    p_ros_reg.add_argument(
+        "--metric-watch",
+        default="verified_wins",
+        help="Metric watched for marginal-utility hysteresis (default: verified_wins).",
+    )
+    p_ros_reg.add_argument(
+        "--retirement-threshold",
+        type=int,
+        default=3,
+        help="Consecutive stalled heartbeats before recommending retirement (default: 3).",
+    )
+    add_common_state_args(p_ros_reg)
+
+    p_ros_hb = roster_sub.add_parser("heartbeat", help="Record a worker heartbeat and update hysteresis stall counter.")
+    p_ros_hb.add_argument("--worker-id", required=True, help="Unique worker identifier.")
+    p_ros_hb.add_argument(
+        "--progress",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Whether the worker made verified progress on this heartbeat (--progress / --no-progress).",
+    )
+    p_ros_hb.add_argument("--metric-delta", type=float, default=None, help="Optional signed metric delta.")
+    p_ros_hb.add_argument("--summary", default="", help="Compact summary envelope for this heartbeat.")
+    add_common_state_args(p_ros_hb)
+
+    p_ros_list = roster_sub.add_parser("list", help="List registered workers in the elastic roster.")
+    p_ros_list.add_argument(
+        "--status",
+        choices=("active", "retired"),
+        default=None,
+        help="Optional status filter (active|retired).",
+    )
+    add_common_state_args(p_ros_list)
+
+    p_ros_ret = roster_sub.add_parser("retire", help="Retire an active worker from the elastic roster.")
+    p_ros_ret.add_argument("--worker-id", required=True, help="Unique worker identifier.")
+    p_ros_ret.add_argument("--reason", default="", help="Retirement rationale.")
+    add_common_state_args(p_ros_ret)

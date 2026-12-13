@@ -65,6 +65,7 @@ Use this file as a **routing table**. Do not load every skill or doc upfront; re
   - [`docs/learnings/compounding-and-meta-hillclimbing.md`](docs/learnings/compounding-and-meta-hillclimbing.md)
   - [`docs/learnings/security-and-sandboxing.md`](docs/learnings/security-and-sandboxing.md)
   - [`docs/learnings/multi-agent-coordination.md`](docs/learnings/multi-agent-coordination.md)
+  - [`docs/learnings/orchestrator-goal-loop.md`](docs/learnings/orchestrator-goal-loop.md)
   - [`docs/learnings/expanded-domains.md`](docs/learnings/expanded-domains.md)
   - [`docs/learnings/ci-optimization.md`](docs/learnings/ci-optimization.md)
   - [`docs/learnings/prose-and-loc-hillclimbing.md`](docs/learnings/prose-and-loc-hillclimbing.md)

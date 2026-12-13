@@ -418,3 +418,91 @@ def _render_kickoff_text(data: dict[str, Any]) -> str:
             f"{nxt.get('recommended_command', '')}"
         )
     return "\n".join(lines)
+
+
+def _render_pulse_text(data: dict[str, Any]) -> str:
+    """Render a compact thin-orchestrator pulse summary (strictly <= 35 lines)."""
+    port = data.get("portfolio") or {}
+    roster = data.get("roster_summary") or {}
+    active = roster.get("active_count", 0)
+    max_w = roster.get("max_active_workers", 4)
+    axis = port.get("recommended_axis", "exploit")
+    phase = data.get("s_curve_phase", "unknown")
+    slope = data.get("wrights_law_slope_b")
+    fpar = data.get("fpar_pct")
+    rework = data.get("rework_rate_pct", 0.0)
+    slope_str = str(slope) if slope is not None else "n/a"
+    fpar_str = f"{fpar}%" if fpar is not None else "n/a"
+    lines = [
+        f"Mallet Pulse ({data.get('repo', '.')}) | phase={phase} | axis={axis} | workers={active}/{max_w}",
+        f"  Metrics: wrights_b={slope_str} | fpar={fpar_str} | rework={rework}%",
+        f"  Portfolio: exploit={port.get('exploit_pct', 0.0)}% "
+        f"explore={port.get('explore_pct', 0.0)}% "
+        f"compound={port.get('compound_pct', 0.0)}% "
+        f"(s_curve_jump={port.get('s_curve_jump_needed', False)})",
+    ]
+    campaigns = data.get("active_campaigns") or []
+    if campaigns:
+        camp_str = ", ".join(
+            f"{c.get('id')} ({c.get('pending_milestones', 0)}/{c.get('total_milestones', 0)} pending)"
+            for c in campaigns[:3]
+        )
+        lines.append(f"  Active Campaigns: {camp_str}")
+    retire = roster.get("retire_candidates") or []
+    if retire:
+        lines.append(f"  Retire Candidates: {', '.join(str(r) for r in retire[:6])}")
+    workers = roster.get("workers") or []
+    if workers:
+        lines.append(f"  Active Roster ({len(workers)}):")
+        for w in workers[:6]:
+            flag = " [RETIRE]" if w.get("retire") else ""
+            lines.append(
+                f"    - {w.get('id')} [{w.get('role')}] progress={w.get('progress', 0)} "
+                f"stalled={w.get('stalled', 0)}{flag}"
+            )
+    actions = data.get("orchestrator_actions") or []
+    if actions:
+        lines.append(f"  Orchestrator Actions ({len(actions)}):")
+        for act in actions[:5]:
+            lines.append(
+                f"    - [{act.get('action', 'action')}] {act.get('target', '')} "
+                f"(role={act.get('role', 'n/a')}): {act.get('reason', '')}"
+            )
+    return "\n".join(lines[:35])
+
+
+def _render_roster_text(data: dict[str, Any]) -> str:
+    """Render elastic worker roster list or single-worker mutation output."""
+    if "workers" in data:
+        workers = data.get("workers") or []
+        status_filter = data.get("status") or "all"
+        lines = [f"Mallet Roster (status={status_filter}, count={len(workers)})"]
+        for w in workers:
+            wid = w.get("worker_id", "unknown")
+            role = w.get("role", "worker")
+            st = w.get("status", "active")
+            area = w.get("objective_area", "")
+            stalls = w.get("cycles_without_progress", 0)
+            thresh = w.get("retirement_threshold", 3)
+            rec = " [RETIRE]" if w.get("retirement_recommended") else ""
+            lines.append(f"  - {wid} [{role}] ({st}, stalled={stalls}/{thresh}){rec} — {area}")
+        if not workers:
+            lines.append("  (no workers registered)")
+        return "\n".join(lines)
+    wid = data.get("worker_id", "unknown")
+    role = data.get("role", "worker")
+    st = data.get("status", "active")
+    area = data.get("objective_area", "")
+    stalls = data.get("cycles_without_progress", 0)
+    thresh = data.get("retirement_threshold", 3)
+    prog = data.get("progress_events", 0)
+    lines = [
+        f"Mallet Worker: {wid} [{role}] status={st} (progress={prog}, stalled={stalls}/{thresh})",
+    ]
+    if area:
+        lines.append(f"  Objective: {area}")
+    if data.get("retirement_recommended"):
+        lines.append("  Hysteresis: retirement_recommended=True")
+    if data.get("retire_reason"):
+        lines.append(f"  Reason: {data['retire_reason']}")
+    return "\n".join(lines)

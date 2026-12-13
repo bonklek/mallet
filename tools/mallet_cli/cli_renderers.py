@@ -437,7 +437,7 @@ def _render_status_text(data: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-# Re-export compounding / greenfield / graph / playbook / loop / verify / evolve / resources / kickoff renderers
+# Re-export compounding / greenfield / graph / playbook / loop / verify / evolve / resources / kickoff / pulse / roster renderers
 from .cli_renderers_compounding import (  # noqa: E402,F401
     _render_evolve_text,
     _render_graph_text,
@@ -450,7 +450,9 @@ from .cli_renderers_compounding import (  # noqa: E402,F401
     _render_meta_measure_text,
     _render_meta_record_text,
     _render_playbook_text,
+    _render_pulse_text,
     _render_resources_text,
+    _render_roster_text,
     _render_verify_changed_text,
     render_meta_measure_text,
 )

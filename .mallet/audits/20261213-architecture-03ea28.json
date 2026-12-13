@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "run_id": "20261213-architecture-03ea28",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T05:00:08Z",
+  "head_commit": "3c36da5e2b876f678cf1caafa1a9c2906b644f0d",
+  "files": {
+    "AGENTS.md": "59593c07b542aeaa578b0e163cde3df330c90954",
+    "README.md": "7d73e515d85c4c81ed5e09a9dac85d8d1c0e63b8",
+    "docs/learnings/orchestrator-goal-loop.md": "b8874775d9a05b684bb1af822a54085e08382a36",
+    "integrations/mcp/README.md": "ebb37d79ae83554877d10370005c5db29241b4c1",
+    "schemas/orchestrator-roster.schema.json": "0b9c48cff55f6ec119bca408a78dc94956cea6de",
+    "tools/mallet_cli/cli_compounding.py": "5a961b4b9bb92d9cfa0f1241238e9fc98451291e",
+    "tools/mallet_cli/cli_parser_compounding.py": "8c878cff0be85fe15c367cd76e2b58c344afef5e",
+    "tools/mallet_cli/cli_renderers_compounding.py": "7b4fda42fc594f0a86467eb2424779ebad5c1520",
+    "tools/mallet_cli/mcp_tools_compounding.py": "03d9234d42444e14e5221b1895bb2b2dc90af38e",
+    "tools/mallet_cli/orchestrator.py": "3d68ec02de57dd4d80b41ef33001a66d9974f4b1"
+  },
+  "contract_blobs": {
+    "tools/mallet_cli/cli.py": "f41f4d88c58dd405737b85e4296847d4ee96a395",
+    "tools/mallet_cli/cli_parser.py": "157d70a29259dab0308949c9a8599413cff55b8c",
+    "tools/mallet_cli/mcp_server.py": "e70f5d518b5c2cc33741a4fc9ec5bc7f5870961d"
+  }
+}
