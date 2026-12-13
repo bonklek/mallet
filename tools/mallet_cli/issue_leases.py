@@ -37,6 +37,31 @@ from .issue_parser import (
 )
 
 
+def _lease_response(
+    ok: bool,
+    status: str,
+    target: Path,
+    worker: str,
+    **extra: Any,
+) -> dict[str, Any]:
+    res: dict[str, Any] = {
+        "ok": ok,
+        "status": status,
+        "path": str(target),
+        "worker": worker,
+    }
+    res.update(extra)
+    return res
+
+
+def _resolve_issue_target(issue_file: Path, repo: Path | None, state_dir: Path | None) -> tuple[Path, Path]:
+    target = issue_file.resolve()
+    if not target.is_file():
+        raise FileNotFoundError(f"Issue file not found: {issue_file}")
+    root = resolve_repo_root(repo, require_git=False)
+    return target, resolve_state_dir(root, state_dir)
+
+
 def claim_issue(
     issue_file: Path,
     worker: str,
@@ -52,12 +77,7 @@ def claim_issue(
     if lease_minutes < 1:
         raise ValueError("--lease-minutes must be >= 1.")
 
-    target = issue_file.resolve()
-    if not target.is_file():
-        raise FileNotFoundError(f"Issue file not found: {issue_file}")
-
-    root = resolve_repo_root(repo, require_git=False)
-    resolved_state = resolve_state_dir(root, state_dir)
+    target, resolved_state = _resolve_issue_target(issue_file, repo, state_dir)
 
     with state_lock(resolved_state, "issues"):
         fmt, container, existing_claim, scope_files = _read_claim_and_scope(target)
@@ -75,31 +95,13 @@ def claim_issue(
 
         current_state = _classify_queue_state(raw_status, existing_claim, top_pr_url=top_pr_url)
         if current_state == "closed":
-            return {
-                "ok": False,
-                "status": "ISSUE_CLOSED",
-                "path": str(target),
-                "worker": norm_worker,
-                "claim": existing_claim,
-            }
+            return _lease_response(False, "ISSUE_CLOSED", target, norm_worker, claim=existing_claim)
         if current_state == "pr_linked":
-            return {
-                "ok": False,
-                "status": "ALREADY_PR_LINKED",
-                "path": str(target),
-                "worker": norm_worker,
-                "claim": existing_claim,
-            }
+            return _lease_response(False, "ALREADY_PR_LINKED", target, norm_worker, claim=existing_claim)
 
         pr_collisions = _find_pr_collisions(scope_files, prs_json)
         if pr_collisions:
-            return {
-                "ok": False,
-                "status": "OPEN_PR_COLLISION",
-                "path": str(target),
-                "worker": norm_worker,
-                "pr_collisions": pr_collisions,
-            }
+            return _lease_response(False, "OPEN_PR_COLLISION", target, norm_worker, pr_collisions=pr_collisions)
 
         now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
         history: list[dict[str, Any]] = []
@@ -112,13 +114,7 @@ def claim_issue(
                 is_expired = expires_dt is None or expires_dt <= now
                 # Active unexpired leases held by another worker ALWAYS fail with LEASE_HELD
                 if holder != norm_worker and not is_expired:
-                    return {
-                        "ok": False,
-                        "status": "LEASE_HELD",
-                        "path": str(target),
-                        "worker": norm_worker,
-                        "claim": existing_claim,
-                    }
+                    return _lease_response(False, "LEASE_HELD", target, norm_worker, claim=existing_claim)
                 if holder != norm_worker and is_expired:
                     history.append(
                         {
@@ -142,14 +138,7 @@ def claim_issue(
             new_claim["claim_history"] = history
         _write_claim(target, fmt, container, new_claim)
 
-    return {
-        "ok": True,
-        "status": "CLAIMED",
-        "format": fmt,
-        "path": str(target),
-        "worker": norm_worker,
-        "claim": new_claim,
-    }
+    return _lease_response(True, "CLAIMED", target, norm_worker, format=fmt, claim=new_claim)
 
 
 def release_issue(
@@ -164,13 +153,7 @@ def release_issue(
         raise ValueError("--worker ID must be non-empty.")
 
     norm_pr_url = pr_url.strip() if (pr_url and pr_url.strip()) else None
-
-    target = issue_file.resolve()
-    if not target.is_file():
-        raise FileNotFoundError(f"Issue file not found: {issue_file}")
-
-    root = resolve_repo_root(repo, require_git=False)
-    resolved_state = resolve_state_dir(root, state_dir)
+    target, resolved_state = _resolve_issue_target(issue_file, repo, state_dir)
 
     with state_lock(resolved_state, "issues"):
         fmt, container, existing_claim, _ = _read_claim_and_scope(target)
@@ -183,13 +166,7 @@ def release_issue(
             if existing_claim.get("claimed_by"):
                 holder = str(existing_claim["claimed_by"]).strip()
                 if holder != norm_worker:
-                    return {
-                        "ok": False,
-                        "status": "LEASE_HELD_BY_OTHER",
-                        "path": str(target),
-                        "worker": norm_worker,
-                        "claim": existing_claim,
-                    }
+                    return _lease_response(False, "LEASE_HELD_BY_OTHER", target, norm_worker, claim=existing_claim)
                 prior_entry = {
                     "claimed_by": holder,
                     "claimed_at": existing_claim.get("claimed_at"),

@@ -110,6 +110,30 @@ def normalize_forge_issue(item: dict[str, Any]) -> dict[str, Any]:
     """Normalize a GitHub, GitLab, Linear, or Jira issue object into Mallet's canonical schema."""
     tracker = detect_issue_tracker(item)
 
+    def _build_record(
+        trk: str,
+        num: Any,
+        ttl: str,
+        bdy: str,
+        u: str,
+        st: str,
+        lbls: list[str],
+        prio: str | None,
+        pr: Any,
+    ) -> dict[str, Any]:
+        return {
+            "tracker": trk,
+            "number": num,
+            "title": ttl,
+            "body": bdy,
+            "url": u,
+            "state": st,
+            "labels": lbls,
+            "priority": prio,
+            "pr_url": str(pr).strip() if pr else None,
+            "claim": item.get("claim") if isinstance(item.get("claim"), dict) else None,
+        }
+
     if tracker == "jira":
         fields = item.get("fields") if isinstance(item.get("fields"), dict) else {}
         key = item.get("key") or item.get("id") or "?"
@@ -130,18 +154,7 @@ def normalize_forge_issue(item: dict[str, Any]) -> dict[str, Any]:
         prio_name = prio_obj.get("name", "") if isinstance(prio_obj, dict) else str(prio_obj or "")
         priority = _JIRA_PRIORITY_MAP.get(prio_name.strip().lower())
         pr_url = item.get("pr_url") or fields.get("pr_url")
-        return {
-            "tracker": "jira",
-            "number": key,
-            "title": title,
-            "body": body,
-            "url": url,
-            "state": state,
-            "labels": labels,
-            "priority": priority,
-            "pr_url": str(pr_url).strip() if pr_url else None,
-            "claim": item.get("claim") if isinstance(item.get("claim"), dict) else None,
-        }
+        return _build_record("jira", key, title, body, url, state, labels, priority, pr_url)
 
     if tracker == "linear":
         identifier = item.get("identifier") or item.get("id") or "?"
@@ -163,19 +176,7 @@ def normalize_forge_issue(item: dict[str, Any]) -> dict[str, Any]:
             priority = _LINEAR_PRIORITY_MAP[raw_prio]
         elif isinstance(raw_prio, str) and raw_prio.strip().upper() in ("P0", "P1", "P2", "P3"):
             priority = raw_prio.strip().upper()
-        pr_url = item.get("pr_url")
-        return {
-            "tracker": "linear",
-            "number": identifier,
-            "title": title,
-            "body": body,
-            "url": url,
-            "state": state,
-            "labels": labels,
-            "priority": priority,
-            "pr_url": str(pr_url).strip() if pr_url else None,
-            "claim": item.get("claim") if isinstance(item.get("claim"), dict) else None,
-        }
+        return _build_record("linear", identifier, title, body, url, state, labels, priority, item.get("pr_url"))
 
     if tracker == "gitlab":
         iid = item.get("iid") if item.get("iid") is not None else item.get("id", "?")
@@ -184,19 +185,8 @@ def normalize_forge_issue(item: dict[str, Any]) -> dict[str, Any]:
         state = _normalize_state(item.get("state"))
         labels = _normalize_labels(item.get("labels"))
         url = str(item.get("web_url") or item.get("url") or f"gitlab#{iid}")
-        pr_url = item.get("pr_url") or item.get("mr_url")
-        return {
-            "tracker": "gitlab",
-            "number": iid,
-            "title": title,
-            "body": body,
-            "url": url,
-            "state": state,
-            "labels": labels,
-            "priority": item.get("priority") if isinstance(item.get("priority"), str) else None,
-            "pr_url": str(pr_url).strip() if pr_url else None,
-            "claim": item.get("claim") if isinstance(item.get("claim"), dict) else None,
-        }
+        prio = item.get("priority") if isinstance(item.get("priority"), str) else None
+        return _build_record("gitlab", iid, title, body, url, state, labels, prio, item.get("pr_url") or item.get("mr_url"))
 
     # Default / GitHub
     number = item.get("number") if item.get("number") is not None else item.get("id", "?")
@@ -205,19 +195,8 @@ def normalize_forge_issue(item: dict[str, Any]) -> dict[str, Any]:
     state = _normalize_state(item.get("state") or item.get("status"))
     labels = _normalize_labels(item.get("labels"))
     url = str(item.get("url") or item.get("html_url") or f"forge#{number}")
-    pr_url = item.get("pr_url")
-    return {
-        "tracker": tracker if tracker != "unknown" else "github",
-        "number": number,
-        "title": title,
-        "body": body,
-        "url": url,
-        "state": state,
-        "labels": labels,
-        "priority": item.get("priority") if isinstance(item.get("priority"), str) else None,
-        "pr_url": str(pr_url).strip() if pr_url else None,
-        "claim": item.get("claim") if isinstance(item.get("claim"), dict) else None,
-    }
+    prio = item.get("priority") if isinstance(item.get("priority"), str) else None
+    return _build_record(tracker if tracker != "unknown" else "github", number, title, body, url, state, labels, prio, item.get("pr_url"))
 
 
 def _unwrap_issue_list(raw: Any) -> list[dict[str, Any]]:
