@@ -200,7 +200,7 @@ print(f"OK: MCP initialize -> {init_res['serverInfo']['name']} (protocol={init_r
 
 # 2. tools/list
 tool_names = [t["name"] for t in by_id[2]["result"]["tools"]]
-assert len(tool_names) == 21, f"Expected 21 MCP tools, got {len(tool_names)}: {tool_names}"
+assert len(tool_names) == 22, f"Expected 22 MCP tools, got {len(tool_names)}: {tool_names}"
 assert "mallet_greenfield_scan" in tool_names, f"Missing mallet_greenfield_scan in {tool_names}"
 assert "mallet_status" in tool_names, f"Missing mallet_status in {tool_names}"
 assert "mallet_record_audit" in tool_names, f"Missing mallet_record_audit in {tool_names}"
@@ -214,6 +214,7 @@ assert "mallet_verify_changed" in tool_names, f"Missing mallet_verify_changed in
 assert "mallet_evolve_frontier" in tool_names, f"Missing mallet_evolve_frontier in {tool_names}"
 assert "mallet_meta_allocate" in tool_names, f"Missing mallet_meta_allocate in {tool_names}"
 assert "mallet_resources_match" in tool_names, f"Missing mallet_resources_match in {tool_names}"
+assert "mallet_kickoff" in tool_names, f"Missing mallet_kickoff in {tool_names}"
 print(f"OK: MCP tools/list -> {len(tool_names)} tools available")
 
 # 3. tools/call mallet_greenfield_scan

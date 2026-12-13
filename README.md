@@ -12,10 +12,11 @@ Install `mallet` (Python 3.11+ stdlib + `git` only), initialize any target repo,
 # 1. Install editable CLI (or invoke via: uvx --from <mallet> mallet ...)
 pip install -e <mallet>
 
-# 2. Initialize target repo with stack auto-detection & high-ambition campaigns
-python3 <mallet>/tools/mallet.py init --detect --ambition high --repo /path/to/target-repo
+# 2. One-command kickoff (auto-init, doctor, AST graph, resources, autocritique, portfolio, next)
+python3 <mallet>/tools/mallet.py kickoff --ambition high --strategy speed --repo /path/to/target-repo
 
-# 3. Verify readiness, match domain exemplars, and get your deterministic next action
+# 3. Or run individual orientation steps directly
+python3 <mallet>/tools/mallet.py init --detect --ambition high --repo /path/to/target-repo
 python3 <mallet>/tools/mallet.py doctor --repo /path/to/target-repo
 python3 <mallet>/tools/mallet.py resources match --repo /path/to/target-repo
 python3 <mallet>/tools/mallet.py next --ambition high --strategy speed --repo /path/to/target-repo
@@ -75,7 +76,7 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 - **Git Pre-Push Hook**: [`templates/ci/pre-push-mallet.sh`](templates/ci/pre-push-mallet.sh) — copy to `.git/hooks/pre-push` for local pre-push enforcement.
 - **Ralph Outer-Loop Runner**: [`templates/loops/ralph-loop.sh`](templates/loops/ralph-loop.sh) runs bounded fresh-context iterations with `mallet doctor`, `MAX_CONSECUTIVE_FAILURES`, `MALLET_AMBITION`, `MALLET_STRATEGY`, `MALLET_OWNER`, and `mallet verify-lock check`.
 - **Harness Integrations**: [`integrations/README.md`](integrations/README.md) ships adapters for Claude Code, Gemini CLI, Codex/Astra, Python 3 ([`integrations/generic/run-mallet-loop.py`](integrations/generic/run-mallet-loop.py)), GitHub Actions, and parallel swarms.
-- **Native MCP Server (21 Tools)**: [`integrations/mcp/README.md`](integrations/mcp/README.md) exposes 21 planning, discovery, compounding, resource-matching, and verification tools over stdio JSON-RPC 2.0 via `mallet-mcp`.
+- **Native MCP Server (22 Tools)**: [`integrations/mcp/README.md`](integrations/mcp/README.md) exposes 22 planning, discovery, compounding, resource-matching, kickoff, and verification tools over stdio JSON-RPC 2.0 via `mallet-mcp`.
 - **Runnable Examples**: [`examples/README.md`](examples/README.md) ships zero-dependency sandboxes including `audit-demo`, `metric-grind-demo`, [`formal-verify-demo`](examples/formal-verify-demo/README.md), [`math-proof-demo`](examples/math-proof-demo/README.md), [`multiplayer-swarm-demo`](examples/multiplayer-swarm-demo/README.md), and [`security-and-mutation-demo`](examples/security-and-mutation-demo/README.md).
 
 ## Skill Catalog (29 Skills)
@@ -189,6 +190,7 @@ python3 <mallet>/tools/mallet.py evolve promote --run-id ID --candidate-id CID [
 python3 <mallet>/tools/mallet.py resources list [--domain DOMAIN] [--format text|json]
 python3 <mallet>/tools/mallet.py resources match [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py resources show --pack-id ID [--format text|json]
+python3 <mallet>/tools/mallet.py kickoff [--ambition TIER] [--strategy STRATEGY] [--snapshot head|worktree] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py issue list [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue create --lens <lens> --title <text> --scope <file...> --evidence <text> --acceptance <text> --verify-cmd <cmd> [--priority P0|P1|P2] [--impact-tier breakthrough|major|incremental] [--blast-radius repo|subsystem|file] [--expected-reward TEXT] [--campaign-id ID] [--min-impact breakthrough|major|incremental] [--evidence-type TYPE] [--out-of-scope TEXT] [--ignore-budget] [--output PATH] [--format json|markdown] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue validate <issue-file> [--min-impact breakthrough|major|incremental] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
