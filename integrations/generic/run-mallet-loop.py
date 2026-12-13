@@ -239,6 +239,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Explicit path to tools/mallet.py.",
     )
     parser.add_argument(
+        "--fast-verify",
+        action="store_true",
+        help="Run 'mallet verify --changed' as a fast shift-left inner-loop check after each iteration.",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Run mallet doctor + next + render prompt + check locks without invoking --agent-cmd.",
@@ -404,6 +409,9 @@ def main(argv: list[str] | None = None) -> int:
                 for line in rendered.splitlines()[:30]:
                     print(line)
                 verify_all_locks(mallet_cmd, target_repo, state_root, state_args)
+                if args.fast_verify:
+                    fv_cmd = [*mallet_cmd, "verify", "--changed", "--repo", str(target_repo), *state_args]
+                    print(f"[mallet-loop] --fast-verify enabled; would run: {' '.join(fv_cmd)}")
                 subprocess.run([*mallet_cmd, "status", "--repo", str(target_repo), *state_args], check=True)
                 print("[mallet-loop] Dry-run complete.")
                 break
@@ -436,6 +444,19 @@ def main(argv: list[str] | None = None) -> int:
 
             # Fail-closed verifier lock check after every iteration
             verify_all_locks(mallet_cmd, target_repo, state_root, state_args)
+
+            # Optional fast shift-left inner-loop verification on changed files
+            if args.fast_verify:
+                print("[mallet-loop] Running fast shift-left verification (mallet verify --changed)...")
+                fv_res = subprocess.run(
+                    [*mallet_cmd, "verify", "--changed", "--repo", str(target_repo), *state_args]
+                )
+                if fv_res.returncode != 0:
+                    print(
+                        f"[mallet-loop] mallet verify --changed failed with exit code {fv_res.returncode}.",
+                        file=sys.stderr,
+                    )
+                    return fv_res.returncode
 
             # Cross-lens health snapshot
             subprocess.run([*mallet_cmd, "status", "--repo", str(target_repo), *state_args], check=True)

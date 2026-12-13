@@ -166,6 +166,8 @@ python3 <mallet>/tools/mallet.py playbook run --id ID [--timeout 120] [--repo PA
 python3 <mallet>/tools/mallet.py playbook verify [--id ID] [--timeout 120] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py playbook prune [--max-failure-rate 0.5] [--min-uses 3] [--stale-days 90] [--apply] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py playbook scaffold-oracle --id ID --title TEXT --pattern REGEX --applies-to GLOB... [--message TEXT] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py loop profile [--command CMD...] [--runs 3] [--timeout 120] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py verify [--changed] [--files <paths...>] [--base-ref HEAD] [--max-depth 3] [--no-playbooks] [--no-locks] [--dry-run] [--timeout 120] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py issue list [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue create --lens <lens> --title <text> --scope <file...> --evidence <text> --acceptance <text> --verify-cmd <cmd> [--priority P0|P1|P2] [--impact-tier breakthrough|major|incremental] [--blast-radius repo|subsystem|file] [--expected-reward TEXT] [--campaign-id ID] [--min-impact breakthrough|major|incremental] [--evidence-type TYPE] [--out-of-scope TEXT] [--ignore-budget] [--output PATH] [--format json|markdown] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue validate <issue-file> [--min-impact breakthrough|major|incremental] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]

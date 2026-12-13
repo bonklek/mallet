@@ -457,6 +457,39 @@ def main(argv: list[str] | None = None) -> int:
                 _emit(res, args.format, _render_playbook_text)
                 return 0
 
+        if args.command == "loop":
+            from .cli_renderers import _render_loop_profile_text
+            from .loop_profiler import profile_loop
+
+            if args.loop_cmd == "profile":
+                res = profile_loop(
+                    repo=args.repo,
+                    commands=args.profile_commands,
+                    runs=args.runs,
+                    timeout=args.timeout,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_loop_profile_text)
+                return 0
+
+        if args.command == "verify":
+            from .cli_renderers import _render_verify_changed_text
+            from .loop_profiler import verify_changed
+
+            res = verify_changed(
+                repo=args.repo,
+                files=args.files,
+                base_ref=args.base_ref,
+                max_depth=args.max_depth,
+                run_playbooks=not args.no_playbooks,
+                check_locks=not args.no_locks,
+                dry_run=args.dry_run,
+                timeout=args.timeout,
+                state_dir=state_dir,
+            )
+            _emit(res, args.format, _render_verify_changed_text)
+            return 0 if res.get("ok", False) else 1
+
         if args.command == "audit-compact":
             res = compact_audits(
                 repo=args.repo,
