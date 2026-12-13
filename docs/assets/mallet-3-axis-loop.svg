@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" width="960" height="470" role="img" aria-labelledby="title desc">
+  <title id="title">Mallet 3-Axis Self-Accelerating Engine</title>
+  <desc id="desc">Diagram of Mallet's 3-axis loop: Exploit dQ/dt, Explore Greenfield, and Compound d2Q/dt2 governed by the Closed-Loop Portfolio Controller and S-Curve Jump Protocol.</desc>
+  <defs>
+    <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+    </marker>
+    <marker id="arrow-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+    </marker>
+    <style>
+      .sans { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <!-- Background Card -->
+  <rect x="0" y="0" width="960" height="470" rx="16" fill="#0f172a"/>
+  <rect x="1" y="1" width="958" height="468" rx="15" fill="none" stroke="#334155" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="480" y="42" text-anchor="middle" fill="#f8fafc" font-size="22" font-weight="700" class="sans">Mallet 3-Axis Self-Accelerating Engine</text>
+  <text x="480" y="65" text-anchor="middle" fill="#94a3b8" font-size="13" class="sans">Continuous exploit, greenfield exploration, and second-order compounding governed by a closed-loop portfolio controller</text>
+
+  <!-- Axis 1: Exploit -->
+  <rect x="36" y="96" width="268" height="196" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+  <rect x="36" y="96" width="268" height="36" rx="12" fill="#0c4a6e"/>
+  <rect x="36" y="120" width="268" height="12" fill="#0c4a6e"/>
+  <text x="52" y="120" fill="#e0f2fe" font-size="14" font-weight="700" class="sans">1. Exploit</text>
+  <text x="288" y="120" text-anchor="end" fill="#7dd3fc" font-size="12" font-weight="600" class="mono">dQ / dt</text>
+  <text x="52" y="158" fill="#f8fafc" font-size="13" font-weight="600" class="sans">Improve existing code quality</text>
+  <text x="52" y="184" fill="#cbd5e1" font-size="12" class="sans">• 20+ specialized audit &amp; grind lenses</text>
+  <text x="52" y="206" fill="#cbd5e1" font-size="12" class="sans">• Strategic autocritique &amp; campaigns</text>
+  <text x="52" y="228" fill="#cbd5e1" font-size="12" class="sans">• Blob-SHA incremental scans</text>
+  <text x="52" y="250" fill="#cbd5e1" font-size="12" class="sans">• Locked verifiers &amp; impact floor</text>
+  <rect x="52" y="264" width="236" height="20" rx="5" fill="#0f172a"/>
+  <text x="170" y="278" text-anchor="middle" fill="#7dd3fc" font-size="11" class="mono">mallet scan | autocritique | campaign</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="306" y1="194" x2="340" y2="194" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrow-cyan)"/>
+
+  <!-- Axis 2: Explore -->
+  <rect x="346" y="96" width="268" height="196" rx="12" fill="#1e293b" stroke="#34d399" stroke-width="2"/>
+  <rect x="346" y="96" width="268" height="36" rx="12" fill="#064e3b"/>
+  <rect x="346" y="120" width="268" height="12" fill="#064e3b"/>
+  <text x="362" y="120" fill="#d1fae5" font-size="14" font-weight="700" class="sans">2. Explore</text>
+  <text x="598" y="120" text-anchor="end" fill="#6ee7b7" font-size="12" font-weight="600" class="mono">Greenfield</text>
+  <text x="362" y="158" fill="#f8fafc" font-size="13" font-weight="600" class="sans">Discover absent capabilities</text>
+  <text x="362" y="184" fill="#cbd5e1" font-size="12" class="sans">• Negative-space repo profiling</text>
+  <text x="362" y="206" fill="#cbd5e1" font-size="12" class="sans">• 7 orthogonal capability archetypes</text>
+  <text x="362" y="228" fill="#cbd5e1" font-size="12" class="sans">• 1-PR falsifiable validation spikes</text>
+  <text x="362" y="250" fill="#cbd5e1" font-size="12" class="sans">• Promote wins or log dead_ends[]</text>
+  <rect x="362" y="264" width="236" height="20" rx="5" fill="#0f172a"/>
+  <text x="480" y="278" text-anchor="middle" fill="#6ee7b7" font-size="11" class="mono">mallet greenfield scan | promote</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="616" y1="194" x2="650" y2="194" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrow-emerald)"/>
+
+  <!-- Axis 3: Compound -->
+  <rect x="656" y="96" width="268" height="196" rx="12" fill="#1e293b" stroke="#a78bfa" stroke-width="2"/>
+  <rect x="656" y="96" width="268" height="36" rx="12" fill="#4c1d95"/>
+  <rect x="656" y="120" width="268" height="12" fill="#4c1d95"/>
+  <text x="672" y="120" fill="#ede9fe" font-size="14" font-weight="700" class="sans">3. Compound</text>
+  <text x="908" y="120" text-anchor="end" fill="#c4b5fd" font-size="12" font-weight="600" class="mono">d²Q / dt²</text>
+  <text x="672" y="158" fill="#f8fafc" font-size="13" font-weight="600" class="sans">Accelerate future velocity</text>
+  <text x="672" y="184" fill="#cbd5e1" font-size="12" class="sans">• Wright's Law &amp; S-curve telemetry</text>
+  <text x="672" y="206" fill="#cbd5e1" font-size="12" class="sans">• AST knowledge graph &amp; CoALA memory</text>
+  <text x="672" y="228" fill="#cbd5e1" font-size="12" class="sans">• Executable playbooks &amp; oracle factory</text>
+  <text x="672" y="250" fill="#cbd5e1" font-size="12" class="sans">• GEPA 3D Pareto harness evolution</text>
+  <rect x="672" y="264" width="236" height="20" rx="5" fill="#0f172a"/>
+  <text x="790" y="278" text-anchor="middle" fill="#c4b5fd" font-size="11" class="mono">mallet meta | graph | playbook | evolve</text>
+
+  <!-- Down arrow from Axis 3 to Portfolio Controller -->
+  <path d="M 790 294 L 790 334" fill="none" stroke="#a78bfa" stroke-width="2.5" marker-end="url(#arrow-violet)"/>
+
+  <!-- Portfolio Controller & S-Curve Jump Bar -->
+  <rect x="110" y="340" width="740" height="96" rx="12" fill="#1e293b" stroke="#fbbf24" stroke-width="2"/>
+  <rect x="110" y="340" width="740" height="30" rx="12" fill="#78350f"/>
+  <rect x="110" y="358" width="740" height="12" fill="#78350f"/>
+  <text x="128" y="360" fill="#fef3c7" font-size="13.5" font-weight="700" class="sans">Closed-Loop Portfolio Controller &amp; S-Curve Jump Protocol</text>
+  <text x="832" y="360" text-anchor="end" fill="#fde68a" font-size="11.5" font-weight="600" class="mono">mallet meta allocate</text>
+  <text x="128" y="394" fill="#f8fafc" font-size="12.5" class="sans">Dynamically allocates 100% budget across exploit_pct, explore_pct, and compound_pct from live substrate readiness.</text>
+  <text x="128" y="418" fill="#fcd34d" font-size="12" class="sans">On plateau_saturation or regressing: triggers 3-step S-Curve Jump (greenfield scan → evolve reflect → distill-failures).</text>
+
+  <!-- Feedback return arrow from Portfolio Controller back to Axis 1 -->
+  <path d="M 110 388 L 62 388 Q 52 388 52 378 L 52 298" fill="none" stroke="#fbbf24" stroke-width="2.5" marker-end="url(#arrow-amber)"/>
+  <text x="480" y="456" text-anchor="middle" fill="#64748b" font-size="11" class="mono">Closed-loop feedback routes every fresh agent turn via mallet next into the highest-leverage axis</text>
+</svg>

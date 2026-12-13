@@ -1,71 +1,94 @@
 # Mallet
 
-**Mallet** is a general-purpose hillclimbing toolkit, CLI, and skill library for coding agents and agent swarms. Point a swarm inside **any target repository** at `mallet` to spend tokens productively on bugs, latency, security, proofs, or benchmark metrics. Built-in provenance and locks prevent re-auditing unchanged files, duplicating research, or reward-hacking evaluators.
+**Mallet** is a zero-dependency hillclimbing toolkit, CLI, MCP server, and skill library that turns coding-agent tokens into verified, compounding improvements across any repository.
 
-## Quickstart (Point Any Swarm at Mallet)
+![Mallet 3-Axis Engine](docs/assets/mallet-3-axis-loop.svg)
 
-1. **Install or reference `mallet`** (zero external dependencies; Python 3 stdlib + `git` only):
-   ```bash
-   # Option A: Install editable CLI into your environment
-   pip install -e <mallet>
-   # Option B: Run on demand via uvx without global install
-   uvx --from <mallet> mallet status --repo /path/to/target-repo
-   # Option C: Invoke directly with Python 3 (used in skill examples below)
-   python3 <mallet>/tools/mallet.py status --repo /path/to/target-repo
-   ```
-2. **Initialize your target repository** (add `--detect` to auto-configure stack-matched lenses and `--ambition high` for structural campaigns):
-   ```bash
-   python3 <mallet>/tools/mallet.py init --detect --ambition high --repo /path/to/target-repo
-   ```
-   This scaffolds `.mallet/{audits,research,locks,issues,experiments,campaigns}` and `.mallet/config.json`. See [`docs/config-reference.md`](docs/config-reference.md) for all configuration keys.
-   > Want a copy-pasteable end-to-end example? Follow [`docs/walkthrough.md`](docs/walkthrough.md) (both Exhaustible Lens and Continuous Metric Grinder cycles in Zero-Pollution `--state-dir` mode).
-3. **Give your agent or swarm its entrypoint**:
-   - Point agents at [`AGENTS.md`](AGENTS.md) and start with [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md).
-   - For multi-agent queues, add [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md).
-4. **Check environment readiness, profile structural hotspots, and ask `mallet next` for your deterministic next action**:
-   ```bash
-   python3 <mallet>/tools/mallet.py doctor --repo /path/to/target-repo
-   python3 <mallet>/tools/mallet.py autocritique --repo /path/to/target-repo
-   python3 <mallet>/tools/mallet.py next --ambition high --strategy speed --repo /path/to/target-repo
-   python3 <mallet>/tools/mallet.py scan --lens bug-audit --repo /path/to/target-repo
-   ```
-5. **Verify, record provenance, and exit cleanly**:
-   ```bash
-   python3 <mallet>/tools/mallet.py record-audit --lens bug-audit --files src/foo.py --mode pr --repo /path/to/target-repo
-   ```
-   Append the emitted `Mallet-*` trailers to your commit message so future runs skip unchanged files automatically.
+## 3-Minute Quickstart
 
-### Zero-Pollution Mode (`--state-dir`)
-If your target repository forbids committing `.mallet/` files into `main`, pass `--state-dir PATH` (or set `export MALLET_STATE_DIR=/path/to/state`) to any `mallet.py` command. Point it to a local directory or a separate git worktree on an orphan branch (`mallet-state`). Your target repo's `git status --porcelain` stays completely clean, and `record-audit` emits portable `Mallet-Audited-Manifest: state://audits/<run-id>.json` trailers (never leaking local home paths into git history).
+Install `mallet` (Python 3.11+ stdlib + `git` only), initialize any target repo, and run your first deterministic loop:
 
-### Out-of-Band CI Enforcement, Ralph Outer Loop & Integrations
-Do not rely solely on self-policed checks inside an agent's writable workspace. Drop in Mallet's external verification, outer-loop, and runnable demo assets:
-- **GitHub Actions PR Gate (Target Repos)**: [`templates/ci/mallet-verify.yml`](templates/ci/mallet-verify.yml) enforces fail-closed CLI install (`MALLET_INSTALL_SPEC`) and Zero-Pollution `--state-dir` (`MALLET_STATE_DIR`). It runs `mallet status`, `mallet verify-lock check-all` (with `MALLET_REQUIRED_LOCKS` / `MALLET_STRICT_LOCKS`), `mallet research check-stale`, and `Mallet-*` trailer checks on pull requests.
-- **GitHub Actions Sticky PR Report**: [`templates/ci/mallet-pr-report.yml`](templates/ci/mallet-pr-report.yml) runs `mallet doctor`, optional `MALLET_REQUIRED_LOCKS` enforcement, and `mallet report --format markdown`. It upserts a single sticky PR comment and skips fork PRs lacking write permissions.
-- **Self-Hosted Mallet CI**: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) validates `mallet` on Python 3.11/3.12 with parallel LPT test runner [`tools/run_tests.py`](tools/run_tests.py). It also runs strict `mallet verify-lock check-all --strict --require-lock mallet-core-invariants`, `pip install -e .`, `mallet --version`, `mallet doctor`, all 6 demos in parallel, and adapter dry-runs.
-- **Git Pre-Push Hook**: [`templates/ci/pre-push-mallet.sh`](templates/ci/pre-push-mallet.sh) — copy to `.git/hooks/pre-push` for local pre-push enforcement.
-- **Ralph Outer-Loop Runner**: [`templates/loops/ralph-loop.sh`](templates/loops/ralph-loop.sh) runs a bounded, fresh-context loop with `mallet doctor`, `MAX_CONSECUTIVE_FAILURES`, and `mallet verify-lock check`. It supports `MALLET_AMBITION`, `MALLET_STRATEGY` (auto-selecting the strategy's default lens when `--lens` is omitted), `MALLET_OWNER` (`CODEOWNERS`), `MALLET_LENSES`, and `issue_cap_reached` mode switching.
-- **Harness Integrations**: [`integrations/README.md`](integrations/README.md) ships adapters for Claude Code, Gemini CLI, Codex/Astra, Python 3 ([`integrations/generic/run-mallet-loop.py`](integrations/generic/run-mallet-loop.py)), GitHub Actions, and parallel swarms. All 6 loop/integration wrappers forward `--ambition`, `--strategy` (auto-selecting preferred lens when `--lens` is omitted), and repeatable `--owner <@team>`.
-- **Native MCP Server**: [`integrations/mcp/README.md`](integrations/mcp/README.md) exposes 8 read, planning, and verification tools over stdio JSON-RPC 2.0 via `mallet-mcp`.
-- **Runnable Examples**: [`examples/README.md`](examples/README.md) — zero-dependency `audit-demo`, `metric-grind-demo`, [`formal-verify-demo`](examples/formal-verify-demo/README.md), [`math-proof-demo`](examples/math-proof-demo/README.md), [`multiplayer-swarm-demo`](examples/multiplayer-swarm-demo/README.md), and [`security-and-mutation-demo`](examples/security-and-mutation-demo/README.md) sandboxes you can execute immediately.
+```bash
+# 1. Install editable CLI (or invoke via: uvx --from <mallet> mallet ...)
+pip install -e <mallet>
 
-## Core Principles
+# 2. Initialize target repo with stack auto-detection & high-ambition campaigns
+python3 <mallet>/tools/mallet.py init --detect --ambition high --repo /path/to/target-repo
 
-- **Two Hillclimb Archetypes**: Distinguish **Exhaustible / Discovery** lenses (which converge as files are audited and queues drain) from **Continuous Metric Grinders** (which iterate indefinitely against an immutable evaluator). See [`docs/architecture.md`](docs/architecture.md).
-- **Blob-SHA Incremental Provenance**: Git history (`Mallet-*` trailers and optional `refs/notes/mallet`) plus `.mallet/audits/<run-id>.json` manifests ensure swarms only inspect `never_audited` or `modified_since_audit` files. See [`docs/audit-provenance.md`](docs/audit-provenance.md).
-- **Non-Duplicated Shared Research**: `.mallet/research/` stores canonical `domain/slug` entries with append-only `evidence[]` and `dead_ends[]` (including commit SHAs and failure reasons) so swarms never repeat failed experiments. See [`docs/remispec-research-format.md`](docs/remispec-research-format.md).
-- **Tamper-Evident Evaluation**: Metric grinders lock verifier scripts and benchmarks via `mallet verify-lock` (SHA-256) so agents cannot edit the scoring harness. `verify-lock check-all --strict` fails closed with `EMPTY_LOCK_CONTRACT` when no lockfiles exist.
+# 3. Verify readiness, match domain exemplars, and get your deterministic next action
+python3 <mallet>/tools/mallet.py doctor --repo /path/to/target-repo
+python3 <mallet>/tools/mallet.py resources match --repo /path/to/target-repo
+python3 <mallet>/tools/mallet.py next --ambition high --strategy speed --repo /path/to/target-repo
+
+# 4. After landing a verified win, record blob-SHA provenance
+python3 <mallet>/tools/mallet.py record-audit --lens bug-audit --files src/foo.py --mode pr --repo /path/to/target-repo
+```
+
+Point your agent or swarm at [`AGENTS.md`](AGENTS.md) to route directly into [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md) and [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md).
+
+> **Zero-Pollution Mode (`--state-dir`)**: Pass `--state-dir PATH` (or set `MALLET_STATE_DIR=PATH`) to keep target `git status --porcelain` completely clean. Out-of-tree audits emit portable `Mallet-Audited-Manifest: state://audits/<run-id>.json` trailers with zero local home paths in git history.
+
+## Documentation Compass (Diátaxis)
+
+| Quadrant | Goal | Start Here |
+| :--- | :--- | :--- |
+| **Tutorials** | Learn by running end-to-end loops | [`docs/walkthrough.md`](docs/walkthrough.md), [`examples/README.md`](examples/README.md) |
+| **How-To Guides** | Solve a specific quality or speed goal | [`AGENTS.md`](AGENTS.md), [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md), `mallet resources match` |
+| **Reference** | Look up exact schemas, flags, and tools | [`docs/config-reference.md`](docs/config-reference.md), [`integrations/mcp/README.md`](integrations/mcp/README.md), [CLI Reference](#cli-reference-toolsmalletpy) |
+| **Explanation** | Understand architecture and research | [`docs/architecture.md`](docs/architecture.md), [`docs/learnings/exemplar-driven-critique.md`](docs/learnings/exemplar-driven-critique.md), [`docs/learnings/compounding-and-meta-hillclimbing.md`](docs/learnings/compounding-and-meta-hillclimbing.md) |
+
+## Zero-Pollution Architecture
+
+![Mallet Zero-Pollution Architecture](docs/assets/mallet-zero-pollution-architecture.svg)
+
+Mallet separates mutable target code from durable agent memory, locked evaluators, and control-plane policies:
+
+- **Two Hillclimb Archetypes**: Distinguish **Exhaustible / Discovery** lenses (which converge as files are audited) from **Continuous Metric Grinders** (which iterate against immutable evaluators). See [`docs/architecture.md`](docs/architecture.md).
+- **Blob-SHA Incremental Provenance**: Git history (`Mallet-*` trailers and optional `refs/notes/mallet`) plus audit manifests ensure swarms skip unchanged files automatically. See [`docs/audit-provenance.md`](docs/audit-provenance.md).
+- **Non-Duplicated Shared Research**: `.mallet/research/` stores canonical `domain/slug` entries with append-only `evidence[]` and `dead_ends[]` so swarms never repeat failed experiments. See [`docs/remispec-research-format.md`](docs/remispec-research-format.md).
+- **Tamper-Evident Evaluation**: Metric grinders lock verifier scripts via `mallet verify-lock` (SHA-256). `verify-lock check-all --strict` fails closed with `EMPTY_LOCK_CONTRACT` when no lockfiles exist.
 - **Ralph Hygiene & 3-Tier Plateau Escalation**: Run one bounded task per fresh context. When stuck, escalate from **Tier 1 (Prior-Art Research)** → **Tier 2 (Island Branch)** → **Tier 3 (Stop & Log Dead Ends)**.
 
-## Skill Catalog
+## Ambition & Strategy Control Plane
 
-### Orchestration & Strategic Planning Skills
+Mallet steers work via a **4-tier Ambition Ladder** (`conservative`, `standard`, `high`, `moonshot`) and **5 Strategy Profiles** (`balanced`, `speed`, `hardening`, `modernize`, `cost`). It also supports risk envelopes, exploration/compounding dials, and per-path monorepo overlays (`path_policies`):
+
+```bash
+# Inspect effective policy & provenance for any path
+python3 <mallet>/tools/mallet.py ambition explain --path packages/billing/ledger.ts --repo /path/to/target-repo
+
+# Configure repo-wide tier + strategy, or per-subsystem monorepo overlays
+python3 <mallet>/tools/mallet.py ambition set --tier high --strategy speed --repo /path/to/target-repo
+python3 <mallet>/tools/mallet.py ambition set-path "packages/billing/**" --tier conservative --strategy hardening --max-files-per-pr 3 --repo /path/to/target-repo
+python3 <mallet>/tools/mallet.py ambition set-path "packages/search/**" --tier moonshot --strategy speed --repo /path/to/target-repo
+```
+
+See [`docs/config-reference.md`](docs/config-reference.md) and [`docs/learnings/ambition-and-work-generation.md`](docs/learnings/ambition-and-work-generation.md) for all mechanical gates (`NORTH_STAR_NOT_QUANTIFIED`, `ISSUE_TOO_MARGINAL`, `ISSUE_BLAST_RADIUS_TOO_NARROW`, `min_churn_90d`, `plateau_escalation_after`, and `max_consecutive_incremental`). `mallet doctor` validates Control Plane v2 config and `CODEOWNERS`, while `mallet report` renders Control Plane v2 + Campaigns with home-path redaction.
+
+## Out-of-Band CI, Loops, Integrations & Demos
+
+Do not rely solely on self-policed checks inside an agent's writable workspace. Drop in Mallet's external verification, outer-loop, and runnable demo assets:
+
+- **GitHub Actions PR Gate (Target Repos)**: [`templates/ci/mallet-verify.yml`](templates/ci/mallet-verify.yml) enforces fail-closed CLI install, `--state-dir`, `mallet status`, `mallet verify-lock check-all`, `mallet research check-stale`, and `Mallet-*` trailers.
+- **GitHub Actions Sticky PR Report**: [`templates/ci/mallet-pr-report.yml`](templates/ci/mallet-pr-report.yml) runs `mallet doctor`, optional `MALLET_REQUIRED_LOCKS` checks, and `mallet report --format markdown` in a single sticky PR comment.
+- **Self-Hosted Mallet CI**: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) validates `mallet` on Python 3.11 and 3.12 using parallel runner [`tools/run_tests.py`](tools/run_tests.py). It also runs strict lock checks, prose/visual gates, and all demos.
+- **Git Pre-Push Hook**: [`templates/ci/pre-push-mallet.sh`](templates/ci/pre-push-mallet.sh) — copy to `.git/hooks/pre-push` for local pre-push enforcement.
+- **Ralph Outer-Loop Runner**: [`templates/loops/ralph-loop.sh`](templates/loops/ralph-loop.sh) runs bounded fresh-context iterations with `mallet doctor`, `MAX_CONSECUTIVE_FAILURES`, `MALLET_AMBITION`, `MALLET_STRATEGY`, `MALLET_OWNER`, and `mallet verify-lock check`.
+- **Harness Integrations**: [`integrations/README.md`](integrations/README.md) ships adapters for Claude Code, Gemini CLI, Codex/Astra, Python 3 ([`integrations/generic/run-mallet-loop.py`](integrations/generic/run-mallet-loop.py)), GitHub Actions, and parallel swarms.
+- **Native MCP Server (21 Tools)**: [`integrations/mcp/README.md`](integrations/mcp/README.md) exposes 21 planning, discovery, compounding, resource-matching, and verification tools over stdio JSON-RPC 2.0 via `mallet-mcp`.
+- **Runnable Examples**: [`examples/README.md`](examples/README.md) ships zero-dependency sandboxes including `audit-demo`, `metric-grind-demo`, [`formal-verify-demo`](examples/formal-verify-demo/README.md), [`math-proof-demo`](examples/math-proof-demo/README.md), [`multiplayer-swarm-demo`](examples/multiplayer-swarm-demo/README.md), and [`security-and-mutation-demo`](examples/security-and-mutation-demo/README.md).
+
+## Skill Catalog (29 Skills)
+
+### Orchestration, Exploration & Meta-Compounding Skills (6)
 - [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md) — Onboard any target repo, choose archetype and lens, and launch the first loop.
-- [`skills/mallet-autocritique/SKILL.md`](skills/mallet-autocritique/SKILL.md) — AREAS-only strategic critic that zooms out to surface 3–5 structural 10x reward opportunities (forbidding micro-nits).
-- [`skills/mallet-campaign/SKILL.md`](skills/mallet-campaign/SKILL.md) — Converts a strategic AREA into a tracked multi-milestone campaign (`mallet campaign`) and high-impact issues passing `min_impact_tier`.
+- [`skills/mallet-autocritique/SKILL.md`](skills/mallet-autocritique/SKILL.md) — AREAS-only strategic critic that zooms out to surface 3–5 structural 10x reward opportunities.
+- [`skills/mallet-greenfield/SKILL.md`](skills/mallet-greenfield/SKILL.md) — Negative-space discovery across 7 archetypes with falsifiable 1-PR validation spikes and kill criteria.
+- [`skills/mallet-compounding/SKILL.md`](skills/mallet-compounding/SKILL.md) — Second-order meta-hillclimbing (`d²Q/dt²`) using Wright's Law telemetry, graphs, playbooks, and GEPA Pareto evolution.
+- [`skills/mallet-campaign/SKILL.md`](skills/mallet-campaign/SKILL.md) — Converts a strategic AREA into a tracked multi-milestone campaign (`mallet campaign`) passing `min_impact_tier`.
 - [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md) — Dual-Mode Issues ↔ PRs coordination protocol for swarms.
 
-### 21 Improvement Lenses (25 Total Skills)
+### 23 Improvement & Explainer Lenses
 
 | Lens | Archetype | Skill | Primary Verification Gate |
 |---|---|---|---|
@@ -89,25 +112,14 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 | `privacy-audit` | Exhaustible | [`skills/mallet-privacy-audit/SKILL.md`](skills/mallet-privacy-audit/SKILL.md) | Sentinel PII / deletion / consent regression test failing → passing |
 | `ci-perf` | Hybrid | [`skills/mallet-ci-perf/SKILL.md`](skills/mallet-ci-perf/SKILL.md) | Locked test/check-count invariant + paired cold/warm CI duration delta |
 | `prose-audit` | Hybrid | [`skills/mallet-prose-audit/SKILL.md`](skills/mallet-prose-audit/SKILL.md) | Unweighted clarity metrics + meaning-preservation token retention gate |
+| `readme-explainer` | Hybrid | [`skills/mallet-readme-explainer/SKILL.md`](skills/mallet-readme-explainer/SKILL.md) | Visual hero + 3-minute quickstart + Diátaxis compass + zero oracle issues |
+| `visual-explainer` | Hybrid | [`skills/mallet-visual-explainer/SKILL.md`](skills/mallet-visual-explainer/SKILL.md) | Visual-first diagram before formalism + Dual Coding + rubric anchors |
 | `loc-reduction` | Hybrid | [`skills/mallet-loc-reduction/SKILL.md`](skills/mallet-loc-reduction/SKILL.md) | Locked test suite + net LOC/duplication drop with zero dropped tests |
 
-## Ambition & Strategy Control Plane
-
-Mallet enforces work direction via a **4-tier Ambition Ladder** (`conservative`, `standard`, `high`, `moonshot`) and **5 Strategy Profiles** (`balanced`, `speed`, `hardening`, `modernize`, `cost`). It also supports risk envelopes and per-path monorepo overlays (`path_policies`):
-
-```bash
-# Inspect effective policy & provenance for any path
-python3 <mallet>/tools/mallet.py ambition explain --path packages/billing/ledger.ts --repo /path/to/target-repo
-
-# Configure repo-wide tier + strategy, or per-subsystem monorepo overlays
-python3 <mallet>/tools/mallet.py ambition set --tier high --strategy speed --repo /path/to/target-repo
-python3 <mallet>/tools/mallet.py ambition set-path "packages/billing/**" --tier conservative --strategy hardening --max-files-per-pr 3 --repo /path/to/target-repo
-python3 <mallet>/tools/mallet.py ambition set-path "packages/search/**" --tier moonshot --strategy speed --repo /path/to/target-repo
-```
-
-See [`docs/config-reference.md`](docs/config-reference.md) and [`docs/learnings/ambition-and-work-generation.md`](docs/learnings/ambition-and-work-generation.md) for all gates (`NORTH_STAR_NOT_QUANTIFIED`, `ISSUE_TOO_MARGINAL`, `ISSUE_BLAST_RADIUS_TOO_NARROW`, `min_churn_90d`, `plateau_escalation_after`, and `max_consecutive_incremental`). `mallet autocritique` auto-detects monorepo workspaces (`package.json`, `pnpm-workspace.yaml`, `Cargo.toml`, `go.work`) and `local_ci_entrypoints`. `mallet doctor` validates Control Plane v2 config and `CODEOWNERS`, while `mallet report` renders Control Plane v2 + Campaigns with home-path redaction in Markdown and HTML.
-
 ## CLI Reference (`tools/mallet.py`)
+
+<details>
+<summary>Full CLI Reference (all subcommands)</summary>
 
 ```bash
 python3 <mallet>/tools/mallet.py init [--detect] [--ambition conservative|standard|high|moonshot] [--snapshot head|worktree] [--repo PATH] [--state-dir PATH]
@@ -185,11 +197,13 @@ python3 <mallet>/tools/mallet.py issue claim <issue-file> --worker <id> [--lease
 python3 <mallet>/tools/mallet.py issue release <issue-file> --worker <id> [--pr-url URL] [--repo PATH] [--state-dir PATH]
 ```
 
+</details>
+
 ## Documentation & Research Foundations
 
 - [`docs/config-reference.md`](docs/config-reference.md) — Complete `.mallet/config.json` schema reference (control plane, `path_policies`, `contract_dependencies`, snapshots, and lens versions).
 - [`docs/walkthrough.md`](docs/walkthrough.md) — Copy-pasteable end-to-end walkthroughs (Exhaustible Lens + Continuous Metric Grinder in Zero-Pollution mode).
-- [`docs/architecture.md`](docs/architecture.md) — Archetypes, 19-lens taxonomy, and Multiplayer Dual-Mode state machine.
+- [`docs/architecture.md`](docs/architecture.md) — Archetypes, lens taxonomy, Multiplayer Dual-Mode state machine, and compounding engines.
 - [`docs/audit-provenance.md`](docs/audit-provenance.md) — `Mallet-*` git trailers, `refs/notes/mallet`, and blob-SHA incremental scanning.
 - [`docs/remispec-research-format.md`](docs/remispec-research-format.md) — Canonical `.mallet/research/` schema, dead-end logging, and dedup workflow.
 - Research & harness learnings under `docs/learnings/`:
@@ -208,5 +222,6 @@ python3 <mallet>/tools/mallet.py issue release <issue-file> --worker <id> [--pr-
   - [`expanded-domains.md`](docs/learnings/expanded-domains.md)
   - [`ci-optimization.md`](docs/learnings/ci-optimization.md)
   - [`prose-and-loc-hillclimbing.md`](docs/learnings/prose-and-loc-hillclimbing.md)
+  - [`exemplar-driven-critique.md`](docs/learnings/exemplar-driven-critique.md)
   - [`self-dogfooding-report.md`](docs/learnings/self-dogfooding-report.md)
 - JSON Schemas under [`schemas/`](schemas/audit-manifest.schema.json) and formal/math starters under `templates/`.
