@@ -27,6 +27,7 @@ def _render_ambition_text(data: dict[str, Any]) -> str:
         "allow_new_dependencies",
         "allow_greenfield",
         "exploration_ratio",
+        "compounding_ratio",
         "max_files_per_pr",
         "required_gates",
         "min_churn_90d",
@@ -479,3 +480,45 @@ def _render_greenfield_text(data: dict[str, Any]) -> str:
         f"Greenfield proposal {data.get('opportunity_id')} [{data.get('status', 'proposed')}]: "
         f"{data.get('title', '')} ({data.get('path', '')})"
     )
+
+
+def _render_meta_measure_text(data: dict[str, Any]) -> str:
+    acc = data.get("acceleration", {})
+    rec = data.get("recent", {})
+    pri = data.get("prior", {})
+    ks = data.get("knowledge_substrate", {})
+    lines = [
+        f"Mallet Meta-Compounding Scorecard (repo={data.get('repo')}, trajectory={acc.get('trajectory')})",
+        (
+            f"  Recent window ({rec.get('commit_count', 0)} commits): "
+            f"verified_wins={rec.get('verified_wins', 0)}, "
+            f"rework={rec.get('rework_commits', 0)} ({rec.get('rework_rate_pct', 0.0)}%), "
+            f"repeat_churn_files={len(rec.get('repeat_churn_files', []))}"
+        ),
+        (
+            f"  Prior window  ({pri.get('commit_count', 0)} commits): "
+            f"verified_wins={pri.get('verified_wins', 0)}, "
+            f"rework={pri.get('rework_commits', 0)} ({pri.get('rework_rate_pct', 0.0)}%)"
+        ),
+        (
+            f"  Acceleration: throughput_delta={acc.get('throughput_delta_pct')}%, "
+            f"rework_delta={acc.get('rework_delta_pct')}%"
+        ),
+        (
+            f"  Knowledge substrate: research={ks.get('research_entries', 0)} "
+            f"(dead_ends={ks.get('active_dead_ends', 0)}), "
+            f"locks={ks.get('verifier_locks', 0)}, "
+            f"contracts={ks.get('contract_dependencies', 0)}, "
+            f"campaigns={ks.get('completed_campaigns', 0)}, "
+            f"density={ks.get('knowledge_density_per_campaign', 0.0)}/campaign"
+        ),
+    ]
+    opps = data.get("meta_leverage_opportunities", [])
+    if opps:
+        lines.append(f"\nMeta-Leverage Opportunities ({len(opps)}):")
+        for idx, opp in enumerate(opps, 1):
+            lines.append(
+                f"  {idx}. [{opp['category']}] ({opp['expected_multiplier']}) {opp['evidence']}"
+            )
+            lines.append(f"     Action: {opp['recommended_action']}")
+    return "\n".join(lines)

@@ -18,6 +18,7 @@ Use this file as a **routing table**. Do not load every skill or doc upfront; re
 | Onboard a new target repository or pick a lens | [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md) |
 | Zoom out to surface 3–5 structural 10x AREAS (no micro-nits) | [`skills/mallet-autocritique/SKILL.md`](skills/mallet-autocritique/SKILL.md) |
 | Discover orthogonal negative-space capabilities (`mallet greenfield`) | [`skills/mallet-greenfield/SKILL.md`](skills/mallet-greenfield/SKILL.md) |
+| Accelerate second-order velocity and cut rework (`mallet meta measure`) | [`skills/mallet-compounding/SKILL.md`](skills/mallet-compounding/SKILL.md) |
 | Turn an AREA into a tracked multi-milestone campaign (`mallet campaign`) | [`skills/mallet-campaign/SKILL.md`](skills/mallet-campaign/SKILL.md) |
 | Coordinate a swarm between Issues and PRs | [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md) |
 | Find and fix real bugs with repro tests | [`skills/mallet-bug-audit/SKILL.md`](skills/mallet-bug-audit/SKILL.md) |
@@ -59,6 +60,7 @@ Use this file as a **routing table**. Do not load every skill or doc upfront; re
   - [`docs/learnings/benchmarks-and-evals.md`](docs/learnings/benchmarks-and-evals.md)
   - [`docs/learnings/token-roi-and-stopping.md`](docs/learnings/token-roi-and-stopping.md)
   - [`docs/learnings/ambition-and-work-generation.md`](docs/learnings/ambition-and-work-generation.md)
+  - [`docs/learnings/compounding-and-meta-hillclimbing.md`](docs/learnings/compounding-and-meta-hillclimbing.md)
   - [`docs/learnings/security-and-sandboxing.md`](docs/learnings/security-and-sandboxing.md)
   - [`docs/learnings/multi-agent-coordination.md`](docs/learnings/multi-agent-coordination.md)
   - [`docs/learnings/expanded-domains.md`](docs/learnings/expanded-domains.md)

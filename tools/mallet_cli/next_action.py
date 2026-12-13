@@ -355,12 +355,34 @@ def compute_next_action(
             ),
         }
 
-    # 2a. Explicit --lens greenfield request routes directly to greenfield discovery
+    # 2a. Explicit --lens greenfield or --lens compounding/meta routes directly to strategic discovery
     if clean_lens == "greenfield":
         return _greenfield_action(
             "Explicit greenfield lens requested; scan negative space and propose orthogonal workflows.",
             trigger="explicit_lens",
         )
+    if clean_lens in ("compounding", "meta"):
+        return {
+            "action": "run_meta_compounding",
+            "lens": "compounding",
+            "mode": mode,
+            "ambition": resolved_ambition,
+            "strategy": policy["strategy"],
+            "matched_path_policy": matched_path_policy,
+            "ambition_policy": policy,
+            "reason": (
+                "Explicit meta-compounding lens requested; measure dQ/dt acceleration, rework rate, "
+                "and invest in the highest-multiplier substrate upgrade."
+            ),
+            "targets": ["skills/mallet-compounding/SKILL.md"],
+            "recommended_command": "mallet meta measure --repo .",
+            "warnings": warnings,
+            "details": _scope_meta(
+                skill="skills/mallet-compounding/SKILL.md",
+                trigger="explicit_lens",
+                compounding_ratio=policy.get("compounding_ratio", 0.0),
+            ),
+        }
 
     if scoped_owners:
         ignore_patterns = load_ignore_patterns(root, state_dir=resolved_state)
