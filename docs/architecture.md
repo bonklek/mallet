@@ -98,6 +98,9 @@ Existing-code audits (**Exploit**) miss orthogonal capabilities absent from the 
 - **Negative-Space Discovery ([`mallet-greenfield`](../skills/mallet-greenfield/SKILL.md))**: `mallet greenfield scan` surfaces absent capability archetypes; `propose` records candidate ideas, `promote` converts validated proposals into `breakthrough` campaigns, and `reject` logs `dead_ends[]` in `.mallet/research/`.
 - **Dialed Routing**: When `allow_greenfield: true` is active and completed exploit campaigns outpace `exploration_ratio`, `mallet next` routes workers to greenfield discovery instead of grinding saturated surfaces.
 
+### Meta-Compounding Auto-Routing & Scorecard
+When `compounding_ratio > 0` and no active campaign exists, `mallet next` checks `mallet meta measure` telemetry. If trajectory reports `diminishing_returns`, it automatically routes to `run_meta_compounding` (`skills/mallet-compounding/SKILL.md`). `mallet report` also surfaces a Meta-Compounding scorecard across JSON, Markdown, and HTML outputs.
+
 ### Native MCP Server (`mallet-mcp`)
 Agents supporting the Model Context Protocol can invoke Mallet directly over JSON-RPC 2.0 stdio via `mallet-mcp` (or `python3 <mallet>/tools/mallet_mcp.py`) without shell-wrapping CLI output. The zero-dependency server exposes structured tools for `mallet_status`, `mallet_next`, `mallet_scan`, `mallet_autocritique`, `mallet_greenfield_scan`, `mallet_campaign`, `mallet_research`, and `mallet_verify_lock`.
 

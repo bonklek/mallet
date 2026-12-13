@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MALLET_BIN = REPO_ROOT / "tools" / "mallet.py"
@@ -391,7 +392,7 @@ class TestNextActionRouter(unittest.TestCase):
 
         from mallet_cli.next_action import compute_next_action
 
-        for lens_name in ("compounding", "meta"):
+        for lens_name in ("compounding", "meta", "meta-compounding"):
             res = compute_next_action(lens=lens_name, ambition="high", repo=self.repo)
             self.assertEqual(res["action"], "run_meta_compounding")
             self.assertEqual(res["lens"], "compounding")
@@ -399,6 +400,35 @@ class TestNextActionRouter(unittest.TestCase):
             self.assertEqual(res["recommended_command"], "mallet meta measure --repo .")
             self.assertEqual(res["details"]["trigger"], "explicit_lens")
             self.assertEqual(res["details"]["compounding_ratio"], 0.15)
+
+    def test_next_auto_routes_meta_compounding_on_diminishing_returns_and_respects_zero_ratio(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        import mallet_cli.next_action as next_action_mod
+
+        fake_diminishing = {
+            "acceleration": {
+                "trajectory": "diminishing_returns",
+                "throughput_delta_pct": -25.0,
+                "rework_delta_pct": 20.0,
+            }
+        }
+        with mock.patch.object(next_action_mod, "measure_compounding", return_value=fake_diminishing):
+            # 1. standard tier (compounding_ratio=0.05 > 0) auto-routes to run_meta_compounding
+            res_auto = next_action_mod.compute_next_action(ambition="standard", repo=self.repo)
+            self.assertEqual(res_auto["action"], "run_meta_compounding")
+            self.assertEqual(res_auto["targets"], ["skills/mallet-compounding/SKILL.md"])
+            self.assertEqual(res_auto["recommended_command"], "mallet meta measure --repo .")
+            self.assertEqual(res_auto["meta_compounding"]["trajectory"], "diminishing_returns")
+            self.assertEqual(res_auto["meta_compounding"]["throughput_delta_pct"], -25.0)
+            self.assertEqual(res_auto["meta_compounding"]["rework_delta_pct"], 20.0)
+            self.assertEqual(res_auto["details"]["trigger"], "diminishing_returns")
+
+            # 2. conservative tier (compounding_ratio=0.0) must NOT auto-route even on diminishing_returns
+            res_zero = next_action_mod.compute_next_action(ambition="conservative", repo=self.repo)
+            self.assertEqual(res_zero["action"], "audit_files")
 
 
 if __name__ == "__main__":

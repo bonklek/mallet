@@ -115,7 +115,22 @@ assert len(research_files) >= 1, f"Expected research dead-end entry in {state_di
 print(f"OK: rejected gf-gui-wizard and logged dead end ({len(research_files)} research file(s)).")
 PYEOF
 
-echo "==> 5. Live JSON-RPC 2.0 stdio handshake against python3 tools/mallet_mcp.py"
+echo "==> 5. mallet meta measure (second-order compounding telemetry)"
+META_JSON="$(python3 "$MALLET_CLI" meta measure \
+  --repo "$REPO_DIR" \
+  --state-dir "$STATE_DIR" \
+  --format json)"
+
+python3 - "$META_JSON" <<'PYEOF'
+import json, sys
+data = json.loads(sys.argv[1])
+traj = data.get("acceleration", {}).get("trajectory")
+assert traj is not None, f"Missing acceleration.trajectory in meta measure output: {data}"
+assert isinstance(data.get("recent"), dict), f"Missing recent window in meta measure output: {data}"
+print(f"OK: mallet meta measure -> trajectory={traj}, recent_commits={data['recent'].get('commit_count', 0)}")
+PYEOF
+
+echo "==> 6. Live JSON-RPC 2.0 stdio handshake against python3 tools/mallet_mcp.py"
 python3 - "$MALLET_MCP" "$REPO_DIR" "$STATE_DIR" <<'PYEOF'
 import json
 import subprocess
@@ -154,6 +169,15 @@ requests = [
             "arguments": {"repo": repo_dir, "state_dir": state_dir},
         },
     },
+    {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "method": "tools/call",
+        "params": {
+            "name": "mallet_meta_measure",
+            "arguments": {"repo": repo_dir, "state_dir": state_dir},
+        },
+    },
 ]
 
 stdin_payload = "\n".join(json.dumps(req) for req in requests) + "\n"
@@ -167,7 +191,7 @@ proc = subprocess.run(
 
 responses = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
 by_id = {resp["id"]: resp for resp in responses if "id" in resp}
-assert set(by_id.keys()) == {1, 2, 3, 4}, f"Expected responses 1..4, got {sorted(by_id.keys())}"
+assert set(by_id.keys()) == {1, 2, 3, 4, 5}, f"Expected responses 1..5, got {sorted(by_id.keys())}"
 
 # 1. initialize
 init_res = by_id[1]["result"]
@@ -200,6 +224,14 @@ print(
     f"OK: MCP tools/call mallet_status -> campaigns={st_data.get('campaigns', {}).get('total', 0)}, "
     f"active_dead_ends={st_data['research']['dead_ends_active']}"
 )
+
+# 5. tools/call mallet_meta_measure
+meta_res = by_id[5]["result"]
+assert not meta_res.get("isError"), f"mallet_meta_measure returned error: {meta_res}"
+meta_data = json.loads(meta_res["content"][0]["text"])
+mcp_traj = meta_data.get("acceleration", {}).get("trajectory")
+assert mcp_traj is not None, f"Missing acceleration.trajectory in MCP meta measure output: {meta_data}"
+print(f"OK: MCP tools/call mallet_meta_measure -> trajectory={mcp_traj}")
 PYEOF
 
 echo "==> Verifying zero-pollution: target repo working tree must be clean"
