@@ -59,8 +59,8 @@ For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE
 | `mallet_kickoff` | Run one-command repo onboarding (init, doctor, graph, resources, autocritique, portfolio, next). | `repo`, `state_dir`, `ambition`, `strategy`, `snapshot` |
 | `mallet_pulse` | Compute a compact thin-orchestrator goal-loop pulse and spawn/retire recommendations. | `repo`, `state_dir`, `ambition`, `strategy`, `max_active_workers` |
 | `mallet_roster_manage` | Manage the elastic worker roster (`list`, `register`, `heartbeat`, or `retire`). | `action`, `repo`, `state_dir`, `worker_id`, `role`, `objective_area`, `assigned_paths`, `made_progress`, `metric_delta`, `summary`, `reason`, `status` |
-| `mallet_goal_manage` | Manage Goal Contracts (`status`, `set`, `check`, `close`, `template_list`, `template_apply`, `history`). | `action`, `repo`, `state_dir`, `goal_id`, `template_id`, `objective`, `criteria`, `max_cycles`, `max_stalled_cycles`, `advance_cycle`, `made_progress`, `timeout`, `limit`, `reason` |
-| `mallet_dashboard` | Generate the interactive Mission Control HTML dashboard or structured JSON snapshot. | `repo`, `state_dir`, `output`, `ambition`, `strategy`, `format` |
+| `mallet_goal_manage` | Manage Goal Contracts (`status`, `set`, `check`, `step`, `close`, `template_list`, `template_apply`, `history`). | `action`, `repo`, `state_dir`, `goal_id`, `template_id`, `objective`, `criteria`, `max_cycles`, `max_stalled_cycles`, `advance_cycle`, `made_progress`, `timeout`, `limit`, `reason` |
+| `mallet_dashboard` | Generate the interactive Mission Control HTML dashboard, Markdown summary, or JSON snapshot. | `repo`, `state_dir`, `output`, `ambition`, `strategy`, `format` |
 
 ## Transport Notes
 

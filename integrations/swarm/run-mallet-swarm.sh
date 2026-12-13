@@ -114,8 +114,14 @@ if [ -n "$STRATEGY" ]; then
 fi
 
 echo "=== [mallet-swarm-loop] Thin-Orchestrator Goal Loop (protocol: skills/mallet-goal-loop/SKILL.md) ==="
-echo "[mallet-swarm-loop] Running single-pulse orientation: mallet pulse"
+echo "[mallet-swarm-loop] Running single-pulse orientation: mallet pulse + mallet goal step"
 "${MALLET_CMD[@]}" "${PULSE_ARGS[@]}"
+
+STEP_ARGS=(goal step --repo "$TARGET_REPO" --max-workers "$WORKERS")
+if [ -n "$STATE_DIR" ]; then
+  STEP_ARGS+=(--state-dir "$STATE_DIR")
+fi
+"${MALLET_CMD[@]}" "${STEP_ARGS[@]}"
 
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "[mallet-swarm-loop] --dry-run enabled; delegating dry-run plan to dispatch-workers.sh"

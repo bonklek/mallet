@@ -523,10 +523,31 @@ def register_compounding_subparsers(
     p_goal_hist.add_argument("--limit", type=int, default=20, help="Maximum history events to display (default: 20).")
     add_common_state_args(p_goal_hist)
 
+    p_goal_step = goal_sub.add_parser("step", help="Plan one thin-orchestrator goal-loop tick in a single compact call.")
+    p_goal_step.add_argument(
+        "--check",
+        action="store_true",
+        default=False,
+        help="Evaluate goal check_cmd predicates before planning the turn.",
+    )
+    p_goal_step.add_argument(
+        "--advance-cycle",
+        action="store_true",
+        default=False,
+        help="Advance goal cycle counter when --check is set.",
+    )
+    p_goal_step.add_argument(
+        "--max-workers",
+        type=int,
+        default=4,
+        help="Maximum concurrent active workers (default: 4).",
+    )
+    add_common_state_args(p_goal_step)
+
     # mallet dashboard
     p_dash = subparsers.add_parser(
         "dashboard",
-        help="Generate a self-contained, zero-CDN, WCAG-accessible Mission Control HTML dashboard.",
+        help="Generate a self-contained, zero-CDN, WCAG-accessible Mission Control HTML dashboard or Markdown step summary.",
     )
     p_dash.add_argument(
         "--output",
@@ -534,4 +555,10 @@ def register_compounding_subparsers(
         default=None,
         help="Output HTML file path (default: <state-dir>/dashboard.html).",
     )
-    add_common_state_args(p_dash)
+    p_dash.add_argument(
+        "--markdown-output",
+        type=Path,
+        default=None,
+        help="Optional output Markdown file path when --format markdown is used.",
+    )
+    add_common_state_args(p_dash, format_choices=("text", "json", "markdown"))

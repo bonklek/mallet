@@ -77,14 +77,13 @@ Run an event-driven, continuous loop until `mallet goal check` flips `continue_l
        --reason "<completed | hysteresis plateau | s_curve_jump>" \
        --repo <target>
      ```
-4. **Advance the Goal Contract and Re-Pulse**:
+4. **Advance the Goal Contract and Plan the Next Tick**:
    ```bash
-   python3 <mallet>/tools/mallet.py goal check --advance-cycle --progress --repo <target> --format json
-   python3 <mallet>/tools/mallet.py pulse --repo <target> --format json
+   python3 <mallet>/tools/mallet.py goal step --check --advance-cycle --max-workers 4 --repo <target> --format json
    ```
-   - Pass `--no-progress` if the cycle landed zero verified progress.
-   - **If `continue_loop == true`**: immediately act on `orchestrator_actions[]` (`retire_worker`, `s_curve_jump`, `delegate_review`, `route_campaign`, `spawn_worker`) and launch the next wave.
-   - **If `continue_loop == false`** (`stop_goal_loop` appears as action #1): terminate cleanly on `goal_satisfied`, `plateau_stopped`, or `budget_exhausted`.
+   - `mallet goal step` (or MCP `mallet_goal_manage` with `action: "step"`) collapses `goal check` + `mallet pulse` into a single bounded control-plane tick (`< 2,500` chars).
+   - Act directly on `decision`: **`stop`** (terminate cleanly on `stop_reason`), **`retire`** (retire stalled `retire_workers`), **`dispatch`** (fill `dispatch_slots`), or **`wait`** (all slots busy).
+   - You can still call `mallet goal check --advance-cycle --progress|--no-progress` and `mallet pulse` separately whenever explicit progress tagging is needed.
 
 ## 4. Verification Gate
 

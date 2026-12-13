@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import json
+import math
 from pathlib import Path
 from typing import Any, Optional
 
@@ -30,6 +31,8 @@ def _load_goal_history_safe(root: Path, resolved_state: Path, limit: int = 12) -
         from .orchestrator_templates import get_goal_history  # type: ignore[import-not-found]
 
         hist = get_goal_history(root, limit=limit, state_dir=resolved_state)
+        if isinstance(hist, dict) and isinstance(hist.get("events"), list):
+            return [h for h in hist["events"] if isinstance(h, dict)]
         if isinstance(hist, list):
             return [h for h in hist if isinstance(h, dict)]
     except Exception:
@@ -40,15 +43,19 @@ def _load_goal_history_safe(root: Path, resolved_state: Path, limit: int = 12) -
         return []
     entries: list[dict[str, Any]] = []
     try:
-        for line in hist_path.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            item = json.loads(line)
-            if isinstance(item, dict):
-                entries.append(item)
-    except (UnicodeDecodeError, json.JSONDecodeError, OSError):
+        raw_text = hist_path.read_bytes().decode("utf-8", errors="replace")
+    except OSError:
         return []
+    for line in raw_text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(item, dict) and item.get("goal_id"):
+            entries.append(item)
     return entries[-limit:]
 
 
@@ -201,12 +208,29 @@ def build_mission_control_data(
     }
 
 
+def _safe_int(val: Any, default: int = 0) -> int:
+    if isinstance(val, bool) or val is None:
+        return default
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(f):
+        return default
+    return int(f)
+
+
 def _fmt_num(val: Any, suffix: str = "") -> str:
-    if val is None:
+    if val is None or isinstance(val, bool):
         return "n/a"
-    if isinstance(val, float):
-        return f"{val:.2f}{suffix}"
-    return f"{val}{suffix}"
+    if isinstance(val, (int, float)):
+        f = float(val)
+        if not math.isfinite(f):
+            return "n/a"
+        if isinstance(val, float):
+            return f"{f:.2f}{suffix}"
+        return f"{val}{suffix}"
+    return "n/a"
 
 
 def _render_goal_section(
@@ -223,7 +247,7 @@ def _render_goal_section(
         pct = int(round((passed / total) * 100)) if total else 0
         status = str(goal.get("status", "active"))
         stop_reason = goal.get("stop_reason") or "none"
-        cycles = f"{int(goal.get('cycles_completed', 0))} / {int(goal.get('max_cycles', 0))}"
+        cycles = f"{_safe_int(goal.get('cycles_completed', 0))} / {_safe_int(goal.get('max_cycles', 0))}"
         crit_items: list[str] = []
         for c in criteria:
             is_pass = bool(c.get("passed"))
@@ -257,10 +281,10 @@ def _render_goal_section(
 
 
 def _render_portfolio_section(pulse: dict[str, Any]) -> str:
-    port = pulse.get("portfolio") or {}
-    exploit = int(port.get("exploit_pct", 0))
-    explore = int(port.get("explore_pct", 0))
-    compound = int(port.get("compound_pct", 0))
+    port = pulse.get("portfolio") if isinstance(pulse.get("portfolio"), dict) else {}
+    exploit = max(0, min(100, _safe_int(port.get("exploit_pct", 0))))
+    explore = max(0, min(100, _safe_int(port.get("explore_pct", 0))))
+    compound = max(0, min(100, _safe_int(port.get("compound_pct", 0))))
     jump = bool(port.get("s_curve_jump_needed", False))
     jump_badge = (
         '<span class="badge warn">JUMP RECOMMENDED</span>'
@@ -298,7 +322,7 @@ def _render_roster_section(roster: list[dict[str, Any]]) -> str:
     for w in roster:
         st = str(w.get("status", "active"))
         st_cls = "ok" if st == "active" else "muted-b"
-        stalled = f"{int(w.get('cycles_without_progress', 0))}/{int(w.get('retirement_threshold', 3))}"
+        stalled = f"{_safe_int(w.get('cycles_without_progress', 0))}/{_safe_int(w.get('retirement_threshold', 3), 3)}"
         rows.append(
             f'<tr data-status="{_esc(st)}">'
             f"<td><code>{_esc(w.get('worker_id'))}</code></td>"
@@ -521,7 +545,8 @@ def write_mission_control_dashboard(
 def _md_cell(val: Any) -> str:
     raw = "" if val is None else str(val)
     redacted, _ = redact_text(raw)
-    return redacted.replace("[REDACTED:home_path]", "~").replace("|", "\\|").replace("\n", " ").strip()
+    cleaned = redacted.replace("[REDACTED:home_path]", "~").replace("\r", " ").replace("\n", " ")
+    return cleaned.replace("|", "\\|").strip()
 
 
 def render_step_summary_markdown(data: dict[str, Any]) -> str:
@@ -557,7 +582,7 @@ def render_step_summary_markdown(data: dict[str, Any]) -> str:
     else:
         gid = _md_cell(goal.get("goal_id", ""))
         gstatus = _md_cell(goal.get("status", "active"))
-        cycles = f"{int(goal.get('cycles_completed', 0))}/{int(goal.get('max_cycles', 0))}"
+        cycles = f"{_safe_int(goal.get('cycles_completed', 0))}/{_safe_int(goal.get('max_cycles', 0))}"
         lines.extend(
             [
                 "| Field | Value |",

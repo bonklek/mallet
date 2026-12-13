@@ -25,14 +25,7 @@ jobs:
       - name: Generate Mission Control HTML dashboard & Step Summary
         run: |
           python3 tools/mallet.py dashboard --repo . --output mallet-mission-control.html
-          python3 - <<'PYEOF' >> "$GITHUB_STEP_SUMMARY"
-          import sys
-          from pathlib import Path
-          sys.path.insert(0, "tools")
-          from mallet_cli.dashboard import build_mission_control_data, render_step_summary_markdown
-          data = build_mission_control_data(Path("."))
-          print(render_step_summary_markdown(data))
-          PYEOF
+          python3 tools/mallet.py dashboard --repo . --format markdown >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Mission Control HTML dashboard artifact
         uses: actions/upload-artifact@v4
