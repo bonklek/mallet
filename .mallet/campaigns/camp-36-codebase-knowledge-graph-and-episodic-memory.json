@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "campaign_id": "camp-36-codebase-knowledge-graph-and-episodic-memory",
+  "title": "Codebase-as-Knowledge-Substrate: AST Symbol Graph, Context Packing & Episodic Failure Memory (Campaign 36)",
+  "area": "Agents lack a structural AST/import symbol graph for blast-radius impact analysis and minimal context packing, and past reverts/failed experiments/dead ends are not automatically distilled into trigger-path episodic warnings before edits.",
+  "north_star": "Ship zero-dep stdlib mallet graph build|impact|context + mallet meta distill-failures + episodic warning injection in mallet next + mallet_graph_impact & mallet_graph_context MCP tools (citing compounding/coala-memory-and-repo-knowledge-graphs).",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "efficiency",
+    "observability-feedback",
+    "reliability"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/repo_graph.py",
+    "tools/mallet_cli/episodic_memory.py",
+    "tools/mallet_cli/next_action.py",
+    "tools/mallet_cli/mcp_server.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Build zero-dep stdlib AST/import Repository Knowledge Graph (build/impact/context) + schema + tests",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Built zero-dep stdlib AST/import repo_graph.py (build/impact/context) + schema + 7/7 tests (99.55% context reduction on mallet)",
+      "created_at": "2026-12-13T02:20:52Z",
+      "updated_at": "2026-12-13T02:25:21Z"
+    },
+    {
+      "index": 1,
+      "title": "Build Episodic Failure Distiller (reverts, failed experiments, dead ends -> trigger-path warnings) + schema + tests",
+      "lens": "reliability",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Built episodic_memory.py (git reverts, experiment failures, research dead ends -> trigger-path warnings) + schema + 6/6 tests",
+      "created_at": "2026-12-13T02:20:52Z",
+      "updated_at": "2026-12-13T02:25:21Z"
+    },
+    {
+      "index": 2,
+      "title": "Wire mallet graph build|impact|context & mallet meta distill-failures CLI + 2 new MCP tools (16 total) + demo & tests",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Wired mallet graph build|impact|context & mallet meta distill-failures CLI + mallet_graph_impact & mallet_graph_context MCP tools (16 total) + README & demo",
+      "created_at": "2026-12-13T02:20:53Z",
+      "updated_at": "2026-12-13T02:25:21Z"
+    },
+    {
+      "index": 3,
+      "title": "Inject matching episodic_warnings into mallet next payload + regression test + docs/architecture.md sync",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Injected top-5 episodic_warnings into mallet next payload + regression test (11/11) + docs/architecture.md sync (0 prose issues)",
+      "created_at": "2026-12-13T02:20:53Z",
+      "updated_at": "2026-12-13T02:25:21Z"
+    }
+  ],
+  "closed_at": "2026-12-13T02:25:21Z",
+  "close_reason": "All 4 milestones verified (41/41 test modules, strict locks, 55-doc prose gate, 16-tool MCP demo)",
+  "created_at": "2026-12-13T02:20:52Z",
+  "updated_at": "2026-12-13T02:25:21Z"
+}

@@ -356,6 +356,53 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "mallet_graph_impact",
+        "description": "Compute reverse-dependency impact, impacted tests, and suggested contract rules from the repo knowledge graph.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["files"],
+            "properties": {
+                "repo": _REPO_PROP,
+                "state_dir": _STATE_DIR_PROP,
+                "files": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {"type": "string"},
+                    "description": "Seed repo-relative file paths to trace reverse dependencies from.",
+                },
+                "max_depth": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Maximum reverse-dependency traversal depth (default 3).",
+                },
+            },
+        },
+    },
+    {
+        "name": "mallet_graph_context",
+        "description": "Pack a minimal CoALA working-memory slice (1-hop imports, importers, and episodic warnings) for a target file.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["target"],
+            "properties": {
+                "repo": _REPO_PROP,
+                "state_dir": _STATE_DIR_PROP,
+                "target": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Target repo-relative file path to pack context for.",
+                },
+                "budget_lines": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Maximum total line budget for packed slices (default 200).",
+                },
+            },
+        },
+    },
 ]
 
 
@@ -594,6 +641,34 @@ def _dispatch_mallet_meta_compare(args: dict[str, Any]) -> dict[str, Any]:
     return compare_compounding(**kwargs)
 
 
+def _dispatch_mallet_graph_impact(args: dict[str, Any]) -> dict[str, Any]:
+    from .repo_graph import compute_graph_impact
+
+    kwargs: dict[str, Any] = {
+        "repo": _opt_path(args, "repo"),
+        "files": _req_str_list(args, "files"),
+        "state_dir": _opt_path(args, "state_dir"),
+    }
+    max_depth = _opt_int(args, "max_depth")
+    if max_depth is not None:
+        kwargs["max_depth"] = max_depth
+    return compute_graph_impact(**kwargs)
+
+
+def _dispatch_mallet_graph_context(args: dict[str, Any]) -> dict[str, Any]:
+    from .repo_graph import pack_graph_context
+
+    kwargs: dict[str, Any] = {
+        "repo": _opt_path(args, "repo"),
+        "target": _req_str(args, "target"),
+        "state_dir": _opt_path(args, "state_dir"),
+    }
+    budget_lines = _opt_int(args, "budget_lines")
+    if budget_lines is not None:
+        kwargs["budget_lines"] = budget_lines
+    return pack_graph_context(**kwargs)
+
+
 _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_next": _dispatch_mallet_next,
     "mallet_autocritique": _dispatch_mallet_autocritique,
@@ -609,6 +684,8 @@ _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_greenfield_propose": _dispatch_mallet_greenfield_propose,
     "mallet_meta_measure": _dispatch_mallet_meta_measure,
     "mallet_meta_compare": _dispatch_mallet_meta_compare,
+    "mallet_graph_impact": _dispatch_mallet_graph_impact,
+    "mallet_graph_context": _dispatch_mallet_graph_context,
 }
 
 _TOOL_ALLOWED_KEYS: dict[str, frozenset[str]] = {

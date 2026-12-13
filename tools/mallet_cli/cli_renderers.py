@@ -586,3 +586,42 @@ def _render_meta_compare_text(data: dict[str, Any]) -> str:
         ),
     ]
     return "\n".join(lines)
+
+
+def _render_meta_distill_failures_text(data: dict[str, Any]) -> str:
+    by_src = data.get("by_source", {})
+    return (
+        f"Distilled episodic memory: total={data.get('total_episodes', 0)}, "
+        f"added={data.get('added_episodes', 0)} "
+        f"(git_revert={by_src.get('git_revert', 0)}, "
+        f"experiment_failure={by_src.get('experiment_failure', 0)}, "
+        f"research_dead_end={by_src.get('research_dead_end', 0)})"
+    )
+
+
+def _render_graph_text(data: dict[str, Any]) -> str:
+    if "impacted_files" in data:
+        lines = [
+            f"Mallet Graph Impact: seeds={', '.join(data.get('seed_files', []))}",
+            f"  Impacted files ({len(data.get('impacted_files', []))}): {', '.join(data.get('impacted_files', [])[:10]) or 'none'}",
+            f"  Impacted tests ({len(data.get('impacted_tests', []))}): {', '.join(data.get('impacted_tests', [])[:10]) or 'none'}",
+            f"  Suggested contract rules: {len(data.get('suggested_contract_rules', []))} | Edges: {data.get('edge_count', 0)}",
+        ]
+        return "\n".join(lines)
+    if "slices" in data:
+        lines = [
+            (
+                f"Mallet Graph Context: target={data.get('target')} "
+                f"({data.get('used_lines', 0)}/{data.get('budget_lines', 0)} lines, "
+                f"{data.get('reduction_pct', 0.0)}% reduction vs {data.get('total_repo_lines', 0)} repo lines)"
+            ),
+            f"  Slices: {len(data.get('slices', []))} | Episodic warnings: {len(data.get('episodic_warnings', []))}",
+        ]
+        return "\n".join(lines)
+    nodes = data.get("nodes", {})
+    file_count = len(nodes) if isinstance(nodes, dict) else data.get("file_count", 0)
+    return (
+        f"Mallet Repo Graph built: files={file_count}, "
+        f"edges={data.get('edge_count', 0)}, "
+        f"path={data.get('index_path', data.get('path', 'graph/index.json'))}"
+    )

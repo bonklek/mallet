@@ -341,6 +341,44 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 _emit(res, args.format, _render_meta_compare_text)
                 return 0
+            if args.meta_cmd == "distill-failures":
+                from .cli_renderers import _render_meta_distill_failures_text
+                from .episodic_memory import distill_episodic_failures
+
+                res = distill_episodic_failures(
+                    repo=args.repo,
+                    limit_commits=args.limit_commits,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_meta_distill_failures_text)
+                return 0
+
+        if args.command == "graph":
+            from .cli_renderers import _render_graph_text
+            from .repo_graph import build_repo_graph, compute_graph_impact, pack_graph_context
+
+            if args.graph_cmd == "build":
+                res = build_repo_graph(repo=args.repo, state_dir=state_dir, write=True)
+                _emit(res, args.format, _render_graph_text)
+                return 0
+            if args.graph_cmd == "impact":
+                res = compute_graph_impact(
+                    repo=args.repo,
+                    files=args.files,
+                    max_depth=args.max_depth,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_graph_text)
+                return 0
+            if args.graph_cmd == "context":
+                res = pack_graph_context(
+                    repo=args.repo,
+                    target=args.target,
+                    budget_lines=args.budget_lines,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_graph_text)
+                return 0
 
         if args.command == "audit-compact":
             res = compact_audits(
