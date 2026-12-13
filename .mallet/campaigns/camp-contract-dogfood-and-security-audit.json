@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "campaign_id": "camp-contract-dogfood-and-security-audit",
+  "title": "Harden verifier locks against path-traversal/symlink escapes, dogfood contract_dependencies on mallet, and update self-dogfooding report",
+  "area": "verifier_guard.py lacks explicit repo-root confinement checks on lockfile paths, mallet itself does not yet dogfood contract_dependencies in .mallet/config.json, and docs/learnings/self-dogfooding-report.md predates Campaigns 8-19.",
+  "north_star": "Fail closed on lockfile path-traversal/symlink escapes with regression tests, enable 2 contract_dependencies rules in .mallet/config.json passing mallet doctor, and update self-dogfooding-report.md at 0 prose-audit issues.",
+  "impact_tier": "major",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "security",
+    "architecture",
+    "prose-audit"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/verifier_guard.py",
+    ".mallet/config.json",
+    "docs/learnings/self-dogfooding-report.md"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Fail closed on path-traversal and out-of-repo symlink escapes in verifier_guard.py + regression tests",
+      "lens": "security",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Hardened create_lock and check_lock in verifier_guard.py against PATH_TRAVERSAL and identical-bytes out-of-repo symlink_escape + regression tests (20/20 OK).",
+      "created_at": "2026-12-13T00:45:18Z",
+      "updated_at": "2026-12-13T00:49:25Z"
+    },
+    {
+      "index": 1,
+      "title": "Dogfood contract_dependencies in .mallet/config.json for CLI/policy-to-docs contracts and verify mallet doctor/scan",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Dogfooded 2 contract_dependencies rules in .mallet/config.json (cli-surface-to-docs, ambition-policy-to-docs) verified by mallet doctor and scan.",
+      "created_at": "2026-12-13T00:45:18Z",
+      "updated_at": "2026-12-13T00:49:26Z"
+    },
+    {
+      "index": 2,
+      "title": "Update docs/learnings/self-dogfooding-report.md with Campaigns 1-19 measured outcomes (0 prose-audit issues, privacy clean)",
+      "lens": "prose-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Updated docs/learnings/self-dogfooding-report.md with Campaigns 8-19 verified outcomes at 0 prose-audit issues across all 50 core docs & skills.",
+      "created_at": "2026-12-13T00:45:18Z",
+      "updated_at": "2026-12-13T00:49:26Z"
+    }
+  ],
+  "closed_at": "2026-12-13T00:49:26Z",
+  "close_reason": "All 3 milestones verified: repo-root lock confinement, live contract_dependencies dogfooding, and updated self-dogfooding report.",
+  "created_at": "2026-12-13T00:45:18Z",
+  "updated_at": "2026-12-13T00:49:26Z"
+}
