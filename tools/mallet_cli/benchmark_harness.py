@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import random
 import subprocess
@@ -78,6 +79,12 @@ def _measure_once(
     return round(elapsed_ms, 6)
 
 
+def _validate_int_bound(name: str, value: Any, *, min_value: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < min_value:
+        raise ValueError(f"{name} must be an integer >= {min_value}, got {value!r}")
+    return value
+
+
 def run_interleaved_bench(
     baseline_cmd: str,
     candidate_cmd: str,
@@ -94,16 +101,19 @@ def run_interleaved_bench(
     seed: int | None = None,
 ) -> dict[str, Any]:
     """Execute baseline and candidate commands in paired interleaved order and evaluate via paired MAD."""
-    if not str(baseline_cmd).strip() or not str(candidate_cmd).strip():
-        raise ValueError("Both baseline_cmd and candidate_cmd must be non-empty.")
-    if runs < 1:
-        raise ValueError("runs must be >= 1.")
+    if (
+        not isinstance(baseline_cmd, str)
+        or not baseline_cmd.strip()
+        or not isinstance(candidate_cmd, str)
+        or not candidate_cmd.strip()
+    ):
+        raise ValueError("Both baseline_cmd and candidate_cmd must be non-empty strings.")
+    _validate_int_bound("runs", runs, min_value=1)
     if order not in VALID_ORDERS:
         raise ValueError(f"order must be one of {VALID_ORDERS}, got {order!r}")
     if direction not in VALID_DIRECTIONS:
         raise ValueError(f"direction must be one of {VALID_DIRECTIONS}, got {direction!r}")
-    if timeout < 1:
-        raise ValueError("timeout must be >= 1 second.")
+    _validate_int_bound("timeout", timeout, min_value=1)
     if (
         isinstance(min_effect_pct, bool)
         or not isinstance(min_effect_pct, (int, float))
@@ -111,8 +121,7 @@ def run_interleaved_bench(
         or float(min_effect_pct) < 0
     ):
         raise ValueError("min_effect_pct must be a finite number >= 0.")
-    if warmup < 0:
-        raise ValueError("warmup must be >= 0.")
+    _validate_int_bound("warmup", warmup, min_value=0)
 
     cwd = resolve_repo_root(repo, require_git=False)
 
@@ -170,6 +179,10 @@ def run_interleaved_bench(
         "hw_fingerprint": hw_fingerprint,
         "samples": candidate_samples,
     }
+
+    # Fail closed if any non-finite value slipped into serialized payloads
+    json.dumps(baseline_payload, allow_nan=False)
+    json.dumps(candidate_payload, allow_nan=False)
 
     if b_out_abs is not None:
         atomic_write_json(b_out_abs, baseline_payload)
