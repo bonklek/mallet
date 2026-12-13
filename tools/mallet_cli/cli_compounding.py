@@ -187,22 +187,21 @@ def dispatch_compounding_command(
             _emit(res, args.format, _render_meta_measure_text)
             return 0
         if args.meta_cmd == "record":
-            res = record_telemetry_event(
-                repo=args.repo,
-                campaign_id=args.campaign_id,
-                lens=args.lens,
-                verified_win=args.verified_win,
-                first_pass=args.first_pass,
-                wall_clock_sec=args.wall_clock_sec,
-                verify_sec=args.verify_sec,
-                attempts=args.attempts,
-                rework_within_48h=args.rework,
-                tokens_used=args.tokens_used,
-                substrate_hits=args.substrate_hits,
-                milestone_index=args.milestone_index,
-                notes=args.notes,
-                state_dir=sd,
-            )
+            import inspect
+
+            rec_kwargs: dict[str, Any] = {
+                "repo": args.repo, "campaign_id": args.campaign_id, "lens": args.lens,
+                "verified_win": args.verified_win, "first_pass": args.first_pass,
+                "wall_clock_sec": args.wall_clock_sec, "verify_sec": args.verify_sec,
+                "attempts": args.attempts, "rework_within_48h": args.rework,
+                "tokens_used": args.tokens_used, "substrate_hits": args.substrate_hits,
+                "milestone_index": args.milestone_index, "notes": args.notes, "state_dir": sd,
+            }
+            sig_params = inspect.signature(record_telemetry_event).parameters
+            for key, val in (("outcome", args.outcome), ("review_revisions", args.review_revisions), ("ci_attempts", args.ci_attempts)):
+                if val is not None and key in sig_params:
+                    rec_kwargs[key] = val
+            res = record_telemetry_event(**rec_kwargs)
             _emit(res, args.format, _render_meta_record_text)
             return 0
         if args.meta_cmd == "compare":
@@ -494,34 +493,22 @@ def dispatch_compounding_command(
 
         if args.roster_cmd == "register":
             res = register_worker(
-                repo=args.repo,
-                worker_id=args.worker_id,
-                role=args.role,
-                objective_area=args.objective_area,
-                assigned_paths=args.assigned_paths,
-                metric_watch=args.metric_watch,
-                retirement_threshold=args.retirement_threshold,
-                state_dir=sd,
+                repo=args.repo, worker_id=args.worker_id, role=args.role,
+                objective_area=args.objective_area, assigned_paths=args.assigned_paths,
+                metric_watch=args.metric_watch, retirement_threshold=args.retirement_threshold,
+                campaign_id=args.campaign_id, milestone_index=args.milestone_index, state_dir=sd,
             )
             _emit(res, args.format, _render_roster_text)
             return 0
         if args.roster_cmd == "heartbeat":
             res = heartbeat_worker(
-                repo=args.repo,
-                worker_id=args.worker_id,
-                made_progress=args.progress,
-                metric_delta=args.metric_delta,
-                summary=args.summary,
-                state_dir=sd,
+                repo=args.repo, worker_id=args.worker_id, made_progress=args.progress,
+                metric_delta=args.metric_delta, summary=args.summary, state_dir=sd,
             )
             _emit(res, args.format, _render_roster_text)
             return 0
         if args.roster_cmd == "list":
-            workers = list_workers(
-                repo=args.repo,
-                status=args.status,
-                state_dir=sd,
-            )
+            workers = list_workers(repo=args.repo, status=args.status, state_dir=sd)
             res = {"count": len(workers), "status": args.status, "workers": workers}
             _emit(res, args.format, _render_roster_text)
             return 0
@@ -540,9 +527,18 @@ def dispatch_compounding_command(
                 res = claim_review(repo=args.repo, review_id=args.review_id, reviewer_id=args.reviewer_id, state_dir=sd)
                 _emit(res, args.format, lambda d: f"Claimed review {d['review_id']} -> in_review (reviewer={d['reviewer_id']})")
                 return 0
+            receipt: dict[str, Any] | None = None
+            if args.receipt_digest or args.row_count is not None:
+                receipt = {}
+                if args.receipt_digest:
+                    receipt["command_digest"] = args.receipt_digest.strip()
+                if args.row_count is not None:
+                    receipt["row_count"] = args.row_count
             res = record_review_verdict(
                 repo=args.repo, review_id=args.review_id, reviewer_id=args.reviewer_id,
-                verdict=args.verdict, artifact_digest=args.artifact_digest, notes=args.notes, state_dir=sd,
+                verdict=args.verdict, artifact_digest=args.artifact_digest, notes=args.notes,
+                execution_scope=args.execution_scope, static_verdict=args.static_verdict,
+                execution_receipt=receipt, state_dir=sd,
             )
             _emit(res, args.format, lambda d: f"Recorded verdict {d['verdict']} on {d['review_id']} (reviewer={d['reviewer_id']})")
             return 0
@@ -571,13 +567,12 @@ def dispatch_compounding_command(
             return 0
         if args.goal_cmd == "check":
             res = check_goal(
-                repo=args.repo,
-                advance_cycle=args.advance_cycle,
-                made_progress=args.progress,
-                timeout=args.timeout,
-                state_dir=sd,
+                repo=args.repo, advance_cycle=args.advance_cycle,
+                made_progress=args.progress, timeout=args.timeout, state_dir=sd,
             )
             _emit(res, args.format, _render_goal_text)
+            if args.require_satisfied and res.get("status") != "satisfied":
+                return 1
             return 0
         if args.goal_cmd == "close":
             res = close_goal(repo=args.repo, reason=args.reason, state_dir=sd)

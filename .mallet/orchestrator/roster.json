@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repo": ".",
-  "updated_at": "2026-12-13T17:20:14Z",
+  "updated_at": "2026-12-13T17:30:10Z",
   "workers": {
     "scout-1": {
       "worker_id": "scout-1",
@@ -909,6 +909,132 @@
       "retire_reason": "completed",
       "registered_at": "2026-12-13T17:18:52Z",
       "updated_at": "2026-12-13T17:20:14Z"
+    },
+    "impl-partial-flow-audit": {
+      "worker_id": "impl-partial-flow-audit",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "tools/mallet_cli/git_audit.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T17:25:52Z",
+      "retired_at": "2026-12-13T17:25:53Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T17:23:12Z",
+      "updated_at": "2026-12-13T17:25:53Z"
+    },
+    "impl-sidecar-locks": {
+      "worker_id": "impl-sidecar-locks",
+      "role": "compounding-eng",
+      "objective_area": "compound",
+      "assigned_paths": [
+        "tools/mallet_cli/verifier_guard.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T17:25:25Z",
+      "retired_at": "2026-12-13T17:25:25Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T17:23:12Z",
+      "updated_at": "2026-12-13T17:25:25Z"
+    },
+    "impl-telemetry-taxonomy": {
+      "worker_id": "impl-telemetry-taxonomy",
+      "role": "compounding-eng",
+      "objective_area": "compound",
+      "assigned_paths": [
+        "tools/mallet_cli/meta_telemetry.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T17:25:02Z",
+      "retired_at": "2026-12-13T17:25:03Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T17:23:12Z",
+      "updated_at": "2026-12-13T17:25:03Z"
+    },
+    "impl-milestone-receipts": {
+      "worker_id": "impl-milestone-receipts",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "tools/mallet_cli/orchestrator.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T17:27:55Z",
+      "retired_at": "2026-12-13T17:27:55Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T17:23:12Z",
+      "updated_at": "2026-12-13T17:27:55Z"
+    },
+    "wire-sidecar-cli-parser": {
+      "worker_id": "wire-sidecar-cli-parser",
+      "role": "compounding-eng",
+      "objective_area": "compound",
+      "assigned_paths": [
+        "tools/mallet_cli/cli_parser.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T17:27:12Z",
+      "retired_at": "2026-12-13T17:27:12Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T17:25:53Z",
+      "updated_at": "2026-12-13T17:27:12Z"
+    },
+    "rev-tier3": {
+      "worker_id": "rev-tier3",
+      "role": "verifier-reviewer",
+      "objective_area": "verify",
+      "assigned_paths": [
+        "tools/mallet_cli"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T17:30:10Z",
+      "retired_at": "2026-12-13T17:30:10Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T17:28:40Z",
+      "updated_at": "2026-12-13T17:30:10Z"
     }
   }
 }

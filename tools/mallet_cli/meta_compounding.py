@@ -18,12 +18,14 @@ from .git_audit import (
 from .greenfield import list_greenfield_proposals
 from .meta_telemetry import (
     VALID_S_CURVE_PHASES,
+    VALID_TELEMETRY_OUTCOMES,
     _classify_s_curve,
     _fit_wrights_law,
     _summarize_telemetry,
     _telemetry_path,
     load_telemetry_events,
     record_telemetry_event,
+    summarize_telemetry,
 )
 from .research_parser import load_all_entries
 

@@ -127,6 +127,31 @@ def main(argv: list[str] | None = None) -> int:
                 min_lens_version=args.min_lens_version,
                 snapshot=args.snapshot,
             )
+            req_flow = getattr(args, "flow", None)
+            if req_flow and str(req_flow).strip():
+                clean_flow = str(req_flow).strip()
+                res["flow"] = clean_flow
+                audits = res.get("audits") or {}
+                by_lens = audits.get("by_lens") or {}
+                all_up: set[str] = set()
+                for lens_name, info in by_lens.items():
+                    sc = scan_repo(
+                        repo=args.repo,
+                        lens=lens_name,
+                        include_up_to_date=True,
+                        min_lens_version=args.min_lens_version or 1,
+                        state_dir=state_dir,
+                        history_depth=0,
+                        snapshot=args.snapshot,
+                        flow=clean_flow,
+                    )
+                    up_files = [item["path"] for item in sc.get("up_to_date_files", [])]
+                    all_up.update(up_files)
+                    total = int(info.get("total_tracked_files", 0))
+                    info["up_to_date_files"] = len(up_files)
+                    info["covered_files"] = len(up_files)
+                    info["coverage_pct"] = round((len(up_files) / total) * 100.0, 2) if total > 0 else 0.0
+                audits["unique_covered_files"] = len(all_up)
             _emit(res, args.format, _render_status_text)
             return 0
 
@@ -237,6 +262,7 @@ def main(argv: list[str] | None = None) -> int:
                     history_depth=args.history_depth,
                     precomputed_blobs=filtered_blobs,
                     snapshot=args.snapshot,
+                    flow=getattr(args, "flow", None),
                 )
                 res["owners"] = scoped_owners
                 res["unmatched_owners"] = unmatched_owners
@@ -252,6 +278,7 @@ def main(argv: list[str] | None = None) -> int:
                     paths=args.paths,
                     history_depth=args.history_depth,
                     snapshot=args.snapshot,
+                    flow=getattr(args, "flow", None),
                 )
             _emit(res, args.format, _render_scan_text)
             return 0
@@ -269,6 +296,7 @@ def main(argv: list[str] | None = None) -> int:
                 scope_type=args.scope_type,
                 state_dir=state_dir,
                 snapshot=args.snapshot,
+                flow=getattr(args, "flow", None),
             )
             _emit(res, args.format, _render_record_audit_text)
             return 0

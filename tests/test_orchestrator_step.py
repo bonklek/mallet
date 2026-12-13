@@ -491,6 +491,138 @@ class TestOrchestratorStepAndDashboardMarkdown(unittest.TestCase):
         self.assertNotIn("Traceback", err_text)
         self.assertNotIn("BrokenPipeError", err_text)
 
+    def test_milestone_ownership_pulse_require_satisfied_and_meta_record_flags(self) -> None:
+        from mallet_cli.campaign import add_milestone, init_campaign
+        from mallet_cli.orchestrator import retire_worker
+
+        init_campaign(
+            campaign_id="camp-own",
+            title="Milestone Ownership Campaign",
+            area="orchestrator",
+            north_star="Zero duplicate milestone claims",
+            repo=self.repo,
+            state_dir=self.state,
+        )
+        add_milestone(
+            campaign_id="camp-own",
+            title="First milestone",
+            lens="architecture",
+            verify_cmd="true",
+            repo=self.repo,
+            state_dir=self.state,
+        )
+        long_title = "Second milestone with a deliberately verbose title exceeding sixty characters total"
+        add_milestone(
+            campaign_id="camp-own",
+            title=long_title,
+            lens="architecture",
+            verify_cmd="true",
+            repo=self.repo,
+            state_dir=self.state,
+        )
+
+        # Unclaimed -> pulse points to milestone #0
+        p0 = compute_pulse(self.repo, state_dir=self.state)
+        r0 = [a for a in p0["orchestrator_actions"] if a["action"] == "route_campaign" and a["target"] == "camp-own"]
+        self.assertEqual(len(r0), 1)
+        self.assertEqual(r0[0]["milestone_index"], 0)
+        self.assertEqual(r0[0]["milestone_title"], "First milestone")
+
+        # Claim milestone #0 via CLI -> pulse points to unclaimed milestone #1 with <=60-char title
+        reg_proc = _run_mallet(
+            "roster", "register",
+            "--repo", str(self.repo),
+            "--state-dir", str(self.state),
+            "--worker-id", "impl-m0",
+            "--role", "implementer",
+            "--objective-area", "m0",
+            "--assigned-path", "src/m0.py",
+            "--campaign-id", "camp-own",
+            "--milestone-index", "0",
+            "--format", "json",
+        )
+        reg_doc = json.loads(reg_proc.stdout)
+        self.assertEqual(reg_doc["campaign_id"], "camp-own")
+        self.assertEqual(reg_doc["milestone_index"], 0)
+
+        p1 = compute_pulse(self.repo, state_dir=self.state)
+        r1 = [a for a in p1["orchestrator_actions"] if a["action"] == "route_campaign" and a["target"] == "camp-own"]
+        self.assertEqual(len(r1), 1)
+        self.assertEqual(r1[0]["milestone_index"], 1)
+        self.assertLessEqual(len(r1[0]["milestone_title"]), 60)
+
+        # Claim milestone #1 -> all pending milestones owned -> no redundant route_campaign
+        register_worker(
+            self.repo,
+            worker_id="impl-m1",
+            role="implementer",
+            objective_area="m1",
+            assigned_paths=["src/m1.py"],
+            campaign_id="camp-own",
+            milestone_index=1,
+            state_dir=self.state,
+        )
+        p2 = compute_pulse(self.repo, state_dir=self.state)
+        r2 = [a for a in p2["orchestrator_actions"] if a["action"] == "route_campaign" and a["target"] == "camp-own"]
+        self.assertEqual(r2, [])
+
+        # Retire impl-m0 -> milestone #0 surfaces again
+        retire_worker(self.repo, worker_id="impl-m0", reason="handoff", state_dir=self.state)
+        p3 = compute_pulse(self.repo, state_dir=self.state)
+        r3 = [a for a in p3["orchestrator_actions"] if a["action"] == "route_campaign" and a["target"] == "camp-own"]
+        self.assertEqual(len(r3), 1)
+        self.assertEqual(r3[0]["milestone_index"], 0)
+
+        # Fail-closed mallet goal check --require-satisfied
+        set_goal(
+            self.repo,
+            goal_id="goal-req-fail",
+            objective="Fail closed check",
+            criteria=[{"id": "c-f", "description": "Fails", "check_cmd": "false"}],
+            state_dir=self.state,
+        )
+        chk_no_req = _run_mallet(
+            "goal", "check", "--repo", str(self.repo), "--state-dir", str(self.state), "--format", "json", check=False
+        )
+        self.assertEqual(chk_no_req.returncode, 0)
+        chk_req_fail = _run_mallet(
+            "goal", "check", "--require-satisfied", "--repo", str(self.repo), "--state-dir", str(self.state), "--format", "json", check=False
+        )
+        self.assertEqual(chk_req_fail.returncode, 1)
+
+        set_goal(
+            self.repo,
+            goal_id="goal-req-pass",
+            objective="Pass check",
+            criteria=[{"id": "c-p", "description": "Passes", "check_cmd": "true"}],
+            state_dir=self.state,
+        )
+        chk_req_pass = _run_mallet(
+            "goal", "check", "--require-satisfied", "--repo", str(self.repo), "--state-dir", str(self.state), "--format", "json", check=False
+        )
+        self.assertEqual(chk_req_pass.returncode, 0)
+        self.assertEqual(json.loads(chk_req_pass.stdout)["status"], "satisfied")
+
+        # mallet meta record --outcome / --review-revisions / --ci-attempts CLI dispatch
+        meta_proc = _run_mallet(
+            "meta", "record",
+            "--repo", str(self.repo),
+            "--state-dir", str(self.state),
+            "--campaign-id", "camp-own",
+            "--lens", "architecture",
+            "--outcome", "abstained_negative",
+            "--review-revisions", "2",
+            "--ci-attempts", "3",
+            "--format", "json",
+        )
+        self.assertEqual(meta_proc.returncode, 0)
+        meta_doc = json.loads(meta_proc.stdout)
+        self.assertEqual(meta_doc["campaign_id"], "camp-own")
+        self.assertEqual(meta_doc["outcome"], "abstained_negative")
+        self.assertEqual(meta_doc["verified_win"], False)
+        self.assertEqual(meta_doc["review_revisions"], 2)
+        self.assertEqual(meta_doc["ci_attempts"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()

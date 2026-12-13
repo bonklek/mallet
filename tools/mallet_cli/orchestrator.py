@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from . import MALLET_VERSION
-from .campaign import list_campaigns
+from .campaign import get_campaign_status, list_campaigns
 from .git_audit import (
     atomic_write_json,
     resolve_repo_root,
@@ -90,6 +90,8 @@ def register_worker(
     assigned_paths: list[str] | None = None,
     metric_watch: str = "verified_wins",
     retirement_threshold: int = 3,
+    campaign_id: str = "",
+    milestone_index: int | None = None,
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Register an active worker in <state_dir>/orchestrator/roster.json with hysteresis threshold."""
@@ -102,9 +104,16 @@ def register_worker(
         raise ValueError("metric_watch must be a non-empty string.")
     if isinstance(retirement_threshold, bool) or not isinstance(retirement_threshold, int) or retirement_threshold < 1:
         raise ValueError(f"retirement_threshold must be an integer >= 1, got {retirement_threshold!r}")
+    if not isinstance(campaign_id, str):
+        raise ValueError("campaign_id must be a string.")
+    if milestone_index is not None and (
+        isinstance(milestone_index, bool) or not isinstance(milestone_index, int) or milestone_index < 0
+    ):
+        raise ValueError(f"milestone_index must be a non-negative integer or None, got {milestone_index!r}")
     if assigned_paths is not None and not isinstance(assigned_paths, list):
         raise ValueError("assigned_paths must be a list of path strings or None.")
     clean_paths = list(dict.fromkeys(norm for p in (assigned_paths or []) if isinstance(p, str) and (norm := normalize_assigned_path(p))))
+    clean_campaign = campaign_id.strip()
 
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
@@ -140,6 +149,10 @@ def register_worker(
             "registered_at": now,
             "updated_at": now,
         }
+        if clean_campaign:
+            entry["campaign_id"] = clean_campaign
+        if milestone_index is not None:
+            entry["milestone_index"] = milestone_index
         workers[clean_id] = entry
         roster["repo"] = "."
         roster["updated_at"] = now
@@ -570,7 +583,14 @@ def compute_pulse(
     rec_axis = str(alloc.get("recommended_axis", "exploit"))
     phase = str(alloc.get("s_curve_phase", "insufficient_history"))
 
-    actions: list[dict[str, str]] = []
+    actions: list[dict[str, Any]] = []
+    claimed_milestones: set[tuple[str, int]] = {
+        (str(w.get("campaign_id", "")).strip(), int(w["milestone_index"]))
+        for w in active_workers
+        if w.get("campaign_id")
+        and w.get("milestone_index") is not None
+        and not isinstance(w.get("milestone_index"), bool)
+    }
     terminal_goal_statuses = {"paused", "satisfied", "plateau_stopped", "budget_exhausted", "max_cycles", "closed"}
     goal_is_terminal = goal_summary is not None and (
         not goal_summary["continue_loop"] or goal_summary["status"] in terminal_goal_statuses
@@ -598,7 +618,35 @@ def compute_pulse(
                     break
         for camp in compact_campaigns:
             if camp["pending_milestones"] > 0:
-                actions.append({"action": "route_campaign", "target": camp["id"], "role": "implementer", "reason": f"{camp['pending_milestones']} pending milestone(s)"})
+                try:
+                    c_detail = get_campaign_status(camp["id"], repo=root, state_dir=resolved_state)
+                    milestones = c_detail.get("milestones") or []
+                except (FileNotFoundError, ValueError):
+                    milestones = []
+                open_ms = [
+                    (idx, m)
+                    for idx, m in enumerate(milestones)
+                    if isinstance(m, dict) and str(m.get("status", "pending")) not in ("done", "skipped")
+                ]
+                if open_ms:
+                    unclaimed = next(
+                        ((idx, m) for idx, m in open_ms if (camp["id"], idx) not in claimed_milestones),
+                        None,
+                    )
+                    if unclaimed is None:
+                        continue
+                    ms_idx, ms_doc = unclaimed
+                    ms_title = str(ms_doc.get("title", "")).strip()[:60]
+                    actions.append({
+                        "action": "route_campaign",
+                        "target": camp["id"],
+                        "milestone_index": ms_idx,
+                        "milestone_title": ms_title,
+                        "role": "implementer",
+                        "reason": f"Next unclaimed milestone #{ms_idx}: {ms_title}" if ms_title else f"Next unclaimed milestone #{ms_idx}",
+                    })
+                else:
+                    actions.append({"action": "route_campaign", "target": camp["id"], "role": "implementer", "reason": f"{camp['pending_milestones']} pending milestone(s)"})
         effective_active = len(active_workers) - len(retire_candidates)
         if effective_active < max_active_workers:
             role_by_axis = {"exploit": "implementer", "explore": "autocritique-scout", "compound": "compounding-eng"}

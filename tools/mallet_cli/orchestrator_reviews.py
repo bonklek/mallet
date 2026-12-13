@@ -90,6 +90,27 @@ def _make_review_id(
     return f"{base_id}-{suffix}"
 
 
+VALID_STATIC_VERDICTS: tuple[str, ...] = ("", "safe", "unsafe")
+
+
+def _validate_receipt_fields(
+    execution_scope: str,
+    static_verdict: str,
+    execution_receipt: Optional[dict[str, Any]],
+) -> tuple[str, str, Optional[dict[str, Any]]]:
+    if not isinstance(execution_scope, str):
+        raise ValueError("execution_scope must be a string.")
+    if not isinstance(static_verdict, str) or static_verdict.strip() not in VALID_STATIC_VERDICTS:
+        raise ValueError(f"static_verdict must be one of {VALID_STATIC_VERDICTS}, got {static_verdict!r}")
+    if execution_receipt is not None and not isinstance(execution_receipt, dict):
+        raise ValueError("execution_receipt must be a dict or None.")
+    return (
+        execution_scope.strip(),
+        static_verdict.strip(),
+        dict(execution_receipt) if execution_receipt is not None else None,
+    )
+
+
 def enqueue_review(
     repo: Path | str | None = None,
     worker_id: str = "",
@@ -97,6 +118,9 @@ def enqueue_review(
     artifact_digest: str = "",
     campaign_id: str = "",
     milestone_index: Optional[int] = None,
+    execution_scope: str = "",
+    static_verdict: str = "",
+    execution_receipt: Optional[dict[str, Any]] = None,
     state_dir: Optional[Path] = None,
 ) -> dict[str, Any]:
     """Create or idempotently return a digest-bound review entry in reviews.json."""
@@ -110,6 +134,9 @@ def enqueue_review(
         isinstance(milestone_index, bool) or not isinstance(milestone_index, int) or milestone_index < 0
     ):
         raise ValueError(f"milestone_index must be a non-negative integer or None, got {milestone_index!r}")
+    clean_scope, clean_static, clean_receipt = _validate_receipt_fields(
+        execution_scope, static_verdict, execution_receipt
+    )
 
     clean_worker = worker_id.strip()
     norm_paths = _normalize_paths(list(assigned_paths or []))
@@ -146,6 +173,9 @@ def enqueue_review(
             "reviewer_id": None,
             "verdict": None,
             "notes": "",
+            "execution_scope": clean_scope,
+            "static_verdict": clean_static,
+            "execution_receipt": clean_receipt,
             "created_at": now,
             "updated_at": now,
         }
@@ -249,6 +279,9 @@ def record_review_verdict(
     verdict: str = "",
     artifact_digest: str = "",
     notes: str = "",
+    execution_scope: str = "",
+    static_verdict: str = "",
+    execution_receipt: Optional[dict[str, Any]] = None,
     state_dir: Optional[Path] = None,
 ) -> dict[str, Any]:
     """Record a digest-verified verdict ('approved' or 'changes_requested') atomically."""
@@ -262,6 +295,9 @@ def record_review_verdict(
         raise ValueError("artifact_digest must be a string.")
     if not isinstance(notes, str):
         raise ValueError("notes must be a string.")
+    clean_scope, clean_static, clean_receipt = _validate_receipt_fields(
+        execution_scope, static_verdict, execution_receipt
+    )
 
     clean_rid = review_id.strip()
     clean_reviewer = reviewer_id.strip()
@@ -288,6 +324,9 @@ def record_review_verdict(
             item["verdict"] = verdict
             item["reviewer_id"] = clean_reviewer
             item["notes"] = clean_notes
+            item["execution_scope"] = clean_scope if clean_scope else str(item.get("execution_scope", ""))
+            item["static_verdict"] = clean_static if clean_static else str(item.get("static_verdict", ""))
+            item["execution_receipt"] = clean_receipt if clean_receipt is not None else item.get("execution_receipt")
             item["updated_at"] = now
             doc["repo"] = "."
             doc["updated_at"] = now
