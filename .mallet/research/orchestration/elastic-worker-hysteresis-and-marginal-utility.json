@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "id": "orchestration/elastic-worker-hysteresis-and-marginal-utility",
+  "domain": "orchestration",
+  "slug": "elastic-worker-hysteresis-and-marginal-utility",
+  "title": "Elastic Worker Lifecycle with Marginal Utility Plateaus & Dual-Threshold Hysteresis",
+  "status": "active",
+  "summary": "Dynamic just-in-time worker spawning and retirement balance throughput against nonlinear coordination tax by gating spawns on Th_high marginal utility and retiring stalled workers only after cycles_without_progress >= retirement_threshold (dual-threshold hysteresis) to prevent cycle-by-cycle thrashing.",
+  "applicability_tags": [
+    "orchestration",
+    "elastic-workers",
+    "hysteresis",
+    "marginal-utility",
+    "roster",
+    "lifecycle"
+  ],
+  "aliases": [
+    "orchestration/worker-hysteresis",
+    "orchestration/elastic-swarm"
+  ],
+  "sources": [
+    "Control-theory dual-threshold hysteresis; multi-agent coordination scaling laws"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-13T04:55:38Z",
+      "summary": "Tracking per-worker progress_events and cycles_without_progress in .mallet/orchestrator/roster.json (default retirement_threshold=3) retires genuinely stalled workers without killing workers experiencing a single transient retry.",
+      "source": "Control-theory dual-threshold hysteresis; multi-agent coordination scaling laws",
+      "commit_sha": "3c36da5"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-13T04:55:38Z",
+      "approach": "Maintain a static permanent pool of idle workers or instantaneously kill and respawn workers on a single non-improving cycle",
+      "reason": "Static pools waste coordination overhead on idle roles, while 1-cycle oscillation thrashes worker warmup and loses in-flight hypothesis state.",
+      "tested_at_commit": "3c36da5",
+      "invalidated_when": {
+        "files_changed": [
+          "tools/mallet_cli/orchestrator.py",
+          "schemas/orchestrator-roster.schema.json"
+        ],
+        "condition": "Roster controller switches to continuous bandit-based marginal-utility worker allocation"
+      },
+      "status": "active",
+      "watched_file_hashes": {
+        "tools/mallet_cli/orchestrator.py": "missing",
+        "schemas/orchestrator-roster.schema.json": "missing"
+      },
+      "commit_sha": "3c36da5",
+      "lens": "architecture"
+    }
+  ],
+  "supersedes": null,
+  "linked_issues": [],
+  "created_at": "2026-12-13T04:55:38Z",
+  "updated_at": "2026-12-13T04:55:38Z"
+}

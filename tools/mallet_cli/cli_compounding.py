@@ -468,4 +468,70 @@ def dispatch_compounding_command(
         _emit(res, args.format, _render_kickoff_text)
         return 0
 
+    if args.command == "pulse":
+        from .cli_renderers import _render_pulse_text
+        from .orchestrator import compute_pulse
+
+        res = compute_pulse(
+            repo=args.repo,
+            ambition=args.ambition,
+            strategy=args.strategy,
+            max_active_workers=args.max_active_workers,
+            state_dir=sd,
+        )
+        _emit(res, args.format, _render_pulse_text)
+        return 0
+
+    if args.command == "roster":
+        from .cli_renderers import _render_roster_text
+        from .orchestrator import (
+            heartbeat_worker,
+            list_workers,
+            register_worker,
+            retire_worker,
+        )
+
+        if args.roster_cmd == "register":
+            res = register_worker(
+                repo=args.repo,
+                worker_id=args.worker_id,
+                role=args.role,
+                objective_area=args.objective_area,
+                assigned_paths=args.assigned_paths,
+                metric_watch=args.metric_watch,
+                retirement_threshold=args.retirement_threshold,
+                state_dir=sd,
+            )
+            _emit(res, args.format, _render_roster_text)
+            return 0
+        if args.roster_cmd == "heartbeat":
+            res = heartbeat_worker(
+                repo=args.repo,
+                worker_id=args.worker_id,
+                made_progress=args.progress,
+                metric_delta=args.metric_delta,
+                summary=args.summary,
+                state_dir=sd,
+            )
+            _emit(res, args.format, _render_roster_text)
+            return 0
+        if args.roster_cmd == "list":
+            workers = list_workers(
+                repo=args.repo,
+                status=args.status,
+                state_dir=sd,
+            )
+            res = {"count": len(workers), "status": args.status, "workers": workers}
+            _emit(res, args.format, _render_roster_text)
+            return 0
+        if args.roster_cmd == "retire":
+            res = retire_worker(
+                repo=args.repo,
+                worker_id=args.worker_id,
+                reason=args.reason,
+                state_dir=sd,
+            )
+            _emit(res, args.format, _render_roster_text)
+            return 0
+
     return None
