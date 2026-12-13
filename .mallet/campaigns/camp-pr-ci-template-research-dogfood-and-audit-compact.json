@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "campaign_id": "camp-pr-ci-template-research-dogfood-and-audit-compact",
+  "title": "Add drop-in PR health-report CI workflow, harden pre-push privacy/lock hook, and dogfood .mallet/research/ prior-art & dead-ends",
+  "area": "Mallet lacks a drop-in GitHub Actions PR-comment health-report workflow, pre-push-mallet.sh lacks trailer home-path leak checks, and .mallet/research/ has 0 dogfooded entries despite 24 completed campaigns.",
+  "north_star": "Ship drop-in templates/ci/mallet-pr-report.yml, harden templates/ci/pre-push-mallet.sh with trailer privacy & strict lock checks + tests, and dogfood >=3 non-duplicated research entries with dead_ends in .mallet/research/.",
+  "impact_tier": "major",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "prior-art",
+    "security",
+    "ci-perf"
+  ],
+  "target_paths": [
+    "templates/ci",
+    ".mallet/research",
+    "tests/test_wrappers.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Create drop-in templates/ci/mallet-pr-report.yml GitHub Actions workflow + document in README.md (0 prose issues)",
+      "lens": "ci-perf",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Created drop-in templates/ci/mallet-pr-report.yml GitHub Actions PR workflow + concise README.md link (all 50 docs/skills at 0 prose-audit issues).",
+      "created_at": "2026-12-13T01:12:07Z",
+      "updated_at": "2026-12-13T01:15:42Z"
+    },
+    {
+      "index": 1,
+      "title": "Harden templates/ci/pre-push-mallet.sh with trailer home-path leak guard & strict lock check + regression tests in tests/test_wrappers.py",
+      "lens": "security",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Hardened templates/ci/pre-push-mallet.sh with commit-trailer home-path leak guard & MALLET_REQUIRED_LOCKS strict lock check + regression tests in tests/test_wrappers.py (7/7 OK).",
+      "created_at": "2026-12-13T01:12:07Z",
+      "updated_at": "2026-12-13T01:15:43Z"
+    },
+    {
+      "index": 2,
+      "title": "Dogfood mallet research add to log >=3 non-duplicated prior-art & dead-end entries in .mallet/research/ verified by mallet status & report",
+      "lens": "prior-art",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Dogfooded 3 non-duplicated research entries with active dead_ends in .mallet/research/ verified by mallet status, doctor, and report.",
+      "created_at": "2026-12-13T01:12:07Z",
+      "updated_at": "2026-12-13T01:15:43Z"
+    }
+  ],
+  "closed_at": "2026-12-13T01:15:43Z",
+  "close_reason": "All 3 milestones verified: drop-in PR CI report workflow, hardened pre-push privacy/lock hook, and 3 dogfooded research entries; 35/35 modules green in 33.52s.",
+  "created_at": "2026-12-13T01:12:06Z",
+  "updated_at": "2026-12-13T01:15:43Z"
+}

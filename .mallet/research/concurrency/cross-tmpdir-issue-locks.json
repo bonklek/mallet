@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "concurrency/cross-tmpdir-issue-locks",
+  "domain": "concurrency",
+  "slug": "cross-tmpdir-issue-locks",
+  "title": "Cross-TMPDIR Mutual Exclusion for Multiplayer Issue Claims",
+  "status": "applied",
+  "summary": "Colocate .<issue>.mallet.lock beside the target issue file instead of inside TMPDIR so isolated workers with different TMPDIR or --state-dir values share one mutual-exclusion lock.",
+  "applicability_tags": [
+    "concurrency",
+    "locking",
+    "multiplayer",
+    "issues",
+    "claims"
+  ],
+  "aliases": [
+    "concurrency/issue-claim-locks",
+    "multiplayer/lease-mutex"
+  ],
+  "sources": [
+    "tools/mallet_cli/issue_leases.py"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-13T01:12:46Z",
+      "summary": "Verified concurrent issue claim workers across distinct TMPDIR and --state-dir environments serialize cleanly on .<issue>.mallet.lock with zero double-claims.",
+      "source": "tools/mallet_cli/issue_leases.py",
+      "commit_sha": "e7a051a"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-13T01:12:46Z",
+      "approach": "Store issue claim lockfiles under tempfile.gettempdir()/mallet-locks/<hash>/",
+      "reason": "Workers running in isolated shells or containers often have distinct TMPDIR values, causing each worker to lock a different path and race on the same issue file.",
+      "tested_at_commit": "e7a051a",
+      "invalidated_when": {
+        "files_changed": [
+          "tools/mallet_cli/issue_leases.py",
+          "tools/mallet_cli/git_snapshot.py"
+        ],
+        "condition": "Issue leases move to an external transactional database or forge-native lock API"
+      },
+      "status": "active",
+      "watched_file_hashes": {
+        "tools/mallet_cli/issue_leases.py": "d851cde5b980d5b749853aaf5a43fabf91865e7a76570926b780003277b85c84",
+        "tools/mallet_cli/git_snapshot.py": "31be2e90ce3d877016e9859f2fc66d20ec45e890713eac5a2c69b84c38f54ecc"
+      },
+      "commit_sha": "e7a051a",
+      "lens": "reliability"
+    }
+  ],
+  "supersedes": null,
+  "linked_issues": [],
+  "created_at": "2026-12-13T01:12:46Z",
+  "updated_at": "2026-12-13T01:12:46Z"
+}

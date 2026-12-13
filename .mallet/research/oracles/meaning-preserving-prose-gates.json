@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "oracles/meaning-preserving-prose-gates",
+  "domain": "oracles",
+  "slug": "meaning-preserving-prose-gates",
+  "title": "Meaning-Preserving Prose Clarity Gates Against Constraint Deletion",
+  "status": "applied",
+  "summary": "Word-count-only prose gates are trivially gamed by deleting constraints or flipping modal polarity (MUST NOT -> MUST); pairing unweighted clarity metrics with paragraph soft-wrap normalization, technical token retention, and negated-modal polarity checks blocks gaming.",
+  "applicability_tags": [
+    "prose-audit",
+    "oracles",
+    "anti-gaming",
+    "nlp",
+    "clarity"
+  ],
+  "aliases": [
+    "prose-audit/meaning-preservation",
+    "oracles/anti-goodhart-prose"
+  ],
+  "sources": [
+    "templates/lenses/prose_audit_oracle.py"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-13T01:12:46Z",
+      "summary": "Dogfooded prose_audit_oracle.py across 50 core docs and skills (1,853 sentences -> 0 over-limit, 0 hedges) while verifying >=98% technical token retention and 0 negation/polarity flips against HEAD.",
+      "source": "templates/lenses/prose_audit_oracle.py",
+      "commit_sha": "e7a051a"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-13T01:12:46Z",
+      "approach": "Gate documentation edits solely on mean sentence length or a single weighted readability grade",
+      "reason": "Agents can satisfy word-count-only checks by silently dropping MUST/NEVER constraints, numeric thresholds, or flipping MUST NOT to MUST.",
+      "tested_at_commit": "e7a051a",
+      "invalidated_when": {
+        "files_changed": [
+          "templates/lenses/prose_audit_oracle.py",
+          "tests/test_prose_loc_oracles.py"
+        ],
+        "condition": "Prose oracle is replaced by an AST-aware semantic equivalence checker"
+      },
+      "status": "active",
+      "watched_file_hashes": {
+        "templates/lenses/prose_audit_oracle.py": "4fc69bc1698b57096d1931a4094c44c205036334a85fcfef348ca98609afaf8b",
+        "tests/test_prose_loc_oracles.py": "92087dfb641a9280792ab6ac95a22cf662e4a3c471e2ca166c3c3d7e805a1146"
+      },
+      "commit_sha": "e7a051a",
+      "lens": "prose-audit"
+    }
+  ],
+  "supersedes": null,
+  "linked_issues": [],
+  "created_at": "2026-12-13T01:12:46Z",
+  "updated_at": "2026-12-13T01:12:46Z"
+}

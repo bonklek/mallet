@@ -1,0 +1,151 @@
+name: Mallet Sticky PR Report
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: mallet-pr-report-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  mallet-pr-report:
+    runs-on: ubuntu-latest
+    env:
+      # Set MALLET_INSTALL_SPEC (e.g. "git+https://github.com/<org>/mallet.git@main")
+      # or MALLET_PATH (local checkout) in repo/org Actions variables.
+      MALLET_INSTALL_SPEC: ${{ vars.MALLET_INSTALL_SPEC }}
+      MALLET_PATH: ${{ vars.MALLET_PATH }}
+      # Optional: set MALLET_STATE_DIR for Zero-Pollution Mode (e.g. external worktree)
+      MALLET_STATE_DIR: ${{ vars.MALLET_STATE_DIR }}
+      # Optional: comma-separated required verifier lock IDs (enables --strict check-all)
+      MALLET_REQUIRED_LOCKS: ${{ vars.MALLET_REQUIRED_LOCKS }}
+      MALLET_STRICT_LOCKS: ${{ vars.MALLET_STRICT_LOCKS }}
+    steps:
+      - name: Checkout target repository (full history for provenance & lock checks)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install and verify Mallet CLI (fail-closed)
+        run: |
+          set -euo pipefail
+          if [ -n "${MALLET_INSTALL_SPEC:-}" ]; then
+            pip install "$MALLET_INSTALL_SPEC"
+          elif [ -n "${MALLET_PATH:-}" ] && [ -d "$MALLET_PATH" ]; then
+            pip install -e "$MALLET_PATH"
+          elif [ -d "../mallet" ]; then
+            pip install -e "../mallet"
+          fi
+          if ! command -v mallet >/dev/null 2>&1; then
+            echo "::error::mallet CLI could not be resolved. Set repository variable MALLET_INSTALL_SPEC or MALLET_PATH."
+            exit 1
+          fi
+          mallet --help >/dev/null
+
+      - name: Run mallet doctor (readiness check)
+        run: |
+          set -euo pipefail
+          STATE_ARGS=()
+          if [ -n "${MALLET_STATE_DIR:-}" ]; then
+            STATE_ARGS=(--state-dir "$MALLET_STATE_DIR")
+          fi
+          mallet doctor --repo . ${STATE_ARGS[@]+"${STATE_ARGS[@]}"}
+
+      - name: Verify SHA-256 verifier locks (optional strict enforcement)
+        run: |
+          set -euo pipefail
+          STATE_ARGS=()
+          if [ -n "${MALLET_STATE_DIR:-}" ]; then
+            STATE_ARGS=(--state-dir "$MALLET_STATE_DIR")
+          fi
+          LOCK_ARGS=()
+          if [ -n "${MALLET_REQUIRED_LOCKS:-}" ]; then
+            LOCK_ARGS+=(--strict)
+            IFS=',' read -r -a _REQ_LOCKS <<< "$MALLET_REQUIRED_LOCKS"
+            for _lock_id in "${_REQ_LOCKS[@]}"; do
+              _lock_id="${_lock_id#"${_lock_id%%[![:space:]]*}"}"
+              _lock_id="${_lock_id%"${_lock_id##*[![:space:]]}"}"
+              if [ -n "$_lock_id" ]; then
+                LOCK_ARGS+=(--require-lock "$_lock_id")
+              fi
+            done
+          elif [ "${MALLET_STRICT_LOCKS:-false}" = "true" ]; then
+            LOCK_ARGS+=(--strict)
+          fi
+          mallet verify-lock check-all --repo . ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} ${LOCK_ARGS[@]+"${LOCK_ARGS[@]}"}
+
+      - name: Generate redacted Mallet Markdown report
+        run: |
+          set -euo pipefail
+          STATE_ARGS=()
+          if [ -n "${MALLET_STATE_DIR:-}" ]; then
+            STATE_ARGS=(--state-dir "$MALLET_STATE_DIR")
+          fi
+          mallet report --repo . ${STATE_ARGS[@]+"${STATE_ARGS[@]}"} --format markdown --output /tmp/mallet-pr-report.md
+          cat /tmp/mallet-pr-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upsert sticky PR comment (skips gracefully on fork PRs without write token)
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            const marker = "<!-- mallet-pr-report -->";
+            const pr = context.payload.pull_request;
+            if (!pr) {
+              core.info("No pull_request payload; skipping PR comment.");
+              return;
+            }
+            const isFork =
+              pr.head &&
+              pr.head.repo &&
+              pr.head.repo.full_name !== `${context.repo.owner}/${context.repo.repo}`;
+            if (isFork) {
+              core.info("Fork pull request detected (read-only token); skipping sticky PR comment. See Job Summary.");
+              return;
+            }
+            const report = fs.readFileSync("/tmp/mallet-pr-report.md", "utf8").trim();
+            const body = `${marker}\n${report}\n`;
+            try {
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: pr.number,
+                per_page: 100,
+              });
+              const existing = comments.find(
+                (c) => typeof c.body === "string" && c.body.includes(marker)
+              );
+              if (existing) {
+                await github.rest.issues.updateComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  comment_id: existing.id,
+                  body,
+                });
+                core.info(`Updated sticky Mallet PR comment #${existing.id}.`);
+              } else {
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: pr.number,
+                  body,
+                });
+                core.info("Created sticky Mallet PR comment.");
+              }
+            } catch (err) {
+              if (err && err.status === 403) {
+                core.info("Insufficient permissions to post PR comment (403); skipping gracefully. See Job Summary.");
+                return;
+              }
+              throw err;
+            }
