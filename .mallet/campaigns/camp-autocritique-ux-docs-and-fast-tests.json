@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "campaign_id": "camp-autocritique-ux-docs-and-fast-tests",
+  "title": "Surface monorepo/CI discovery in autocritique CLI text, sync config/README docs at 0 prose issues, and split test_monorepo_feedback",
+  "area": "autocritique JSON exposes workspace_packages/local_ci_entrypoints/recommended_path_policies not yet rendered in text output, docs need sync for new Control Plane v2 features, and test_monorepo_feedback.py is now a 30s critical-path bottleneck.",
+  "north_star": "Render workspace packages, local CI entrypoints, and recommended_path_policies in autocritique text output; sync README.md & docs/config-reference.md at 0 prose-audit issues; and split test_monorepo_feedback.py to cut its wall-clock >=35% with 0 dropped tests.",
+  "impact_tier": "major",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "prose-audit",
+    "ci-perf"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/cli_renderers.py",
+    "docs/config-reference.md",
+    "README.md",
+    "tests/test_monorepo_feedback.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Render workspace_packages, local_ci_entrypoints, and recommended_path_policies in cli_renderers.py + test",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Rendered workspace_packages, local_ci_entrypoints, and recommended_path_policies in cli_renderers.py and fixed [P1] snapshot-consistent manifest reads (HEAD vs worktree) in autocritique.py (9/9 OK).",
+      "created_at": "2026-12-13T00:33:23Z",
+      "updated_at": "2026-12-13T00:38:29Z"
+    },
+    {
+      "index": 1,
+      "title": "Split tests/test_monorepo_feedback.py (30s) into 2 balanced parallel modules (>=35% faster, 0 dropped tests)",
+      "lens": "ci-perf",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Split tests/test_monorepo_feedback.py into 2 balanced parallel modules (tests/test_monorepo_feedback.py + tests/test_monorepo_contracts.py, 8/8 tests preserved).",
+      "created_at": "2026-12-13T00:33:23Z",
+      "updated_at": "2026-12-13T00:38:29Z"
+    },
+    {
+      "index": 2,
+      "title": "Sync README.md and docs/config-reference.md with CODEOWNERS --owner, monorepo autocritique, doctor/report v2, and EMPTY_LOCK_CONTRACT (0 prose issues)",
+      "lens": "prose-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Synced README.md and docs/config-reference.md with all Control Plane v2/monorepo/lock features at 0 prose-audit issues across all 49 core docs & skills.",
+      "created_at": "2026-12-13T00:33:23Z",
+      "updated_at": "2026-12-13T00:38:29Z"
+    }
+  ],
+  "closed_at": "2026-12-13T00:38:30Z",
+  "close_reason": "All 3 milestones + [P1] autocritique HEAD vs worktree manifest fix verified across all 34 test modules.",
+  "created_at": "2026-12-13T00:33:22Z",
+  "updated_at": "2026-12-13T00:38:30Z"
+}

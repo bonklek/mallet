@@ -58,6 +58,12 @@ def _render_autocritique_text(data: dict[str, Any]) -> str:
         f"ci={st['has_ci']} | tests={st['has_tests']} | locks={st['verifier_lock_count']}",
         f"Recommended lenses: {', '.join(st['recommended_lenses'])}",
     ]
+    ws_pkgs = st.get("workspace_packages") or []
+    if ws_pkgs:
+        lines.append(f"Workspace packages ({len(ws_pkgs)}): {', '.join(ws_pkgs[:10])}")
+    local_ci = st.get("local_ci_entrypoints") or []
+    if local_ci:
+        lines.append(f"Local CI entrypoints: {', '.join(local_ci[:8])}")
     if data["top_subsystems"]:
         lines.append("\nTop Subsystems by Leverage:")
         for sub in data["top_subsystems"][:5]:
@@ -79,6 +85,11 @@ def _render_autocritique_text(data: dict[str, Any]) -> str:
             lines.append(f"     Evidence: {area['evidence']}")
             lines.append(f"     North Star: {area['north_star']}")
             lines.append(f"     Init Cmd: {area['suggested_campaign_cmd']}")
+    rec_policies = data.get("recommended_path_policies") or []
+    if rec_policies:
+        lines.append(f"\nRecommended Path Policies ({len(rec_policies)}):")
+        for pol in rec_policies:
+            lines.append(f"  - {pol['package']}: {pol['command']}")
     return "\n".join(lines)
 
 
