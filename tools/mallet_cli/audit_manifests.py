@@ -95,38 +95,67 @@ def load_manifest(
     state_dir: Path | None = None,
 ) -> dict[str, Any] | None:
     stripped = manifest_path.strip()
+    if not stripped:
+        return None
+    resolved_repo = repo.resolve()
+    resolved_state = resolve_state_dir(resolved_repo, state_dir)
+
     if stripped.startswith("state://"):
-        rel_in_state = stripped[len("state://"):].lstrip("/")
-        resolved_state = resolve_state_dir(repo, state_dir)
+        rel_in_state = stripped[len("state://"):].replace("\\", "/").lstrip("/")
+        if not rel_in_state:
+            return None
         try:
             disk_path = ensure_contained_path(resolved_state, resolved_state / rel_in_state)
         except ValueError:
             return None
         if disk_path.is_file():
             try:
-                return json.loads(disk_path.read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
+                parsed = json.loads(disk_path.read_text(encoding="utf-8"))
+                return parsed if isinstance(parsed, dict) else None
+            except (json.JSONDecodeError, OSError):
                 return None
         return None
 
-    rel = _strip_dot_slash(stripped)
-    if commit_sha:
+    rel = _strip_dot_slash(stripped.replace("\\", "/"))
+    if commit_sha and not Path(rel).is_absolute() and ".." not in Path(rel).parts:
         proc = run_git(repo, ["show", f"{commit_sha}:{rel}"], check=False)
         if proc.returncode == 0 and proc.stdout.strip():
             try:
-                return json.loads(proc.stdout)
+                parsed = json.loads(proc.stdout)
+                if isinstance(parsed, dict):
+                    return parsed
             except json.JSONDecodeError:
                 pass
 
-    candidates = [Path(stripped) if Path(stripped).is_absolute() else (repo / rel)]
-    if state_dir is not None:
-        candidates.append(state_dir / "audits" / Path(rel).name)
+    candidates: list[Path] = []
+    raw_path = Path(stripped)
+    if raw_path.is_absolute():
+        for base in (resolved_repo, resolved_state):
+            try:
+                candidates.append(ensure_contained_path(base, raw_path))
+                break
+            except ValueError:
+                continue
+    else:
+        try:
+            candidates.append(ensure_contained_path(resolved_repo, resolved_repo / rel))
+        except ValueError:
+            pass
+        if state_dir is not None and Path(rel).name:
+            try:
+                candidates.append(
+                    ensure_contained_path(resolved_state / "audits", resolved_state / "audits" / Path(rel).name)
+                )
+            except ValueError:
+                pass
 
     for disk_path in candidates:
         if disk_path.is_file():
             try:
-                return json.loads(disk_path.read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
+                parsed = json.loads(disk_path.read_text(encoding="utf-8"))
+                if isinstance(parsed, dict):
+                    return parsed
+            except (json.JSONDecodeError, OSError):
                 continue
     return None
 
@@ -401,6 +430,12 @@ def compact_audits(
             created = str(data.get("created_at", ""))
             st = "subsystem" if data.get("scope_type") == "subsystem" else "file"
             md = data.get("mode") if isinstance(data.get("mode"), str) and data["mode"] in ("pr", "issue", "hybrid", "note") else "pr"
+            raw_contracts = data.get("contract_blobs")
+            clean_contracts = (
+                {str(k): str(v) for k, v in raw_contracts.items() if isinstance(k, str) and isinstance(v, str)}
+                if isinstance(raw_contracts, dict)
+                else {}
+            )
             for fpath, sha in _extract_manifest_files(data).items():
                 prev = latest_per_path.get(fpath)
                 if prev is None or (created, lv) >= (prev["created_at"], prev["lens_version"]):
@@ -410,6 +445,7 @@ def compact_audits(
                         "created_at": created,
                         "scope_type": st,
                         "mode": md,
+                        "contract_blobs": clean_contracts,
                     }
 
         head_proc = run_git(root, ["rev-parse", "HEAD"], check=False)
@@ -425,6 +461,44 @@ def compact_audits(
                 continue
             by_version.setdefault(info["lens_version"], {})[fpath] = info
 
+        # Idempotency check: if existing manifests already match the exact per-lens_version buckets with 0 pruned paths, do not churn filenames
+        if pruned_deleted_count == 0 and len(matched) == len(by_version):
+            existing_by_lv: dict[int, tuple[Path, dict[str, Any]]] = {}
+            unique_lvs = True
+            for mp, mdata in matched:
+                mlv = _parse_lens_version(mdata.get("lens_version", 1))
+                if mlv in existing_by_lv:
+                    unique_lvs = False
+                    break
+                existing_by_lv[mlv] = (mp, mdata)
+            if unique_lvs and set(existing_by_lv.keys()) == set(by_version.keys()):
+                already_minimal = True
+                for lv, bucket_paths in by_version.items():
+                    _mp, mdata = existing_by_lv[lv]
+                    expected_files = {fp: inf["blob_sha"] for fp, inf in sorted(bucket_paths.items())}
+                    if _extract_manifest_files(mdata) != expected_files:
+                        already_minimal = False
+                        break
+                if already_minimal:
+                    ordered_existing = [
+                        _display_path(existing_by_lv[lv][0], root)
+                        for lv in sorted(existing_by_lv.keys(), reverse=True)
+                    ]
+                    return {
+                        "ok": True,
+                        "compacted": False,
+                        "dry_run": dry_run,
+                        "prune_deleted": prune_deleted,
+                        "lens": lens,
+                        "source_manifests": len(matched),
+                        "removed_manifests": [],
+                        "output_manifest": ordered_existing[0] if ordered_existing else None,
+                        "output_manifests": ordered_existing,
+                        "files_count": sum(len(b) for b in by_version.values()),
+                        "pruned_deleted_count": 0,
+                        "max_lens_version": max(by_version.keys()) if by_version else 1,
+                    }
+
         output_specs: list[tuple[Path, dict[str, Any]]] = []
         total_files = 0
         max_lv = max(by_version.keys()) if by_version else 1
@@ -438,6 +512,10 @@ def compact_audits(
             scope_type = "subsystem" if any(info["scope_type"] == "subsystem" for info in bucket_paths.values()) else "file"
             newest_info = max(bucket_paths.values(), key=lambda i: i["created_at"])
             mode = newest_info["mode"]
+            merged_contracts: dict[str, str] = {}
+            for info in sorted(bucket_paths.values(), key=lambda i: i["created_at"]):
+                for c_path, c_sha in (info.get("contract_blobs") or {}).items():
+                    merged_contracts[c_path] = c_sha
 
             total_files += len(filtered)
             compact_run_id = validate_run_id(
@@ -455,6 +533,8 @@ def compact_audits(
                 "head_commit": head_commit,
                 "files": filtered,
             }
+            if merged_contracts:
+                consolidated["contract_blobs"] = dict(sorted(merged_contracts.items()))
             output_specs.append((out_path, consolidated))
 
         removed_paths = [_display_path(p, root) for p, _ in matched]
