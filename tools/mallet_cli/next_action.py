@@ -99,15 +99,15 @@ def _find_claimable_issues(
 
 
 def _parse_lens_queue(lens: str | None, lenses: str | None, cfg: dict[str, Any]) -> list[str]:
-    if lenses:
+    if isinstance(lenses, str) and lenses:
         parsed = [item.strip() for item in lenses.split(",") if item.strip()]
         if parsed:
             return list(dict.fromkeys(parsed))
-    if lens and lens.strip():
+    if isinstance(lens, str) and lens.strip():
         return [lens.strip()]
-    cfg_lenses = cfg.get("lenses")
+    cfg_lenses = cfg.get("lenses") if isinstance(cfg, dict) else None
     if isinstance(cfg_lenses, list):
-        parsed = [str(item).strip() for item in cfg_lenses if str(item).strip()]
+        parsed = [item.strip() for item in cfg_lenses if isinstance(item, str) and item.strip()]
         if parsed:
             return list(dict.fromkeys(parsed))
     return ["bug-audit"]
@@ -127,6 +127,8 @@ def _experiment_needs_escalation(exp: dict[str, Any], state_dir: Path) -> bool:
         if ledger_file.is_file():
             try:
                 ledger = json.loads(ledger_file.read_text(encoding="utf-8"))
+                if not isinstance(ledger, dict):
+                    return True
                 if str(ledger.get("status", "active")).strip().lower() != "active":
                     return False
                 islands = ledger.get("islands")
@@ -160,11 +162,14 @@ def compute_next_action(
 ) -> dict[str, Any]:
     if mode not in VALID_NEXT_MODES:
         raise ValueError(f"Unsupported mode {mode!r}; expected one of {VALID_NEXT_MODES}")
+    if isinstance(max_age_days, bool) or not isinstance(max_age_days, int) or max_age_days < 0:
+        raise ValueError(f"max_age_days must be an integer >= 0, got {max_age_days!r}")
 
     root = resolve_repo_root(repo, require_git=True)
     resolved_state = resolve_state_dir(root, state_dir)
-    cfg = load_config(root, state_dir=resolved_state)
-    scoped_paths_early = [p for p in (paths or []) if p.strip()]
+    raw_cfg = load_config(root, state_dir=resolved_state)
+    cfg: dict[str, Any] = raw_cfg if isinstance(raw_cfg, dict) else {}
+    scoped_paths_early = [p.strip() for p in (paths or []) if isinstance(p, str) and p.strip()]
     explained = explain_ambition_policy(
         cfg,
         cli_ambition=ambition,
@@ -180,13 +185,18 @@ def compute_next_action(
         if min_lens_version is not None
         else _parse_lens_version(cfg.get("min_lens_version", 1))
     )
-    if lens is None and not lenses and (
+    clean_lens = lens.strip() if isinstance(lens, str) else ""
+    clean_lenses = [x.strip() for x in lenses.split(",") if x.strip()] if isinstance(lenses, str) else []
+    prioritized_lenses = [
+        x.strip() for x in (policy.get("prioritize_lenses") or []) if isinstance(x, str) and x.strip()
+    ]
+    if not clean_lens and not clean_lenses and prioritized_lenses and (
         not cfg.get("default_lenses")
         or strategy is not None
         or matched_path_policy is not None
         or (ambition is not None and resolved_ambition in ("conservative", "high", "moonshot"))
     ):
-        lens_queue = list(policy["prioritize_lenses"])
+        lens_queue = list(dict.fromkeys(prioritized_lenses))
     else:
         lens_queue = _parse_lens_queue(lens, lenses, cfg)
     primary_lens = lens_queue[0]
@@ -242,8 +252,8 @@ def compute_next_action(
             "details": stale,
         }
 
-    scoped_paths = [p for p in (paths or []) if p.strip()]
-    scoped_owners = list(dict.fromkeys(o.strip() for o in (owners or []) if o and o.strip()))
+    scoped_paths = scoped_paths_early
+    scoped_owners = list(dict.fromkeys(o.strip() for o in (owners or []) if isinstance(o, str) and o.strip()))
     snap_flag = f" --snapshot {resolved_snapshot}" if resolved_snapshot != "head" else ""
     shared_blobs: dict[str, str] | None = None
     unmatched_paths: list[str] = []
@@ -464,7 +474,12 @@ def compute_next_action(
     auto_ratchet_triggered = False
     consecutive_file_audits = 0
     max_inc = policy.get("max_consecutive_incremental")
-    if not policy["require_campaign"] and isinstance(max_inc, int) and max_inc > 0:
+    if (
+        not policy["require_campaign"]
+        and isinstance(max_inc, int)
+        and not isinstance(max_inc, bool)
+        and max_inc >= 0
+    ):
         audits_dir = resolved_state / "audits"
         if audits_dir.is_dir():
             manifests = sorted(audits_dir.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
@@ -477,10 +492,10 @@ def compute_next_action(
                     consecutive_file_audits += 1
                 else:
                     break
-            if consecutive_file_audits >= max_inc and not list_campaigns(
-                repo=root, state_dir=resolved_state, status_filter="active"
-            ):
-                auto_ratchet_triggered = True
+        if consecutive_file_audits >= max_inc and not list_campaigns(
+            repo=root, state_dir=resolved_state, status_filter="active"
+        ):
+            auto_ratchet_triggered = True
 
     if policy["require_campaign"] or auto_ratchet_triggered:
         matched_scoped = [p for p in scoped_paths if p not in unmatched_paths]
@@ -580,7 +595,12 @@ def compute_next_action(
             snapshot=resolved_snapshot,
         )
         last_summary = scan["summary"]
-        min_churn = int(policy.get("min_churn_90d", 0))
+        raw_min_churn = policy.get("min_churn_90d", 0)
+        min_churn = (
+            raw_min_churn
+            if (isinstance(raw_min_churn, int) and not isinstance(raw_min_churn, bool) and raw_min_churn > 0)
+            else 0
+        )
         candidates = [item for item in scan["files"] if item["path"] not in open_pr_files]
         filtered_by_churn = 0
         if min_churn > 0:
@@ -593,7 +613,7 @@ def compute_next_action(
             candidates = kept
         if candidates:
             top_targets = [item["path"] for item in candidates[:5]]
-            path_flags = " ".join(f"--path {p}" for p in (paths or []))
+            path_flags = " ".join(f"--path {p}" for p in scoped_paths)
             owner_flags = " ".join(f"--owner {o}" for o in scoped_owners)
             lv_flag = f" --min-lens-version {resolved_min_lv}" if resolved_min_lv > 1 else ""
             extra_flags = " ".join(f for f in (path_flags, owner_flags) if f)

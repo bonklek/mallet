@@ -229,6 +229,96 @@ class TestNextActionRouter(unittest.TestCase):
         self.assertIn("src/a.py", n2["targets"])
         self.assertIn("--min-lens-version 2", n2["recommended_command"])
 
+    def test_corrupted_config_whitespace_lenses_and_invalid_cli_args(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.next_action import compute_next_action
+
+        cfg_path = self.repo / ".mallet" / "config.json"
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        cfg["lenses"] = ["   ", None, ""]
+        cfg["default_lenses"] = ["   "]
+        cfg["ambition_policy"] = "not-a-dict"
+        cfg["path_policies"] = ["corrupted"]
+        cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+
+        # Falls back cleanly to bug-audit without crashing on corrupted config or whitespace lenses
+        res = compute_next_action(lens="   ", lenses=" , , ", repo=self.repo)
+        self.assertEqual(res["action"], "audit_files")
+        self.assertEqual(res["lens"], "bug-audit")
+
+        # Whitespace lens with explicit strategy respects strategy lenses
+        res_speed = compute_next_action(lens="   ", strategy="speed", repo=self.repo)
+        self.assertEqual(res_speed["action"], "audit_files")
+        self.assertEqual(res_speed["lens"], "efficiency")
+
+        # Unknown ambition, unknown strategy, and invalid max_age_days raise ValueError
+        with self.assertRaises(ValueError):
+            compute_next_action(ambition="ultra", repo=self.repo)
+        with self.assertRaises(ValueError):
+            compute_next_action(strategy="turbo", repo=self.repo)
+        for bad_age in (True, False, -1):
+            with self.assertRaises(ValueError):
+                compute_next_action(max_age_days=bad_age, repo=self.repo)  # type: ignore[arg-type]
+
+    def test_conflicting_path_and_owner_selectors_stop_with_diagnostics(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.next_action import compute_next_action
+
+        (self.repo / "CODEOWNERS").write_text("src/a.py @team-a\nsrc/b.py @team-b\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.repo), "add", "CODEOWNERS"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "add codeowners"], check=True)
+
+        # @team-a matches src/a.py, src/b.py matches src/b.py, but their intersection is empty -> stop!
+        res = compute_next_action(
+            owners=["@team-a"],
+            paths=["src/b.py"],
+            repo=self.repo,
+        )
+        self.assertEqual(res["action"], "stop")
+        self.assertEqual(res["targets"], [])
+        self.assertFalse(res["details"]["scope_complete_only"])
+        self.assertEqual(res["details"]["unmatched_paths"], [])
+        self.assertEqual(res["details"]["unmatched_owners"], [])
+        self.assertIn("intersection", res["reason"])
+        self.assertTrue(any("intersection" in w for w in res["warnings"]))
+
+    def test_auto_ratchet_zero_and_bool_max_consecutive_incremental(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.next_action import compute_next_action
+
+        cfg_path = self.repo / ".mallet" / "config.json"
+
+        # 1. max_consecutive_incremental=0 on standard tier immediately triggers auto-ratchet (even with 0 audits!)
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        cfg["default_ambition"] = "standard"
+        cfg["ambition_policy"] = {"max_consecutive_incremental": 0}
+        cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+
+        r_zero = compute_next_action(repo=self.repo)
+        self.assertEqual(r_zero["action"], "run_autocritique")
+        self.assertTrue(r_zero["details"]["auto_ratchet_triggered"])
+
+        # 2. Poisoned bool max_consecutive_incremental=True in config must be ignored (not treated as 1)
+        run_mallet(
+            "record-audit", "--lens", "bug-audit", "--files", "src/a.py",
+            "--run-id", "one-audit", "--repo", str(self.repo),
+        )
+        cfg["ambition_policy"] = {"max_consecutive_incremental": True}
+        cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+
+        r_bool = compute_next_action(repo=self.repo)
+        self.assertEqual(r_bool["action"], "audit_files")
+        self.assertIn("src/b.py", r_bool["targets"])
+
 
 if __name__ == "__main__":
     unittest.main()

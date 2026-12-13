@@ -25,7 +25,7 @@ from .git_audit import (
 from .issue_leases import (
     _inspect_forge_issue,
     _inspect_local_issue,
-    check_issue_budget,
+    check_issue_budget as _raw_check_issue_budget,
     claim_issue,
     list_issues,
     release_issue,
@@ -54,6 +54,7 @@ from .issue_parser import (
     _find_pr_collisions,
     _find_pr_collisions_from_list,
     _is_non_empty,
+    _is_unsafe_scope_path,
     _load_forge_issues,
     _load_prs_json,
     _normalize_key,
@@ -66,6 +67,36 @@ from .issue_parser import (
     parse_issue_file,
 )
 from .redact import redact_text
+
+
+def check_issue_budget(
+    repo: Path | None = None,
+    max_open: int | None = None,
+    open_count: int | None = None,
+    issues_dir: Path | None = None,
+    state_dir: Path | None = None,
+    forge_json: Path | None = None,
+) -> dict[str, Any]:
+    if max_open is not None:
+        if isinstance(max_open, bool) or not isinstance(max_open, int) or max_open < 0:
+            raise ValueError(f"max_open must be a non-negative integer, got {max_open!r}.")
+    else:
+        root = resolve_repo_root(repo, require_git=False)
+        resolved_state = resolve_state_dir(root, state_dir)
+        cfg = load_config(root, state_dir=resolved_state)
+        raw_cfg_max = cfg.get("max_open_issues", 15)
+        if isinstance(raw_cfg_max, bool) or not isinstance(raw_cfg_max, int) or raw_cfg_max <= 0:
+            raise ValueError(
+                f"Invalid config max_open_issues={raw_cfg_max!r}: must be a positive integer."
+            )
+    return _raw_check_issue_budget(
+        repo=repo,
+        max_open=max_open,
+        open_count=open_count,
+        issues_dir=issues_dir,
+        state_dir=state_dir,
+        forge_json=forge_json,
+    )
 
 
 def _scan_existing_issues(
@@ -227,6 +258,12 @@ def validate_issue(
 
     lens = _extract_scalar_str(fields.get("lens"))
     scope_files = _extract_scope_files(fields.get("scope"))
+    unsafe_scopes = sorted(p for p in scope_files if _is_unsafe_scope_path(p))
+    for bad_path in unsafe_scopes:
+        errors.append(
+            f"INVALID_SCOPE_PATH: unsafe scope path {bad_path!r} "
+            "(scope paths must be repo-relative without '..' or absolute prefixes)."
+        )
     impact_tier = _extract_scalar_str(fields.get("impact_tier")).lower()
     blast_radius = _extract_scalar_str(fields.get("blast_radius")).lower()
     expected_reward = _extract_scalar_str(fields.get("expected_reward"))
@@ -368,6 +405,11 @@ def create_issue(
         raise ValueError("title must be non-empty.")
     if not norm_scope:
         raise ValueError("scope must include at least one non-empty file or path.")
+    for raw_sc in scope:
+        if isinstance(raw_sc, str) and raw_sc.strip() and _is_unsafe_scope_path(raw_sc):
+            raise ValueError(
+                f"Unsafe scope path {raw_sc!r}: scope paths must be repo-relative without '..' or absolute prefixes."
+            )
     if not norm_evidence:
         raise ValueError("evidence must be non-empty.")
     if not norm_verify:
