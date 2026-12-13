@@ -420,6 +420,37 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "mallet_verify_changed",
+        "description": "Run fast graph-impact-selected tests, matching playbooks, and verifier locks for changed files.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "repo": _REPO_PROP,
+                "state_dir": _STATE_DIR_PROP,
+                "files": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional explicit repo-relative file paths (defaults to git diff vs. base_ref).",
+                },
+                "base_ref": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Git ref to diff against when files is omitted (default HEAD).",
+                },
+                "max_depth": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Maximum reverse-dependency traversal depth (default 3).",
+                },
+                "dry_run": {
+                    "type": "boolean",
+                    "description": "Preview selected tests and playbooks without executing them.",
+                },
+            },
+        },
+    },
 ]
 
 
@@ -696,6 +727,22 @@ def _dispatch_mallet_playbook_verify(args: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def _dispatch_mallet_verify_changed(args: dict[str, Any]) -> dict[str, Any]:
+    from .loop_profiler import verify_changed
+
+    kwargs: dict[str, Any] = {
+        "repo": _opt_path(args, "repo"),
+        "files": _opt_str_list(args, "files"),
+        "base_ref": _opt_str(args, "base_ref", "HEAD") or "HEAD",
+        "dry_run": _opt_bool(args, "dry_run", False),
+        "state_dir": _opt_path(args, "state_dir"),
+    }
+    max_depth = _opt_int(args, "max_depth")
+    if max_depth is not None:
+        kwargs["max_depth"] = max_depth
+    return verify_changed(**kwargs)
+
+
 _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_next": _dispatch_mallet_next,
     "mallet_autocritique": _dispatch_mallet_autocritique,
@@ -714,6 +761,7 @@ _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_graph_impact": _dispatch_mallet_graph_impact,
     "mallet_graph_context": _dispatch_mallet_graph_context,
     "mallet_playbook_verify": _dispatch_mallet_playbook_verify,
+    "mallet_verify_changed": _dispatch_mallet_verify_changed,
 }
 
 _TOOL_ALLOWED_KEYS: dict[str, frozenset[str]] = {

@@ -663,3 +663,40 @@ def _render_playbook_text(data: dict[str, Any]) -> str:
         )
     pb_id = data.get("playbook_id") or (data.get("playbook") or {}).get("playbook_id")
     return f"Playbook registered: {pb_id} ({data.get('oracle_path') or data.get('path') or 'ok'})"
+
+
+def _render_loop_profile_text(data: dict[str, Any]) -> str:
+    lines = [
+        (
+            f"Mallet Loop Profile: total_p50={data.get('total_p50_sec', 0.0)}s, "
+            f"bottleneck={data.get('bottleneck_command') or 'none'} "
+            f"({data.get('bottleneck_share_pct', 0.0)}%)"
+        )
+    ]
+    for item in data.get("commands", []):
+        lines.append(
+            f"  - p50={item.get('p50_sec')}s p95={item.get('p95_sec')}s "
+            f"ok_rate={item.get('ok_rate')} cmd={item.get('command')}"
+        )
+    return "\n".join(lines)
+
+
+def _render_verify_changed_text(data: dict[str, Any]) -> str:
+    tag = "PASS" if data.get("ok") else "FAIL"
+    lines = [
+        (
+            f"Mallet Verify [{tag}] (dry_run={data.get('dry_run', False)}, "
+            f"duration={data.get('duration_sec', 0.0)}s): "
+            f"changed={len(data.get('changed_files', []))}, "
+            f"tests={len(data.get('selected_tests', []))}, "
+            f"playbooks={len(data.get('selected_playbooks', []))}, "
+            f"locks_checked={data.get('locks_checked', False)}"
+        )
+    ]
+    for step in data.get("steps", []):
+        st = "OK" if step.get("ok") else "FAIL"
+        lines.append(
+            f"  - [{st}] {step.get('name', step.get('kind', 'step'))} "
+            f"({step.get('duration_sec', 0.0)}s)"
+        )
+    return "\n".join(lines)

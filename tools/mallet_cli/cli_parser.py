@@ -775,4 +775,41 @@ def build_parser() -> argparse.ArgumentParser:
     p_pb_ora.add_argument("--message", default="", help="Optional remediation message.")
     _add_common_state_args(p_pb_ora)
 
+    # mallet loop
+    p_loop = subparsers.add_parser(
+        "loop",
+        help="Profile inner-loop verification latency and identify critical-path bottlenecks.",
+    )
+    loop_sub = p_loop.add_subparsers(dest="loop_cmd", required=True)
+
+    p_loop_prof = loop_sub.add_parser(
+        "profile",
+        help="Benchmark verification commands across repeated runs and report p50/p95 bottlenecks.",
+    )
+    p_loop_prof.add_argument(
+        "--command",
+        dest="profile_commands",
+        action="append",
+        default=None,
+        help="Verification command to benchmark (repeatable; auto-detects active playbooks/locks if omitted).",
+    )
+    p_loop_prof.add_argument("--runs", type=int, default=3, help="Runs per command (default: 3).")
+    p_loop_prof.add_argument("--timeout", type=int, default=120, help="Per-run timeout in seconds (default: 120).")
+    _add_common_state_args(p_loop_prof)
+
+    # mallet verify
+    p_ver = subparsers.add_parser(
+        "verify",
+        help="Run fast graph-impact-selected tests, matching playbooks, and verifier locks for changed files.",
+    )
+    p_ver.add_argument("--changed", action="store_true", default=False, help="Verify files changed vs. --base-ref (default).")
+    p_ver.add_argument("--files", nargs="+", default=None, help="Explicit repo-relative file path(s) to verify.")
+    p_ver.add_argument("--base-ref", default="HEAD", help="Git ref to diff against when --files is omitted (default: HEAD).")
+    p_ver.add_argument("--max-depth", type=int, default=3, help="Reverse-dependency graph depth (default: 3).")
+    p_ver.add_argument("--no-playbooks", action="store_true", default=False, help="Skip matching procedural playbooks.")
+    p_ver.add_argument("--no-locks", action="store_true", default=False, help="Skip verifier lockfile checks.")
+    p_ver.add_argument("--dry-run", action="store_true", default=False, help="Preview selected tests/playbooks without running.")
+    p_ver.add_argument("--timeout", type=int, default=120, help="Per-step timeout in seconds (default: 120).")
+    _add_common_state_args(p_ver)
+
     return parser

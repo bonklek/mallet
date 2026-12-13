@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "campaign_id": "camp-38-inner-loop-latency-and-impact-verification",
+  "title": "Inner-Loop Latency Compression & Graph-Driven Shift-Left Verification (Campaign 38)",
+  "area": "Running the full 43-module test suite takes ~28s per inner-loop edit; agents lack a loop-latency profiler and a graph-driven change-impact verifier to validate single-module edits in seconds.",
+  "north_star": "Ship mallet loop profile (p50/p95 bottleneck breakdown) + mallet verify --changed (graph-selected tests + matching playbooks + lock check, >5x speedup on mallet) + 18th MCP tool mallet_verify_changed + --fast-verify loop adapter option.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "efficiency",
+    "ci-perf",
+    "architecture"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/loop_profiler.py",
+    "tools/mallet_cli/mcp_server.py",
+    "integrations/generic/run-mallet-loop.py",
+    "docs/learnings/ci-optimization.md"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Build tools/mallet_cli/loop_profiler.py (profile_loop + verify_changed) + tests/test_loop_profiler.py (>5x inner-loop speedup)",
+      "lens": "efficiency",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Built tools/mallet_cli/loop_profiler.py (profile_loop + verify_changed) + tests/test_loop_profiler.py (3/3 OK, <2s single-module verification)",
+      "created_at": "2026-12-13T02:33:30Z",
+      "updated_at": "2026-12-13T02:37:47Z"
+    },
+    {
+      "index": 1,
+      "title": "Wire mallet loop profile & mallet verify --changed CLI + 18th MCP tool mallet_verify_changed + README, demo & tests",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Wired mallet loop profile & mallet verify --changed CLI + 18th MCP tool mallet_verify_changed + README, demo & 7/7 tests",
+      "created_at": "2026-12-13T02:33:30Z",
+      "updated_at": "2026-12-13T02:37:47Z"
+    },
+    {
+      "index": 2,
+      "title": "Wire optional --fast-verify into integrations/generic/run-mallet-loop.py and document in docs/architecture.md & docs/learnings/ci-optimization.md (0 prose issues)",
+      "lens": "ci-perf",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Wired --fast-verify into integrations/generic/run-mallet-loop.py and updated docs/architecture.md & docs/learnings/ci-optimization.md (0 prose issues)",
+      "created_at": "2026-12-13T02:33:30Z",
+      "updated_at": "2026-12-13T02:37:47Z"
+    }
+  ],
+  "closed_at": "2026-12-13T02:37:47Z",
+  "close_reason": "All 3 milestones verified (44/44 test modules, 3/3 playbooks, strict locks, 55-doc prose gate, 18-tool MCP demo)",
+  "created_at": "2026-12-13T02:33:30Z",
+  "updated_at": "2026-12-13T02:37:47Z"
+}

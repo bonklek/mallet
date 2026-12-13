@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "run_id": "20261213-efficiency-0e5a19",
+  "lens": "efficiency",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T02:37:47Z",
+  "head_commit": "27093b2a0ca19cf7b910c0aad1852831b26d7b9d",
+  "files": {
+    "README.md": "9ecd91c2d854e0763babbf777e8562435e6ce3eb",
+    "docs/architecture.md": "3f79cc2dcf853c64df1d0e913790c74f679b061a",
+    "docs/learnings/ci-optimization.md": "9a46447bdaf33e5d250c7edafd32c6f58534bc37",
+    "integrations/generic/run-mallet-loop.py": "7355ff94c43e2d811bb32430a364ceea08002a0a",
+    "integrations/mcp/README.md": "e5875a83ce35aa366465036640178b67a19a5bd1",
+    "tools/mallet_cli/cli.py": "b99d8d4c4c0bcb1c2de778697be371a18bcacbdb",
+    "tools/mallet_cli/cli_parser.py": "b81ff093e5ee68a5e545dc20745a43a409bae6e5",
+    "tools/mallet_cli/cli_renderers.py": "3876a563bce2a9c02be86dc9d690b49b380db84b",
+    "tools/mallet_cli/loop_profiler.py": "884b0f524749fae21e69e9e8c53f0584019e245b",
+    "tools/mallet_cli/mcp_server.py": "a560812c3d250906ae118262e2c0a8f60eef659e"
+  }
+}
