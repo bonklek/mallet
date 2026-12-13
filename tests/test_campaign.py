@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -175,6 +176,184 @@ class TestCampaignAndHighAmbition(unittest.TestCase):
         self.assertTrue(any("src/typo" in w for w in nxt_mixed["warnings"]))
         self.assertIn("--target-paths src/core.py", nxt_mixed["recommended_command"])
         self.assertNotIn("src/typo", nxt_mixed["recommended_command"])
+
+    def test_campaign_id_path_traversal_and_duplicate_init_rejected(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.campaign import (
+            add_milestone,
+            close_campaign,
+            get_campaign_status,
+            init_campaign,
+            update_milestone,
+        )
+
+        for bad_id in ("../../evil", "../escape", "/tmp/evil", "a/b", ".hidden", ".", "..", "", "  spaced  "):
+            with self.assertRaises(ValueError):
+                init_campaign(
+                    bad_id,
+                    title="T",
+                    area="A",
+                    north_star="Cut latency by 50%",
+                    repo=self.repo,
+                    state_dir=self.state,
+                )
+            with self.assertRaises(ValueError):
+                add_milestone(bad_id, title="M", lens="bug-audit", repo=self.repo, state_dir=self.state)
+            with self.assertRaises(ValueError):
+                update_milestone(bad_id, index=0, status="done", repo=self.repo, state_dir=self.state)
+            with self.assertRaises(ValueError):
+                get_campaign_status(bad_id, repo=self.repo, state_dir=self.state)
+            with self.assertRaises(ValueError):
+                close_campaign(bad_id, repo=self.repo, state_dir=self.state)
+
+        # Duplicate init_campaign must fail without overwriting existing campaign
+        init_campaign(
+            "camp-dup",
+            title="Original Title",
+            area="Core",
+            north_star="Zero crashes across 100 runs",
+            lenses=["bug-audit", "bug-audit"],
+            repo=self.repo,
+            state_dir=self.state,
+        )
+        with self.assertRaises(ValueError):
+            init_campaign(
+                "camp-dup",
+                title="Overwritten Title",
+                area="Core",
+                north_star="Zero crashes across 100 runs",
+                repo=self.repo,
+                state_dir=self.state,
+            )
+        st = get_campaign_status("camp-dup", repo=self.repo, state_dir=self.state)
+        self.assertEqual(st["title"], "Original Title")
+        self.assertEqual(st["lenses"], ["bug-audit"])
+
+    def test_milestone_index_bounds_bool_closed_campaign_and_corrupted_docs(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.campaign import (
+            add_milestone,
+            close_campaign,
+            get_campaign_status,
+            init_campaign,
+            list_campaigns,
+            update_milestone,
+        )
+
+        init_campaign(
+            "camp-bounds",
+            title="Bounds Audit",
+            area="Campaign Manager",
+            north_star="Zero invalid milestone mutations",
+            repo=self.repo,
+            state_dir=self.state,
+        )
+        add_milestone("camp-bounds", title="First", lens="bug-audit", repo=self.repo, state_dir=self.state)
+        add_milestone("camp-bounds", title="Second", lens="bug-audit", repo=self.repo, state_dir=self.state)
+
+        # Negative, out-of-bounds, bool, and float indices must all be rejected cleanly
+        for bad_idx in (-1, -2, 2, 99, True, False, 0.5):
+            with self.assertRaises(ValueError):
+                update_milestone(
+                    "camp-bounds",
+                    index=bad_idx,  # type: ignore[arg-type]
+                    status="done",
+                    repo=self.repo,
+                    state_dir=self.state,
+                )
+
+        # Verify neither milestone was mutated by the rejected calls
+        st = get_campaign_status("camp-bounds", repo=self.repo, state_dir=self.state)
+        self.assertEqual([m["status"] for m in st["milestones"]], ["pending", "pending"])
+
+        # Closing campaign must block update_milestone as well as add_milestone
+        close_campaign("camp-bounds", status="completed", reason="Done", repo=self.repo, state_dir=self.state)
+        with self.assertRaises(ValueError):
+            update_milestone("camp-bounds", index=0, status="done", repo=self.repo, state_dir=self.state)
+        st_after = get_campaign_status("camp-bounds", repo=self.repo, state_dir=self.state)
+        self.assertEqual(st_after["milestones"][0]["status"], "pending")
+
+        # Corrupted non-dict and partial campaign JSON files: direct load raises ValueError, list_campaigns skips them
+        (self.state / "campaigns" / "corrupt-list.json").write_text("[]", encoding="utf-8")
+        (self.state / "campaigns" / "corrupt-partial.json").write_text(
+            json.dumps({"campaign_id": "corrupt-partial"}), encoding="utf-8"
+        )
+        with self.assertRaises(ValueError):
+            get_campaign_status("corrupt-list", repo=self.repo, state_dir=self.state)
+        listed_ids = [c["campaign_id"] for c in list_campaigns(repo=self.repo, state_dir=self.state)]
+        self.assertEqual(listed_ids, ["camp-bounds"])
+
+    def test_concurrent_add_and_update_milestone_write_safety(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.campaign import (
+            add_milestone,
+            get_campaign_status,
+            init_campaign,
+            update_milestone,
+        )
+
+        init_campaign(
+            "camp-concurrent",
+            title="Concurrent Workers",
+            area="Locking",
+            north_star="0 lost milestone writes across 8 parallel workers",
+            repo=self.repo,
+            state_dir=self.state,
+        )
+
+        def _add_worker(i: int) -> dict[str, object]:
+            return add_milestone(
+                "camp-concurrent",
+                title=f"Milestone {i}",
+                lens="bug-audit",
+                repo=self.repo,
+                state_dir=self.state,
+            )
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            add_results = list(pool.map(_add_worker, range(8)))
+
+        self.assertEqual(len(add_results), 8)
+        st_added = get_campaign_status("camp-concurrent", repo=self.repo, state_dir=self.state)
+        self.assertEqual(st_added["total_milestones"], 8)
+        self.assertEqual([m["index"] for m in st_added["milestones"]], list(range(8)))
+        self.assertEqual(
+            sorted(m["title"] for m in st_added["milestones"]),
+            [f"Milestone {i}" for i in range(8)],
+        )
+
+        def _update_worker(idx: int) -> dict[str, object]:
+            return update_milestone(
+                "camp-concurrent",
+                index=idx,
+                status="done",
+                pr_url=f"https://example.com/pr/{idx}",
+                outcome=f"Completed #{idx}",
+                repo=self.repo,
+                state_dir=self.state,
+            )
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            upd_results = list(pool.map(_update_worker, range(8)))
+
+        self.assertEqual(len(upd_results), 8)
+        st_done = get_campaign_status("camp-concurrent", repo=self.repo, state_dir=self.state)
+        self.assertEqual(st_done["completed_milestones"], 8)
+        self.assertEqual(st_done["progress_pct"], 100.0)
+        for idx, m in enumerate(st_done["milestones"]):
+            self.assertEqual(m["status"], "done")
+            self.assertEqual(m["pr_url"], f"https://example.com/pr/{idx}")
+            self.assertEqual(m["outcome"], f"Completed #{idx}")
+        self.assertEqual(list(self.state.rglob("*.lock")), [])
 
 
 if __name__ == "__main__":

@@ -47,23 +47,52 @@ _LINEAR_PRIORITY_MAP: dict[int, str] = {
 }
 
 
-def _extract_adf_text(node: Any) -> str:
+def _extract_adf_text(node: Any, _depth: int = 0, _max_depth: int = 64) -> str:
     """Flatten Atlassian Document Format (Jira v3 ADF) dicts/lists into plain text."""
-    if node is None:
+    if node is None or _depth > _max_depth:
         return ""
     if isinstance(node, str):
         return node
     if isinstance(node, list):
-        return "\n".join(part for item in node if (part := _extract_adf_text(item)))
+        return "\n".join(
+            part for item in node if (part := _extract_adf_text(item, _depth + 1, _max_depth))
+        )
     if isinstance(node, dict):
         if isinstance(node.get("text"), str):
             return node["text"]
         content = node.get("content")
         if isinstance(content, list):
-            parts = [_extract_adf_text(child) for child in content]
+            parts = [_extract_adf_text(child, _depth + 1, _max_depth) for child in content]
             sep = "\n" if node.get("type") in ("doc", "paragraph", "bulletList", "orderedList", "listItem", "heading", "codeBlock") else ""
             return sep.join(p for p in parts if p)
     return ""
+
+
+def _clean_str(val: Any) -> str:
+    return val.strip() if isinstance(val, str) else ""
+
+
+def _clean_optional_url(val: Any) -> str | None:
+    if isinstance(val, str):
+        stripped = val.strip()
+        return stripped or None
+    return None
+
+
+def _sanitize_repo_rel_path(raw: Any) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    norm = raw.strip().replace("\\", "/")
+    if not norm or "\x00" in norm:
+        return None
+    while norm.startswith("./"):
+        norm = norm[2:]
+    if not norm or norm.startswith("/") or (len(norm) >= 2 and norm[1] == ":"):
+        return None
+    parts = [p for p in norm.split("/") if p]
+    if not parts or any(p in (".", "..") for p in parts):
+        return None
+    return "/".join(parts)
 
 
 def _normalize_labels(raw: Any) -> list[str]:
@@ -95,6 +124,8 @@ def _normalize_state(raw_state: Any, *, state_type: str | None = None, category_
 
 def detect_issue_tracker(item: dict[str, Any]) -> str:
     """Auto-detect tracker type from an issue or PR/MR JSON object."""
+    if not isinstance(item, dict):
+        return "unknown"
     if isinstance(item.get("fields"), dict) and ("key" in item or "summary" in item["fields"]):
         return "jira"
     if "identifier" in item or (isinstance(item.get("state"), dict) and "name" in item["state"]):
@@ -108,6 +139,8 @@ def detect_issue_tracker(item: dict[str, Any]) -> str:
 
 def normalize_forge_issue(item: dict[str, Any]) -> dict[str, Any]:
     """Normalize a GitHub, GitLab, Linear, or Jira issue object into Mallet's canonical schema."""
+    if not isinstance(item, dict):
+        raise ValueError(f"Expected issue JSON object (dict), got {type(item).__name__}.")
     tracker = detect_issue_tracker(item)
 
     def _build_record(
@@ -130,14 +163,14 @@ def normalize_forge_issue(item: dict[str, Any]) -> dict[str, Any]:
             "state": st,
             "labels": lbls,
             "priority": prio,
-            "pr_url": str(pr).strip() if pr else None,
+            "pr_url": _clean_optional_url(pr),
             "claim": item.get("claim") if isinstance(item.get("claim"), dict) else None,
         }
 
     if tracker == "jira":
         fields = item.get("fields") if isinstance(item.get("fields"), dict) else {}
         key = item.get("key") or item.get("id") or "?"
-        title = str(fields.get("summary") or item.get("title") or key)
+        title = _clean_str(fields.get("summary")) or _clean_str(item.get("title")) or str(key)
         body = _extract_adf_text(fields.get("description"))
         status_obj = fields.get("status")
         if isinstance(status_obj, dict):
@@ -149,17 +182,18 @@ def normalize_forge_issue(item: dict[str, Any]) -> dict[str, Any]:
             cat_key = None
         state = _normalize_state(raw_status, category_key=str(cat_key) if cat_key else None)
         labels = _normalize_labels(fields.get("labels"))
-        url = str(item.get("url") or item.get("browse_url") or item.get("self") or f"jira:{key}")
+        url = _clean_optional_url(item.get("url")) or _clean_optional_url(item.get("browse_url")) or _clean_optional_url(item.get("self")) or f"jira:{key}"
         prio_obj = fields.get("priority")
-        prio_name = prio_obj.get("name", "") if isinstance(prio_obj, dict) else str(prio_obj or "")
-        priority = _JIRA_PRIORITY_MAP.get(prio_name.strip().lower())
+        prio_name = _clean_str(prio_obj.get("name")) if isinstance(prio_obj, dict) else _clean_str(prio_obj)
+        priority = _JIRA_PRIORITY_MAP.get(prio_name.lower())
         pr_url = item.get("pr_url") or fields.get("pr_url")
         return _build_record("jira", key, title, body, url, state, labels, priority, pr_url)
 
     if tracker == "linear":
         identifier = item.get("identifier") or item.get("id") or "?"
-        title = str(item.get("title") or identifier)
-        body = str(item.get("description") or item.get("body") or "")
+        title = _clean_str(item.get("title")) or str(identifier)
+        raw_desc = item.get("description") if isinstance(item.get("description"), str) else item.get("body")
+        body = raw_desc if isinstance(raw_desc, str) else ""
         state_obj = item.get("state")
         if isinstance(state_obj, dict):
             raw_status = state_obj.get("name")
@@ -169,10 +203,10 @@ def normalize_forge_issue(item: dict[str, Any]) -> dict[str, Any]:
             st_type = None
         state = _normalize_state(raw_status, state_type=str(st_type) if st_type else None)
         labels = _normalize_labels(item.get("labels"))
-        url = str(item.get("url") or f"linear:{identifier}")
+        url = _clean_optional_url(item.get("url")) or f"linear:{identifier}"
         raw_prio = item.get("priority")
         priority: str | None = None
-        if isinstance(raw_prio, int) and raw_prio in _LINEAR_PRIORITY_MAP:
+        if isinstance(raw_prio, int) and not isinstance(raw_prio, bool) and raw_prio in _LINEAR_PRIORITY_MAP:
             priority = _LINEAR_PRIORITY_MAP[raw_prio]
         elif isinstance(raw_prio, str) and raw_prio.strip().upper() in ("P0", "P1", "P2", "P3"):
             priority = raw_prio.strip().upper()
@@ -180,22 +214,24 @@ def normalize_forge_issue(item: dict[str, Any]) -> dict[str, Any]:
 
     if tracker == "gitlab":
         iid = item.get("iid") if item.get("iid") is not None else item.get("id", "?")
-        title = str(item.get("title") or f"gitlab#{iid}")
-        body = str(item.get("description") or item.get("body") or "")
+        title = _clean_str(item.get("title")) or f"gitlab#{iid}"
+        raw_desc = item.get("description") if isinstance(item.get("description"), str) else item.get("body")
+        body = raw_desc if isinstance(raw_desc, str) else ""
         state = _normalize_state(item.get("state"))
         labels = _normalize_labels(item.get("labels"))
-        url = str(item.get("web_url") or item.get("url") or f"gitlab#{iid}")
-        prio = item.get("priority") if isinstance(item.get("priority"), str) else None
+        url = _clean_optional_url(item.get("web_url")) or _clean_optional_url(item.get("url")) or f"gitlab#{iid}"
+        prio = item.get("priority").strip() if isinstance(item.get("priority"), str) and item.get("priority").strip() else None
         return _build_record("gitlab", iid, title, body, url, state, labels, prio, item.get("pr_url") or item.get("mr_url"))
 
     # Default / GitHub
     number = item.get("number") if item.get("number") is not None else item.get("id", "?")
-    title = str(item.get("title") or f"forge#{number}")
-    body = str(item.get("body") or item.get("description") or "")
+    title = _clean_str(item.get("title")) or f"forge#{number}"
+    raw_body = item.get("body") if isinstance(item.get("body"), str) else item.get("description")
+    body = raw_body if isinstance(raw_body, str) else ""
     state = _normalize_state(item.get("state") or item.get("status"))
     labels = _normalize_labels(item.get("labels"))
-    url = str(item.get("url") or item.get("html_url") or f"forge#{number}")
-    prio = item.get("priority") if isinstance(item.get("priority"), str) else None
+    url = _clean_optional_url(item.get("url")) or _clean_optional_url(item.get("html_url")) or f"forge#{number}"
+    prio = item.get("priority").strip() if isinstance(item.get("priority"), str) and item.get("priority").strip() else None
     return _build_record(tracker if tracker != "unknown" else "github", number, title, body, url, state, labels, prio, item.get("pr_url"))
 
 
@@ -226,40 +262,43 @@ def normalize_forge_issues(raw: Any) -> list[dict[str, Any]]:
 
 def _extract_raw_pr_paths(item: dict[str, Any]) -> list[str]:
     paths: list[str] = []
+
+    def _add(val: Any) -> None:
+        cleaned = _sanitize_repo_rel_path(val)
+        if cleaned is not None:
+            paths.append(cleaned)
+
     # GitHub `files`: list[str | {"path": str}]
     files_raw = item.get("files")
     if isinstance(files_raw, list):
         for f in files_raw:
-            if isinstance(f, str) and f.strip():
-                paths.append(f.strip())
+            if isinstance(f, str):
+                _add(f)
             elif isinstance(f, dict):
                 for key in ("path", "filename", "new_path", "old_path"):
-                    val = f.get(key)
-                    if isinstance(val, str) and val.strip():
-                        paths.append(val.strip())
+                    _add(f.get(key))
     # GitLab MR `changes`: list[{"new_path": str, "old_path": str}]
     changes_raw = item.get("changes")
     if isinstance(changes_raw, list):
         for ch in changes_raw:
             if isinstance(ch, dict):
                 for key in ("new_path", "old_path", "path"):
-                    val = ch.get(key)
-                    if isinstance(val, str) and val.strip():
-                        paths.append(val.strip())
-            elif isinstance(ch, str) and ch.strip():
-                paths.append(ch.strip())
+                    _add(ch.get(key))
+            elif isinstance(ch, str):
+                _add(ch)
     # Generic fallback `modified_files` / `paths`
     for alt in ("modified_files", "paths"):
         alt_raw = item.get(alt)
         if isinstance(alt_raw, list):
             for f in alt_raw:
-                if isinstance(f, str) and f.strip():
-                    paths.append(f.strip())
+                _add(f)
     return list(dict.fromkeys(paths))
 
 
 def normalize_open_pr(item: dict[str, Any]) -> dict[str, Any]:
     """Normalize a GitHub PR or GitLab MR JSON object into Mallet's canonical PR schema."""
+    if not isinstance(item, dict):
+        raise ValueError(f"Expected PR JSON object (dict), got {type(item).__name__}.")
     tracker = detect_issue_tracker(item)
     files = _extract_raw_pr_paths(item)
 

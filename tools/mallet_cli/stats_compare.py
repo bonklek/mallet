@@ -79,6 +79,17 @@ def compare_benchmarks(
     min_effect_pct: float = 2.0,
     direction: str | None = None,
 ) -> dict[str, Any]:
+    if isinstance(min_runs, bool) or not isinstance(min_runs, int) or min_runs < 1:
+        raise ValueError(f"min_runs must be an integer >= 1, got {min_runs!r}")
+    if (
+        isinstance(min_effect_pct, bool)
+        or not isinstance(min_effect_pct, (int, float))
+        or not math.isfinite(float(min_effect_pct))
+        or float(min_effect_pct) < 0
+    ):
+        raise ValueError(f"min_effect_pct must be a finite number >= 0, got {min_effect_pct!r}")
+    min_effect_pct = float(min_effect_pct)
+
     b_samples, b_dir, b_interleaved, b_hw = _load_samples(baseline_path)
     c_samples, c_dir, c_interleaved, c_hw = _load_samples(candidate_path)
     hw_compat = (
@@ -113,7 +124,7 @@ def compare_benchmarks(
     band_c = _MAD_SCALE * mad_c
 
     denom = abs(med_b) if med_b != 0 else 1.0
-    noise_floor = abs(med_b) * (min_effect_pct / 100.0)
+    noise_floor = denom * (min_effect_pct / 100.0)
 
     baseline_stats = {
         "count": len(b_samples),

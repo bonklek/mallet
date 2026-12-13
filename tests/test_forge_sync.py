@@ -337,6 +337,89 @@ class TestForgeSync(unittest.TestCase):
         self.assertEqual(len(open_prs), 1)
         self.assertEqual(open_prs[0]["number"], 12)
 
+    def test_malformed_and_partial_issue_payloads_do_not_crash(self) -> None:
+        # 1. Jira with priority.name=None, labels=None, deeply nested ADF, and whitespace pr_url
+        deep_adf: dict[str, object] = {"type": "text", "text": "leaf"}
+        for _ in range(120):
+            deep_adf = {"type": "paragraph", "content": [deep_adf]}
+        jira_malformed = {
+            "issues": [
+                None,
+                "not-a-dict",
+                42,
+                {
+                    "key": "BAD-1",
+                    "pr_url": "   ",
+                    "fields": {
+                        "summary": None,
+                        "description": deep_adf,
+                        "status": {"name": None, "statusCategory": None},
+                        "priority": {"name": None},
+                        "labels": None,
+                    },
+                },
+            ]
+        }
+        norm_jira = normalize_forge_issues(jira_malformed)
+        self.assertEqual(len(norm_jira), 1)
+        self.assertEqual(norm_jira[0]["number"], "BAD-1")
+        self.assertEqual(norm_jira[0]["title"], "BAD-1")
+        self.assertIsNone(norm_jira[0]["priority"])
+        self.assertIsNone(norm_jira[0]["pr_url"])
+        self.assertEqual(norm_jira[0]["labels"], [])
+        self.assertEqual(norm_jira[0]["state"], "OPEN")
+
+        # 2. Linear with bool priority (True must NOT map to P0!) and non-string body
+        linear_bool = {
+            "identifier": "ENG-99",
+            "title": None,
+            "description": {"unexpected": "dict"},
+            "priority": True,
+            "labels": {"nodes": [None, 123, {"name": None}, {"name": "valid-tag"}]},
+            "pr_url": 12345,
+        }
+        norm_lin = normalize_forge_issue(linear_bool)
+        self.assertIsNone(norm_lin["priority"])
+        self.assertEqual(norm_lin["body"], "")
+        self.assertEqual(norm_lin["labels"], ["valid-tag"])
+        self.assertIsNone(norm_lin["pr_url"])
+
+        # 3. Non-dict item / non-list top-level raise clean ValueError
+        self.assertEqual(detect_issue_tracker("bad"), "unknown")  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            normalize_forge_issue("bad")  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            normalize_forge_issues("not-a-list-or-envelope")
+
+    def test_pr_path_sanitization_drops_traversal_and_absolute_paths(self) -> None:
+        raw_prs = [
+            None,
+            "not-a-dict",
+            {
+                "number": 77,
+                "title": None,
+                "state": None,
+                "files": [
+                    {"path": "../../etc/passwd"},
+                    {"path": "/etc/shadow"},
+                    {"path": "src/a\x00b.py"},
+                    {"path": "./src\\api\\handler.py"},
+                    {"path": None},
+                    42,
+                ],
+                "changes": [
+                    {"old_path": "../escape.py", "new_path": "pkg/safe.py"},
+                ],
+            },
+        ]
+        prs = normalize_open_prs(raw_prs)
+        self.assertEqual(len(prs), 1)
+        self.assertEqual(prs[0]["files"], ["src/api/handler.py", "pkg/safe.py"])
+        with self.assertRaises(ValueError):
+            normalize_open_pr(123)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            normalize_open_prs({"unexpected": 1})
+
 
 if __name__ == "__main__":
     unittest.main()
