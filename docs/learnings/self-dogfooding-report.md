@@ -91,6 +91,11 @@ Ten follow-on campaigns hardened every core CLI module, added negative-space dis
 - **8-Domain Exemplar Resource Toolkit (`resources`)**: Shipped curated exemplar matching (`mallet resources list|match|show`) plus an MCP tool so agents benchmark against proven SOTA references before editing.
 - **Visual-First Skills & README Oracle (`mallet-readme-explainer`, `mallet-visual-explainer`)**: Added visual-first communication skills, deterministic `readme_visual_oracle.py` enforcement, and self-contained SVG architecture diagrams directly into Mallet's own README and CI.
 
+### Campaigns 49–50 Outcomes (Core Goal Loop Backbone)
+
+- **Single-Pulse Orchestrator & Hysteresis Roster (`pulse`, `roster`)**: Shipped `mallet pulse` (`< 2,500`-char JSON orientation) and `.mallet/orchestrator/roster.json` tracking worker heartbeats, progress streaks, and 3-cycle retirement hysteresis.
+- **Thin-Orchestrator Backbone Skill & Swarm Launcher (`mallet-goal-loop`, `run-mallet-swarm.sh`)**: Codified strict summary-envelope boundaries, added the `orchestrator-goal-loop-demo` CI sandbox, and wired `mallet pulse` into `integrations/swarm/run-mallet-swarm.sh`.
+
 ---
 
 ## Failure Modes & Guardrails (Meta-Lessons for Target Repos)
