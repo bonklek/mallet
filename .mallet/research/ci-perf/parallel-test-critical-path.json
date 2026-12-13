@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "id": "ci-perf/parallel-test-critical-path",
+  "domain": "ci-perf",
+  "slug": "parallel-test-critical-path",
+  "title": "Breaking LPT Parallel Test Bottlenecks by Splitting Monolith Suites",
+  "status": "applied",
+  "summary": "Longest-Processing-Time (LPT) sharding cannot run faster than the single slowest test module; splitting 48s-65s monolith test files into balanced modules cut parallel wall-clock time from 71.6s to 24.4s with zero dropped tests.",
+  "applicability_tags": [
+    "ci-perf",
+    "testing",
+    "sharding",
+    "lpt",
+    "critical-path"
+  ],
+  "aliases": [
+    "ci-perf/lpt-test-sharding",
+    "testing/monolith-split"
+  ],
+  "sources": [
+    "tools/run_tests.py"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-13T01:12:46Z",
+      "summary": "Splitting monolith test suites (64.7s test_autocritique.py, 48s test_git_audit.py, 30s test_monorepo_feedback.py) reduced parallel tools/run_tests.py wall-clock time from 71.6s to 24.4s while preserving 100% of test cases.",
+      "source": "tools/run_tests.py",
+      "commit_sha": "e7a051a"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-13T01:12:46Z",
+      "approach": "Increase worker parallelism in tools/run_tests.py without splitting monolith test modules",
+      "reason": "Amdahl critical-path bound: adding more worker processes leaves wall-clock time pinned to the single slowest 64.7s test module.",
+      "tested_at_commit": "e7a051a",
+      "invalidated_when": {
+        "files_changed": [
+          "tools/run_tests.py",
+          "tests/test_autocritique.py",
+          "tests/test_git_audit.py"
+        ],
+        "condition": "Test runner switches from module-level to method-level dynamic scheduling"
+      },
+      "status": "active",
+      "watched_file_hashes": {
+        "tools/run_tests.py": "eeb8de47d0b10713dc3f9060357fe90707b4ca787815b7c2bacd5a452b7569a0",
+        "tests/test_autocritique.py": "d59c2375baccade8757c5f324ccf09e6a1d86b597784d2f6da4d7a50a2c81a39",
+        "tests/test_git_audit.py": "6c24eea14cb10481ea27a52ef9a807644ee299fdee01e5b26690670c7399a9eb"
+      },
+      "commit_sha": "e7a051a",
+      "lens": "ci-perf"
+    }
+  ],
+  "supersedes": null,
+  "linked_issues": [],
+  "created_at": "2026-12-13T01:12:46Z",
+  "updated_at": "2026-12-13T01:12:46Z"
+}
