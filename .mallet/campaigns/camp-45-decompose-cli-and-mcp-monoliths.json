@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "campaign_id": "camp-45-decompose-cli-and-mcp-monoliths",
+  "title": "Decompose Top 4 CLI & MCP Monoliths Below 750 LOC (Campaign 45)",
+  "area": "Rapid feature delivery across Campaigns 35-44 pushed cli.py (1202 LOC), mcp_server.py (1030 LOC), cli_parser.py (900 LOC), and cli_renderers.py (852 LOC) into monolith territory.",
+  "north_star": "Extract cohesive *_compounding.py submodules so all 4 top CLI/MCP modules drop below 750 LOC with 100% backward compatibility and 49/49 passing test modules.",
+  "impact_tier": "major",
+  "blast_radius": "subsystem",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "loc-reduction"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/cli.py",
+    "tools/mallet_cli/mcp_server.py",
+    "tools/mallet_cli/cli_parser.py",
+    "tools/mallet_cli/cli_renderers.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Extract C35-C44 CLI handlers into tools/mallet_cli/cli_compounding.py (cli.py 1202 -> <750 LOC)",
+      "lens": "loc-reduction",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Extracted C35-C44 CLI handlers into tools/mallet_cli/cli_compounding.py (cli.py 1202 -> 740 LOC)",
+      "created_at": "2026-12-13T04:02:28Z",
+      "updated_at": "2026-12-13T04:06:31Z"
+    },
+    {
+      "index": 1,
+      "title": "Extract C35-C44 MCP tool schemas & dispatchers into tools/mallet_cli/mcp_tools_compounding.py (mcp_server.py 1030 -> <650 LOC)",
+      "lens": "loc-reduction",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Extracted C35-C44 MCP schemas & dispatchers into tools/mallet_cli/mcp_tools_compounding.py (mcp_server.py 1030 -> 520 LOC)",
+      "created_at": "2026-12-13T04:02:28Z",
+      "updated_at": "2026-12-13T04:06:31Z"
+    },
+    {
+      "index": 2,
+      "title": "Extract C35-C44 subparsers into tools/mallet_cli/cli_parser_compounding.py (cli_parser.py 900 -> <600 LOC)",
+      "lens": "loc-reduction",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Extracted C35-C44 subparsers into tools/mallet_cli/cli_parser_compounding.py (cli_parser.py 900 -> 562 LOC)",
+      "created_at": "2026-12-13T04:02:28Z",
+      "updated_at": "2026-12-13T04:06:31Z"
+    },
+    {
+      "index": 3,
+      "title": "Extract C35-C44 text renderers into tools/mallet_cli/cli_renderers_compounding.py (cli_renderers.py 852 -> <550 LOC)",
+      "lens": "loc-reduction",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Extracted C35-C44 text renderers into tools/mallet_cli/cli_renderers_compounding.py (cli_renderers.py 852 -> 456 LOC, 100% re-exported)",
+      "created_at": "2026-12-13T04:02:29Z",
+      "updated_at": "2026-12-13T04:06:31Z"
+    }
+  ],
+  "closed_at": "2026-12-13T04:06:32Z",
+  "close_reason": "All 4 milestones verified (49/49 test modules, 4/4 playbooks, strict locks, both live demos)",
+  "created_at": "2026-12-13T04:02:28Z",
+  "updated_at": "2026-12-13T04:06:32Z"
+}
