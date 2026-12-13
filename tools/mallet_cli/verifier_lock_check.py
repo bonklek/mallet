@@ -410,6 +410,7 @@ def check_lock(
         "run_id": payload.get("run_id"),
         "baseline_commit": payload.get("baseline_commit"),
         "baseline_dirty_files": baseline_dirty_files,
+        "protected_files": sorted(files_spec.keys()),
         "checked_count": len(files_spec),
         "violations": violations,
     }

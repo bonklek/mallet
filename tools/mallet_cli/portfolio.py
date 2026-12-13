@@ -76,9 +76,34 @@ def allocate_portfolio(
     evolve_archives = _count_evolve_archives(resolved_state)
 
     phase = str(meta.get("s_curve", {}).get("phase") or "insufficient_history")
-    slope_b = meta.get("wrights_law", {}).get("slope_b")
-    fpar_pct = meta.get("telemetry", {}).get("fpar_pct")
-    substrate_leverage_ratio = meta.get("telemetry", {}).get("substrate_leverage_ratio")
+    wl = meta.get("wrights_law") or {}
+    tel = meta.get("telemetry") or {}
+    rec_win = meta.get("recent") or {}
+    acc = meta.get("acceleration") or {}
+
+    slope_b = wl.get("slope_b")
+    fpar_pct = tel.get("fpar_pct")
+    substrate_leverage_ratio = tel.get("substrate_leverage_ratio")
+
+    effort_metric = str(wl.get("effort_metric") or "")
+    sample_size = int(wl.get("sample_points") or 0)
+    raw_r2 = wl.get("r_squared")
+    r_squared = round(float(raw_r2), 4) if isinstance(raw_r2, (int, float)) else 0.0
+    telem_count = int(tel.get("event_count") or 0)
+
+    if effort_metric == "telemetry_wall_clock_sec" or telem_count >= 3:
+        evidence_source = "telemetry"
+    elif sample_size > 0:
+        evidence_source = "git_proxy"
+    else:
+        evidence_source = "insufficient"
+
+    if evidence_source == "telemetry" and sample_size >= 5 and r_squared >= 0.3:
+        confidence = "high"
+    elif sample_size >= 3 and r_squared >= 0.15:
+        confidence = "medium"
+    else:
+        confidence = "inconclusive"
 
     base_explore = float(policy.get("exploration_ratio", 0.05)) * 100.0
     base_compound = float(policy.get("compounding_ratio", 0.05)) * 100.0
@@ -91,7 +116,31 @@ def allocate_portfolio(
         "protocol": [],
     }
 
-    if phase in ("plateau_saturation", "regressing"):
+    inconclusive_git_proxy = (
+        evidence_source == "git_proxy"
+        and confidence == "inconclusive"
+        and acc.get("trajectory") != "diminishing_returns"
+        and float(rec_win.get("rework_rate_pct") or 0.0) < 25.0
+    )
+
+    if phase in ("plateau_saturation", "regressing") and inconclusive_git_proxy:
+        s_curve_jump = {
+            "needed": False,
+            "trigger_phase": phase,
+            "protocol": [],
+            "suppressed_reason": "inconclusive_git_proxy",
+        }
+        exploit_w = max(base_exploit, 60.0)
+        explore_w = max(base_explore, 15.0)
+        compound_w = max(base_compound, 25.0) if thin_substrate else max(base_compound, 15.0)
+        recommended_axis = "compound" if thin_substrate else "exploit"
+        recommended_command = "mallet meta record --help" if thin_substrate else "mallet next --repo ."
+        rationale = (
+            f"Proxy evidence is inconclusive for phase '{phase}' "
+            f"(source={evidence_source}, n={sample_size}, R2={r_squared:.2f} < 0.15); "
+            "suppressing spurious S-curve jump until measured telemetry confirms regression."
+        )
+    elif phase in ("plateau_saturation", "regressing"):
         s_curve_jump = {
             "needed": True,
             "trigger_phase": phase,
@@ -165,6 +214,11 @@ def allocate_portfolio(
         "wrights_law_slope_b": slope_b,
         "fpar_pct": fpar_pct,
         "substrate_leverage_ratio": substrate_leverage_ratio,
+        "evidence_source": evidence_source,
+        "sample_size": sample_size,
+        "r_squared": r_squared,
+        "confidence": confidence,
+        "s_curve_jump_recommended": bool(s_curve_jump["needed"]),
         "substrate_readiness": {
             "active_playbooks": active_playbooks,
             "has_repo_graph": has_repo_graph,
@@ -177,3 +231,27 @@ def allocate_portfolio(
         "s_curve_jump": s_curve_jump,
         "rationale": rationale,
     }
+
+
+def render_portfolio_text(data: dict[str, Any]) -> str:
+    """Render a concise text summary of portfolio allocation and evidence confidence."""
+    alloc = data.get("allocation") or {}
+    conf = str(data.get("confidence", "inconclusive"))
+    src = str(data.get("evidence_source", "insufficient"))
+    n = int(data.get("sample_size", 0))
+    r2 = float(data.get("r_squared", 0.0))
+    jump_needed = bool((data.get("s_curve_jump") or {}).get("needed", False))
+    lines = [
+        f"Portfolio Allocation: exploit={alloc.get('exploit_pct', 0.0):.1f}%, "
+        f"explore={alloc.get('explore_pct', 0.0):.1f}%, "
+        f"compound={alloc.get('compound_pct', 0.0):.1f}%",
+        f"  Phase: {data.get('s_curve_phase', 'insufficient_history')} | "
+        f"confidence={conf} (source={src}, n={n}, R2={r2:.2f})",
+        f"  Recommended: {data.get('recommended_axis', 'exploit')} -> {data.get('recommended_command', '')}",
+        f"  S-Curve Jump: {'YES' if jump_needed else 'no'}",
+        f"  Rationale: {data.get('rationale', '')}",
+    ]
+    return "\n".join(lines)
+
+
+compute_portfolio_allocation = allocate_portfolio

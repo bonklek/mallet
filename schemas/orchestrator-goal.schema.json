@@ -44,6 +44,7 @@
       "type": "string",
       "enum": [
         "active",
+        "paused",
         "satisfied",
         "plateau_stopped",
         "budget_exhausted",
@@ -126,6 +127,12 @@
       "type": ["string", "null"]
     },
     "close_reason": {
+      "type": ["string", "null"]
+    },
+    "paused_at": {
+      "type": ["string", "null"]
+    },
+    "pause_reason": {
       "type": ["string", "null"]
     }
   }

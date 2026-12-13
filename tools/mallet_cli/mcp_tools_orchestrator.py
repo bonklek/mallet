@@ -246,7 +246,7 @@ ORCHESTRATOR_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "mallet_goal_manage",
-        "description": "Manage machine-checked Goal Contracts for continuous orchestrator goal loops (status, set, check, close, template_list, template_apply, history, step).",
+        "description": "Manage machine-checked Goal Contracts for continuous orchestrator goal loops (status, set, check, close, pause, resume, amend, template_list, template_apply, history, step).",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -254,7 +254,7 @@ ORCHESTRATOR_TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["status", "set", "check", "close", "template_list", "template_apply", "history", "step"],
+                    "enum": ["status", "set", "check", "close", "pause", "resume", "amend", "template_list", "template_apply", "history", "step"],
                     "description": "Goal contract operation to perform.",
                 },
                 "repo": _REPO_PROP,
@@ -507,6 +507,38 @@ def _dispatch_mallet_goal_manage(args: dict[str, Any]) -> dict[str, Any]:
             reason=_opt_str(args, "reason", "") or "",
             state_dir=state_dir,
         )
+    if action == "pause":
+        from .orchestrator_lifecycle import pause_goal
+
+        return pause_goal(repo=repo, reason=_opt_str(args, "reason", "paused") or "paused", state_dir=state_dir)
+    if action == "resume":
+        from .orchestrator_lifecycle import resume_goal
+
+        return resume_goal(repo=repo, state_dir=state_dir)
+    if action == "amend":
+        from .orchestrator_lifecycle import amend_goal
+
+        raw_add = args.get("criteria")
+        add_list: list[dict[str, str]] = []
+        if raw_add is not None:
+            if not isinstance(raw_add, list):
+                raise ValueError("Parameter 'criteria' must be a list of criterion objects.")
+            for idx, item in enumerate(raw_add):
+                if not isinstance(item, dict):
+                    raise ValueError(f"criteria[{idx}] must be an object with 'id', 'description', and 'check_cmd'.")
+                add_list.append(
+                    {
+                        "id": _req_str(item, "id"),
+                        "description": _req_str(item, "description"),
+                        "check_cmd": _req_str(item, "check_cmd"),
+                    }
+                )
+        return amend_goal(
+            repo=repo,
+            add_criteria=add_list or None,
+            max_cycles=_opt_int(args, "max_cycles"),
+            state_dir=state_dir,
+        )
     if action == "template_list":
         from .orchestrator_templates import list_goal_templates
 
@@ -546,7 +578,7 @@ def _dispatch_mallet_goal_manage(args: dict[str, Any]) -> dict[str, Any]:
         )
     raise ValueError(
         f"Unsupported goal action '{action}'. "
-        "Must be one of: status, set, check, close, template_list, template_apply, history, step."
+        "Must be one of: status, set, check, close, pause, resume, amend, template_list, template_apply, history, step."
     )
 
 

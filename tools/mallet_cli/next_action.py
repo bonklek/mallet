@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +51,57 @@ from .research_dedup import check_stale_dead_ends
 VALID_NEXT_MODES = ("hybrid", "pr", "issue-only")
 
 
+def _detect_last_audit_snapshot(resolved_state: Path) -> str | None:
+    """Return the snapshot mode ('head'|'worktree') of the most recent audit manifest, if any."""
+    audits_dir = resolved_state / "audits"
+    if not audits_dir.is_dir():
+        return None
+    best_key: tuple[str, float, str] | None = None
+    best_snap: str | None = None
+    for path in audits_dir.glob("*.json"):
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError, OSError):
+            continue
+        if not isinstance(raw, dict):
+            continue
+        snap = raw.get("snapshot")
+        if snap not in ("head", "worktree"):
+            continue
+        ts = str(raw.get("created_at") or raw.get("timestamp") or "")
+        try:
+            mtime = path.stat().st_mtime
+        except OSError:
+            mtime = 0.0
+        key = (ts, mtime, path.name)
+        if best_key is None or key > best_key:
+            best_key = key
+            best_snap = str(snap)
+    return best_snap
+
+
+def _finalize_next_result(
+    res: dict[str, Any],
+    effective_snapshot: str,
+    last_audit_snapshot: str | None,
+) -> dict[str, Any]:
+    res["effective_snapshot"] = effective_snapshot
+    if last_audit_snapshot is not None:
+        res["last_audit_snapshot"] = last_audit_snapshot
+        if last_audit_snapshot != effective_snapshot:
+            warn_msg = (
+                f"Effective snapshot '{effective_snapshot}' differs from last audit snapshot "
+                f"'{last_audit_snapshot}'; pass --snapshot {last_audit_snapshot} or set "
+                "default_snapshot in .mallet/config.json."
+            )
+            res["snapshot_warning"] = warn_msg
+            warns = list(res.get("warnings") or [])
+            if warn_msg not in warns:
+                warns.append(warn_msg)
+            res["warnings"] = warns
+    return res
+
+
 def compute_next_action(
     lens: str | None = None,
     lenses: str | None = None,
@@ -65,6 +117,7 @@ def compute_next_action(
     snapshot: str | None = None,
     ambition: str | None = None,
     strategy: str | None = None,
+    allowed_lenses: list[str] | None = None,
 ) -> dict[str, Any]:
     if mode not in VALID_NEXT_MODES:
         raise ValueError(f"Unsupported mode {mode!r}; expected one of {VALID_NEXT_MODES}")
@@ -75,7 +128,40 @@ def compute_next_action(
     resolved_state = resolve_state_dir(root, state_dir)
     raw_cfg = load_config(root, state_dir=resolved_state)
     cfg: dict[str, Any] = raw_cfg if isinstance(raw_cfg, dict) else {}
+    resolved_snapshot = resolve_snapshot(snapshot, cfg)
+    last_audit_snapshot = _detect_last_audit_snapshot(resolved_state)
+
+    def _route() -> dict[str, Any]:
+        return _compute_next_action_body(
+            lens, lenses, mode, paths, owners, forge_json, prs_json,
+            root, resolved_state, cfg, resolved_snapshot, max_age_days,
+            min_lens_version, ambition, strategy, allowed_lenses,
+        )
+
+    return _finalize_next_result(_route(), resolved_snapshot, last_audit_snapshot)
+
+
+determine_next_action = compute_next_action
+
+
+def _compute_next_action_body(
+    lens: str | None, lenses: str | None, mode: str, paths: list[str] | None,
+    owners: list[str] | None, forge_json: Path | None, prs_json: Path | None,
+    root: Path, resolved_state: Path, cfg: dict[str, Any], resolved_snapshot: str,
+    max_age_days: int, min_lens_version: int | None, ambition: str | None,
+    strategy: str | None, allowed_lenses: list[str] | None,
+) -> dict[str, Any]:
+
     scoped_paths = [p.strip() for p in (paths or []) if isinstance(p, str) and p.strip()]
+    clean_allowed_lenses: list[str] = []
+    for raw_item in (allowed_lenses or []):
+        if not isinstance(raw_item, str):
+            continue
+        for part in raw_item.split(","):
+            tok = part.strip()
+            if tok and tok not in clean_allowed_lenses:
+                clean_allowed_lenses.append(tok)
+    explicit_scope_pinned = bool(clean_allowed_lenses)
     explained = explain_ambition_policy(
         cfg,
         cli_ambition=ambition,
@@ -85,7 +171,6 @@ def compute_next_action(
     policy = explained["effective_policy"]
     matched_path_policy = explained["matched_path_policy"]
     resolved_ambition = policy["tier"]
-    resolved_snapshot = resolve_snapshot(snapshot, cfg)
     resolved_min_lv = (
         _parse_lens_version(min_lens_version)
         if min_lens_version is not None
@@ -96,7 +181,12 @@ def compute_next_action(
     prioritized_lenses = [
         x.strip() for x in (policy.get("prioritize_lenses") or []) if isinstance(x, str) and x.strip()
     ]
-    if not clean_lens and not clean_lenses and prioritized_lenses and (
+    if clean_allowed_lenses:
+        if clean_lens and clean_lens in clean_allowed_lenses:
+            lens_queue = [clean_lens] + [x for x in clean_allowed_lenses if x != clean_lens]
+        else:
+            lens_queue = list(clean_allowed_lenses)
+    elif not clean_lens and not clean_lenses and prioritized_lenses and (
         not cfg.get("default_lenses")
         or strategy is not None
         or matched_path_policy is not None
@@ -165,6 +255,7 @@ def compute_next_action(
             "unmatched_paths": unmatched_paths,
             "scoped_owners": scoped_owners,
             "unmatched_owners": unmatched_owners,
+            "allowed_lenses": clean_allowed_lenses,
         }
         meta.update(extra)
         return meta
@@ -271,8 +362,8 @@ def compute_next_action(
     if scope_stop is not None:
         return _stop_action(scope_stop, checked=lens_queue, scope_complete_only=False)
 
-    # 2b. Campaign execution when ambition policy requires campaigns
-    if policy["require_campaign"]:
+    # 2b. Campaign execution when ambition policy requires campaigns (bypassed when explicit scope pinned)
+    if policy["require_campaign"] and not explicit_scope_pinned:
         if scoped_paths and len(unmatched_paths) == len(scoped_paths):
             status_cmd = f"mallet status{snap_flag}"
             return _stop_action(
@@ -360,7 +451,7 @@ def compute_next_action(
 
     # 3a. Exploration Dial: route to greenfield discovery when cadence is met and no active campaign exists
     exp_ratio = _safe_finite_ratio(policy, "exploration_ratio")
-    if bool(policy.get("allow_greenfield", False)) and exp_ratio > 0.0:
+    if not explicit_scope_pinned and bool(policy.get("allow_greenfield", False)) and exp_ratio > 0.0:
         if not list_campaigns(repo=root, state_dir=resolved_state, status_filter="active"):
             cadence = max(1, round(1.0 / exp_ratio) - 1)
             completed_exploitation = _completed_exploitation_since_greenfield(root, resolved_state)
@@ -377,11 +468,15 @@ def compute_next_action(
                 )
 
     # 3a2. Meta-compounding auto-routing on diminishing returns
-    meta_trigger = _check_meta_compounding_trigger(
-        root=root,
-        resolved_state=resolved_state,
-        policy=policy,
-        measure_fn=measure_compounding,
+    meta_trigger = (
+        None
+        if explicit_scope_pinned
+        else _check_meta_compounding_trigger(
+            root=root,
+            resolved_state=resolved_state,
+            policy=policy,
+            measure_fn=measure_compounding,
+        )
     )
     if meta_trigger is not None:
         comp_ratio, meta_payload = meta_trigger
@@ -426,7 +521,7 @@ def compute_next_action(
         ):
             auto_ratchet_triggered = True
 
-    if policy["require_campaign"] or auto_ratchet_triggered:
+    if (policy["require_campaign"] or auto_ratchet_triggered) and not explicit_scope_pinned:
         matched_scoped = [p for p in scoped_paths if p not in unmatched_paths]
         target_paths_flag = " --target-paths " + " ".join(matched_scoped) if matched_scoped else ""
         dossier = generate_autocritique_dossier(
@@ -512,7 +607,12 @@ def compute_next_action(
     raw_min_churn = policy.get("min_churn_90d", 0)
     min_churn = (
         raw_min_churn
-        if (isinstance(raw_min_churn, int) and not isinstance(raw_min_churn, bool) and raw_min_churn > 0)
+        if (
+            not explicit_scope_pinned
+            and isinstance(raw_min_churn, int)
+            and not isinstance(raw_min_churn, bool)
+            and raw_min_churn > 0
+        )
         else 0
     )
     for candidate_lens in lens_queue:

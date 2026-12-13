@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "run_id": "20261213-architecture-03cdaa",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T17:20:14Z",
+  "head_commit": "b31449df44d41b4c3fc0c738e65fa9ea241e6927",
+  "files": {
+    "README.md": "3f101737742228b4fb91398dfa439dccafd0d837",
+    "schemas/orchestrator-goal.schema.json": "e1cd3b9d6890fc28a64484c9127264e223c1c983",
+    "tests/test_next_scope_and_snapshot.py": "58cc970638a89571c1902d70de1b7bf56e69c2d5",
+    "tests/test_orchestrator_step.py": "e5c325447acdadcff845cfbd5a547b447a54122a",
+    "tests/test_portfolio_confidence.py": "3f3959bb543d9237618d56c208cc56e751693aae",
+    "tests/test_verifier_and_issues.py": "4bc8878b36b2f5ad71d8fc6ea1b65f7992ba7d0a",
+    "tools/mallet.py": "e081764836484ede1dbdf11072929ce6534d173d",
+    "tools/mallet_cli/cli.py": "b7f8d9dc70200be5f8069c71c502d6fa95c742c9",
+    "tools/mallet_cli/cli_compounding.py": "4619aef76c065440d3b3af1884b0385fff7e99dc",
+    "tools/mallet_cli/cli_parser.py": "f73a8a5061bc0f071b4b431beb7ea367b64b8b6c",
+    "tools/mallet_cli/cli_parser_compounding.py": "3a9dc53ff061f05a0d13835c9453427ff370ba82",
+    "tools/mallet_cli/cli_renderers.py": "5863cdeb6ec22bcc580bb1b6b61b35867c3970cb",
+    "tools/mallet_cli/doctor.py": "2559a4519734c3daf92d3b781de9c8d449b8919b",
+    "tools/mallet_cli/mcp_tools_orchestrator.py": "cada7b6e380a6672c5a4b3d3aaacec041dfb8691",
+    "tools/mallet_cli/next_action.py": "85547df2f2fae122f0945f9cc9cd1cdf0b470be3",
+    "tools/mallet_cli/orchestrator.py": "54bef7e6b72e48788bba13f021a8cf8de2b65528",
+    "tools/mallet_cli/orchestrator_lifecycle.py": "89c0b4578a96e25f4b0174f4ac00d421e856cc52",
+    "tools/mallet_cli/portfolio.py": "8ef8f7fa85af4879454db80774267048be7f731e",
+    "tools/mallet_cli/verifier_lock_check.py": "291afcd7e6c037b94bd36f9a70372721f66d2bf9"
+  },
+  "contract_blobs": {
+    "tools/mallet_cli/cli.py": "b7f8d9dc70200be5f8069c71c502d6fa95c742c9",
+    "tools/mallet_cli/cli_parser.py": "f73a8a5061bc0f071b4b431beb7ea367b64b8b6c",
+    "tools/mallet_cli/mcp_tools_compounding.py": "bdcf555c2b4e2ea5bac87db00a1d5692a8deed90"
+  },
+  "findings_summary": "Shipped all 5 Tier 2 field-feedback upgrades (goal lifecycle symmetry, portfolio confidence gating, next scope & snapshot warnings, pipe safety, lock clarity)"
+}
