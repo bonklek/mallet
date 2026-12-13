@@ -12,6 +12,7 @@ dependencies = []
 
 [project.scripts]
 mallet = "mallet_cli.cli:main"
+mallet-mcp = "mallet_cli.mcp_server:main"
 
 [tool.setuptools]
 package-dir = {"" = "tools"}

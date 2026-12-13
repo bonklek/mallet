@@ -211,6 +211,83 @@ class TestReport(unittest.TestCase):
         self.assertIn("~/cache/index.bin", html_doc)
         self.assertNotIn("/home/bob", html_doc)
 
+    def test_report_includes_greenfield_proposals_across_formats(self) -> None:
+        common = ["--repo", str(self.repo), "--state-dir", str(self.state)]
+
+        # 1. Proposed (with HTML tag + home path to verify escaping and redaction)
+        run_mallet(
+            "greenfield", "propose",
+            "--id", "gf-prop-1",
+            "--title", "Live <trace> viewer at /Users/alice/traces",
+            "--archetype", "observability-feedback",
+            "--why-absent", "No live trace stream exists",
+            "--orthogonal-to", "Static CLI reports",
+            "--hypothesis", "Cut debug time by 40%",
+            "--spike", "1-PR trace tailer",
+            "--kill-criteria", "Drop if <20% faster",
+            *common,
+        )
+        # 2. Promoted to campaign
+        run_mallet(
+            "greenfield", "propose",
+            "--id", "gf-prom-1",
+            "--title", "MCP stdio bridge",
+            "--archetype", "ecosystem-bridge",
+            "--why-absent", "No native MCP server",
+            "--orthogonal-to", "Shell CLI invocations",
+            "--hypothesis", "Cut agent latency by 50%",
+            "--spike", "1-PR stdio MCP server",
+            "--kill-criteria", "Drop if handshake fails",
+            *common,
+        )
+        run_mallet("greenfield", "promote", "--id", "gf-prom-1", "--campaign-id", "camp-gf-mcp", *common)
+        # 3. Rejected dead end
+        run_mallet(
+            "greenfield", "propose",
+            "--id", "gf-rej-1",
+            "--title", "Browser extension",
+            "--archetype", "interactive-surface",
+            "--why-absent", "No browser UI",
+            "--orthogonal-to", "Terminal workflows",
+            "--hypothesis", "Reach 100% browser coverage",
+            "--spike", "1-PR extension stub",
+            "--kill-criteria", "Drop if maintenance cost too high",
+            *common,
+        )
+        run_mallet("greenfield", "reject", "--id", "gf-rej-1", "--reason", "Maintenance overhead exceeds value", *common)
+
+        # JSON report
+        json_out = json.loads(run_mallet("report", "--format", "json", *common).stdout)
+        gf = json_out["greenfield"]
+        self.assertEqual(gf["total_count"], 3)
+        self.assertEqual(gf["proposed_count"], 1)
+        self.assertEqual(gf["promoted_count"], 1)
+        self.assertEqual(gf["rejected_count"], 1)
+        by_id = {item["opportunity_id"]: item for item in gf["items"]}
+        self.assertEqual(by_id["gf-prop-1"]["status"], "proposed")
+        self.assertEqual(by_id["gf-prom-1"]["status"], "promoted_to_campaign")
+        self.assertEqual(by_id["gf-prom-1"]["promoted_campaign_id"], "camp-gf-mcp")
+        self.assertEqual(by_id["gf-rej-1"]["status"], "rejected_dead_end")
+
+        # Markdown report (includes section + redacts home path)
+        md_out = run_mallet("report", "--format", "markdown", *common).stdout
+        self.assertIn("## Greenfield Proposals", md_out)
+        self.assertIn("`gf-prop-1`", md_out)
+        self.assertIn("`gf-prom-1`", md_out)
+        self.assertIn("`camp-gf-mcp`", md_out)
+        self.assertIn("`gf-rej-1`", md_out)
+        self.assertIn("~/traces", md_out)
+        self.assertNotIn("/Users/alice", md_out)
+
+        # HTML report (includes section + escapes <trace> + redacts home path)
+        html_out = run_mallet("report", "--format", "html", *common).stdout
+        self.assertIn("<h2>Greenfield Proposals</h2>", html_out)
+        self.assertIn("gf-prop-1", html_out)
+        self.assertIn("camp-gf-mcp", html_out)
+        self.assertIn("Live &lt;trace&gt; viewer at ~/traces", html_out)
+        self.assertNotIn("<trace>", html_out)
+        self.assertNotIn("/Users/alice", html_out)
+
 
 if __name__ == "__main__":
     unittest.main()
