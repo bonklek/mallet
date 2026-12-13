@@ -1,8 +1,8 @@
 {
   "version": 1,
   "repo": ".",
-  "goal_id": "goal-tier2-field-upgrades",
-  "objective": "Ship all 5 Tier 2 field-feedback upgrades: (6) goal pause/resume/amend symmetry, (7) confidence gating in portfolio/pulse, (8) snapshot mismatch warnings & scope pinning in next, (9) BrokenPipeError safety & deferred_actions count, (10) explicit UNVERIFIED (0 locks) status & protected-path listing.",
+  "goal_id": "goal-tier3-field-architecture",
+  "objective": "Ship 5 Tier 3 field-feedback architectural upgrades: (1) per-flow partial-file audit coverage (--flow), (2) portable sidecar verifier-lock digests (--sidecar) & fail-closed goal check --require-satisfied, (3) structured telemetry outcome taxonomy (abstained_negative/measurement_only + review/CI counters), (4) milestone ownership & next-milestone pointer in pulse, (5) execution-scope & static/execution receipt separation on review queue.",
   "status": "satisfied",
   "max_cycles": 8,
   "max_stalled_cycles": 3,
@@ -12,40 +12,40 @@
   "stop_reason": "goal_satisfied",
   "success_criteria": [
     {
-      "id": "tier2-goal-lifecycle-and-pipe",
-      "description": "goal pause, resume, strengthen-only amend, deferred_actions, and BrokenPipeError safety tested",
-      "check_cmd": "python3 -m unittest tests/test_orchestrator_step.py tests/test_orchestrator.py tests/test_mcp_server.py",
+      "id": "tier3-partial-flow-audit",
+      "description": "--flow partial-file audit coverage leaves unrelated flows discoverable while keeping whole-file audits intact",
+      "check_cmd": "python3 -m unittest tests/test_partial_flow_audit.py tests/test_git_audit.py tests/test_git_audit_manifests.py",
       "passed": true,
-      "last_checked_at": "2026-12-13T17:18:27Z",
-      "last_output": "..............\n----------------------------------------------------------------------\nRan 14 tests in 4.525s\n\nOK"
+      "last_checked_at": "2026-12-13T17:27:55Z",
+      "last_output": "..............\n----------------------------------------------------------------------\nRan 14 tests in 12.632s\n\nOK"
     },
     {
-      "id": "tier2-portfolio-confidence",
-      "description": "portfolio confidence gating marks weak proxy fits inconclusive while keeping locked test_portfolio green",
-      "check_cmd": "python3 -m unittest tests/test_portfolio.py tests/test_portfolio_confidence.py",
+      "id": "tier3-sidecar-locks-and-docs",
+      "description": "portable --sidecar verifier locks detect drift with zero home-path leakage and README/docs pass oracles",
+      "check_cmd": "python3 -m unittest tests/test_verifier_and_issues.py tests/test_cli_readme_parity.py && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md --fail-on-issues",
       "passed": true,
-      "last_checked_at": "2026-12-13T17:18:27Z",
-      "last_output": ".......\n----------------------------------------------------------------------\nRan 7 tests in 0.414s\n\nOK"
+      "last_checked_at": "2026-12-13T17:27:55Z",
+      "last_output": "README.md: sentences=67 mean_words=11.79 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\nAGENTS.md: sentences=41 mean_words=9.24 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\ndocs/architecture.md: sentences=72 mean_words=17.42 over_limit=0 hedges=0 ambiguous_modals=0 unba"
     },
     {
-      "id": "tier2-next-scope-and-snapshot",
-      "description": "next warns on snapshot mismatch and preserves --paths/--allowed-lenses scope",
-      "check_cmd": "python3 -m unittest tests/test_next_scope_and_snapshot.py",
+      "id": "tier3-telemetry-taxonomy",
+      "description": "meta_telemetry supports outcome taxonomy (verified_win/abstained_negative/measurement_only/failed) and review/CI attempt counters",
+      "check_cmd": "python3 -m unittest tests/test_meta_compounding.py tests/test_portfolio.py",
       "passed": true,
-      "last_checked_at": "2026-12-13T17:18:27Z",
-      "last_output": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.989s\n\nOK"
+      "last_checked_at": "2026-12-13T17:27:55Z",
+      "last_output": "...............\n----------------------------------------------------------------------\nRan 15 tests in 3.110s\n\nOK"
     },
     {
-      "id": "tier2-lock-clarity-and-invariants",
-      "description": "UNVERIFIED 0-lock warning, protected-path listing, 5/5 playbooks (<=700 LOC), 3/3 strict locks, CLI/README parity & 0 prose issues",
-      "check_cmd": "python3 -m unittest tests/test_verifier_and_issues.py tests/test_cli_readme_parity.py && python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo . && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md --fail-on-issues",
+      "id": "tier3-milestones-receipts-and-invariants",
+      "description": "milestone ownership in pulse, review execution_scope/receipts, goal check --require-satisfied, 5/5 playbooks (<=700 LOC) & 3/3 strict locks PASS",
+      "check_cmd": "python3 -m unittest tests/test_orchestrator.py tests/test_orchestrator_reviews.py tests/test_orchestrator_step.py tests/test_mcp_server.py && python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo .",
       "passed": true,
-      "last_checked_at": "2026-12-13T17:18:27Z",
-      "last_output": "Mallet Playbook Verify [PASS]: 5/5 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.0659s)\n  - [OK] cli-loc-cap-guard (rc=0, 0.0569s)\n  - [OK] home-path-leak-guard (rc=0, 0.1104s)\n  - [OK] py311-fstring-guard (rc=0, 0.7934s)\n  - [OK] readme-visual-guard (rc=0, 0.0353s)\nOK: checked 3 verifier lock"
+      "last_checked_at": "2026-12-13T17:27:55Z",
+      "last_output": "Mallet Playbook Verify [PASS]: 5/5 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.0808s)\n  - [OK] cli-loc-cap-guard (rc=0, 0.0768s)\n  - [OK] home-path-leak-guard (rc=0, 0.1436s)\n  - [OK] py311-fstring-guard (rc=0, 0.9594s)\n  - [OK] readme-visual-guard (rc=0, 0.0641s)\nOK: checked 3 verifier lock"
     }
   ],
-  "created_at": "2026-12-13T17:15:36Z",
-  "updated_at": "2026-12-13T17:18:27Z",
+  "created_at": "2026-12-13T17:23:11Z",
+  "updated_at": "2026-12-13T17:27:55Z",
   "closed_at": null,
   "close_reason": null
 }

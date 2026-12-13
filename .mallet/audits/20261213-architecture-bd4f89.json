@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "run_id": "20261213-architecture-bd4f89",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T17:30:11Z",
+  "head_commit": "245a3c2fa07fa1cf5fab223867a58e33b4128c24",
+  "files": {
+    "README.md": "00cd3caf9ecb97697a417f7e6d8f8eab049f023b",
+    "tests/test_meta_compounding.py": "478ec958d793f4ed6f7584d27717f7340aae28d0",
+    "tests/test_orchestrator_reviews.py": "95d76722aacd481a3e3e09c860d0909ca5a0dc2c",
+    "tests/test_orchestrator_step.py": "9650fc0c6eb92efb78e3a4e015074fba5aeee92c",
+    "tests/test_partial_flow_audit.py": "22c4438828af65a05e75c2332c3149c6a9599d58",
+    "tests/test_verifier_and_issues.py": "c483f3d4d283193c2f0aa1ac28d6ef9edaa8483e",
+    "tools/mallet_cli/cli.py": "07b2768378a084b5a5b4047d5e2da2b3fe1842e4",
+    "tools/mallet_cli/cli_compounding.py": "9e2d521519d703a1311593e198660c46b275495c",
+    "tools/mallet_cli/cli_ops.py": "f5d658f9bda9844c35246678fb8406a178a6bfdf",
+    "tools/mallet_cli/cli_parser.py": "13c1d10546b16a09fa21a027f7197eb1bc4217a9",
+    "tools/mallet_cli/cli_parser_compounding.py": "24125863392e2016d08f129bb107e72e66c1947b",
+    "tools/mallet_cli/git_audit.py": "77c92ec79db2369a8ddc371beda5c81ee00ee2f1",
+    "tools/mallet_cli/meta_compounding.py": "03c6a8f9352bf5084d36aad974a339b678f6b7f5",
+    "tools/mallet_cli/meta_telemetry.py": "aa11050a74620a2a3f93d3871e7800c11730518d",
+    "tools/mallet_cli/orchestrator.py": "9cd0b9a59a408b566f53ebc867e63a35e3c0ce26",
+    "tools/mallet_cli/orchestrator_reviews.py": "133ad01a30b7e72121da5ac4c45491466d227586",
+    "tools/mallet_cli/verifier_guard.py": "97684c01053eef77d72c19c0a2ed2bcaa0f408be",
+    "tools/mallet_cli/verifier_lock_check.py": "deba25877b36c717c41005edba389febee37badb"
+  },
+  "contract_blobs": {
+    "tools/mallet_cli/cli.py": "07b2768378a084b5a5b4047d5e2da2b3fe1842e4",
+    "tools/mallet_cli/cli_parser.py": "13c1d10546b16a09fa21a027f7197eb1bc4217a9",
+    "tools/mallet_cli/meta_compounding.py": "03c6a8f9352bf5084d36aad974a339b678f6b7f5"
+  },
+  "findings_summary": "Shipped 5 Tier 3 field-feedback architectural upgrades (--flow partial audits, portable --sidecar locks, outcome taxonomy, milestone ownership, review receipts & --require-satisfied)"
+}

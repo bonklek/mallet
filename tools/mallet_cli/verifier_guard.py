@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import subprocess
 import time
@@ -48,6 +49,30 @@ from .verifier_lock_check import (
 )
 
 
+_SIDECAR_ALIAS_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+def parse_sidecar_specs(raw_specs: list[str] | None) -> dict[str, Path]:
+    """Parse repeatable ALIAS=PATH sidecar specifications into a validated mapping."""
+    result: dict[str, Path] = {}
+    for raw in raw_specs or []:
+        if "=" not in raw:
+            raise ValueError(f"Invalid --sidecar {raw!r}: expected ALIAS=PATH.")
+        alias, path_str = raw.split("=", 1)
+        alias = alias.strip()
+        path_str = path_str.strip()
+        if not _SIDECAR_ALIAS_RE.match(alias):
+            raise ValueError(
+                f"Invalid sidecar alias {alias!r}: must match ^[A-Za-z0-9][A-Za-z0-9._-]{{0,63}}$."
+            )
+        if not path_str:
+            raise ValueError(f"Invalid --sidecar {raw!r}: path must be non-empty.")
+        if alias in result:
+            raise ValueError(f"Duplicate sidecar alias: {alias!r}.")
+        result[alias] = Path(path_str)
+    return result
+
+
 def create_lock(
     run_id: str,
     files: list[str],
@@ -62,6 +87,7 @@ def create_lock(
     state_dir: Path | None = None,
     allow_extra_args: bool = False,
     allowed_arg_prefixes: list[str] | None = None,
+    sidecars: dict[str, Path] | None = None,
 ) -> dict[str, Any]:
     run_id = validate_run_id(run_id)
     if not files:
@@ -154,6 +180,25 @@ def create_lock(
         payload["allowed_arg_prefixes"] = list(allowed_arg_prefixes)
     if lock_env:
         payload["locked_env"] = {var: os.environ.get(var) for var in lock_env}
+    sidecar_entries: list[dict[str, Any]] = []
+    if sidecars:
+        for alias in sorted(sidecars.keys()):
+            if not _SIDECAR_ALIAS_RE.match(alias):
+                raise ValueError(
+                    f"Invalid sidecar alias {alias!r}: must match ^[A-Za-z0-9][A-Za-z0-9._-]{{0,63}}$."
+                )
+            sc_path = Path(sidecars[alias]).expanduser().resolve()
+            if not sc_path.is_file():
+                raise FileNotFoundError(f"Sidecar file not found for alias '{alias}': {sidecars[alias]}")
+            sc_digest, sc_size = sha256_file(sc_path)
+            sidecar_entries.append(
+                {
+                    "alias": alias,
+                    "sha256": sc_digest,
+                    "bytes": sc_size,
+                }
+            )
+        payload["sidecars"] = sidecar_entries
     if min_runs is not None or min_effect_pct is not None:
         payload["stats_policy"] = {
             "min_runs": min_runs if min_runs is not None else 5,
@@ -163,7 +208,7 @@ def create_lock(
 
     atomic_write_json(lockfile_abs, payload)
 
-    return {
+    res: dict[str, Any] = {
         "lockfile": lockfile_display,
         "lockfile_abs": str(lockfile_abs),
         "run_id": run_id,
@@ -178,6 +223,9 @@ def create_lock(
         "locked_env": payload.get("locked_env"),
         "stats_policy": payload.get("stats_policy"),
     }
+    if sidecar_entries:
+        res["sidecars"] = sidecar_entries
+    return res
 
 
 def _coerce_text(val: str | bytes | None) -> str:

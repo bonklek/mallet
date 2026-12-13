@@ -375,6 +375,87 @@ class TestVerifierLock(unittest.TestCase):
         self.assertNotEqual(req_txt.returncode, 0)
         self.assertIn("[missing_required_lock] nonexistent-lock", req_txt.stdout)
 
+    def test_portable_sidecar_locks_create_check_and_zero_path_leak(self) -> None:
+        from mallet_cli.cli_renderers import _render_lock_check_text
+        from mallet_cli.verifier_guard import check_lock, create_lock, parse_sidecar_specs
+
+        with tempfile.TemporaryDirectory() as ext_tmp:
+            ext_file = Path(ext_tmp) / "external_oracle.py"
+            ext_file.write_text("SCORE = 42\n", encoding="utf-8")
+
+            parsed = parse_sidecar_specs([f"ext-oracle={ext_file}"])
+            self.assertEqual(parsed, {"ext-oracle": ext_file})
+
+            created = create_lock(
+                run_id="sidecar-portable-1",
+                files=["bench/verifier.sh"],
+                repo=self.repo,
+                sidecars=parsed,
+            )
+            lockfile = Path(created["lockfile_abs"])
+            raw_json = lockfile.read_text(encoding="utf-8")
+
+            # Lock JSON must store ONLY portable alias + sha256 + bytes (ZERO local/temp paths)
+            self.assertNotIn(str(ext_tmp), raw_json)
+            self.assertNotIn(str(ext_file), raw_json)
+            self.assertNotIn("external_oracle.py", raw_json)
+            payload = json.loads(raw_json)
+            self.assertEqual(len(payload["sidecars"]), 1)
+            self.assertEqual(payload["sidecars"][0]["alias"], "ext-oracle")
+            self.assertEqual(payload["sidecars"][0]["bytes"], len("SCORE = 42\n"))
+
+            # 1. Intact sidecar passes
+            ok_res = check_lock(lockfile, repo=self.repo, sidecars={"ext-oracle": ext_file})
+            self.assertTrue(ok_res["ok"])
+            self.assertIn("OK:", _render_lock_check_text(ok_res))
+
+            # 2. Unmapped sidecar fails cleanly with sidecar_unmapped
+            unmapped_res = check_lock(lockfile, repo=self.repo, sidecars=None)
+            self.assertFalse(unmapped_res["ok"])
+            self.assertEqual(unmapped_res["violations"][0]["reason"], "sidecar_unmapped")
+            unmapped_txt = _render_lock_check_text(unmapped_res)
+            self.assertIn("[sidecar_unmapped] sidecar:ext-oracle", unmapped_txt)
+
+            # 3. Modified sidecar fails cleanly with sidecar_modified
+            ext_file.write_text("SCORE = 999\n", encoding="utf-8")
+            mod_res = check_lock(lockfile, repo=self.repo, sidecars={"ext-oracle": ext_file})
+            self.assertFalse(mod_res["ok"])
+            self.assertEqual(mod_res["violations"][0]["reason"], "sidecar_modified")
+            mod_txt = _render_lock_check_text(mod_res)
+            self.assertIn("[sidecar_modified] sidecar:ext-oracle", mod_txt)
+
+            # 4. Missing sidecar file fails cleanly with sidecar_missing
+            ext_file.unlink()
+            miss_res = check_lock(lockfile, repo=self.repo, sidecars={"ext-oracle": ext_file})
+            self.assertFalse(miss_res["ok"])
+            self.assertEqual(miss_res["violations"][0]["reason"], "sidecar_missing")
+            miss_txt = _render_lock_check_text(miss_res)
+            self.assertIn("[sidecar_missing] sidecar:ext-oracle", miss_txt)
+
+            # 5. Live CLI subprocess round-trip with repeatable --sidecar ALIAS=PATH
+            ext_file.write_text("SCORE = 77\n", encoding="utf-8")
+            cli_create = run_mallet(
+                "verify-lock", "create", "--run-id", "sidecar-cli-1", "bench/verifier.sh",
+                "--sidecar", f"cli-oracle={ext_file}",
+                "--repo", str(self.repo), "--format", "json",
+            )
+            self.assertEqual(cli_create.returncode, 0)
+            cli_lock = Path(json.loads(cli_create.stdout)["lockfile_abs"])
+            self.assertNotIn(str(ext_tmp), cli_lock.read_text(encoding="utf-8"))
+            cli_ok = run_mallet(
+                "verify-lock", "check", str(cli_lock),
+                "--sidecar", f"cli-oracle={ext_file}",
+                "--repo", str(self.repo), "--format", "text",
+            )
+            self.assertEqual(cli_ok.returncode, 0)
+            self.assertIn("OK:", cli_ok.stdout)
+            cli_unmapped = run_mallet(
+                "verify-lock", "check", str(cli_lock),
+                "--repo", str(self.repo), "--format", "text", check=False,
+            )
+            self.assertEqual(cli_unmapped.returncode, 2)
+            self.assertIn("[sidecar_unmapped] sidecar:cli-oracle", cli_unmapped.stdout)
+
 
 class TestIssueValidator(unittest.TestCase):
     def setUp(self) -> None:

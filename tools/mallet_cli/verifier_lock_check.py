@@ -213,6 +213,7 @@ def check_lock(
     lockfile: Path,
     repo: Path | None = None,
     allow_missing_baseline: bool = False,
+    sidecars: dict[str, Path] | None = None,
 ) -> dict[str, Any]:
     lock_path = lockfile.resolve()
     if not lock_path.is_file():
@@ -401,6 +402,54 @@ def check_lock(
                         "reason": "env_changed",
                         "expected": expected_val,
                         "actual": actual_val,
+                    }
+                )
+
+    # 4. Check declared portable sidecar hashes (alias -> external path)
+    declared_sidecars = payload.get("sidecars")
+    if isinstance(declared_sidecars, list) and declared_sidecars:
+        sidecar_map = {str(k): Path(v) for k, v in (sidecars or {}).items()}
+        for sc in declared_sidecars:
+            if not isinstance(sc, dict):
+                continue
+            alias = str(sc.get("alias") or "").strip()
+            expected_sha = sc.get("sha256")
+            if not alias:
+                continue
+            if alias not in sidecar_map:
+                violations.append(
+                    {
+                        "path": f"sidecar:{alias}",
+                        "alias": alias,
+                        "reason": "sidecar_unmapped",
+                        "expected_sha256": expected_sha,
+                        "actual_sha256": None,
+                    }
+                )
+                continue
+            sc_path = sidecar_map[alias].expanduser().resolve()
+            if not sc_path.is_file():
+                violations.append(
+                    {
+                        "path": f"sidecar:{alias}",
+                        "alias": alias,
+                        "reason": "sidecar_missing",
+                        "expected_sha256": expected_sha,
+                        "actual_sha256": None,
+                    }
+                )
+                continue
+            actual_sha, actual_size = sha256_file(sc_path)
+            if actual_sha != expected_sha:
+                violations.append(
+                    {
+                        "path": f"sidecar:{alias}",
+                        "alias": alias,
+                        "reason": "sidecar_modified",
+                        "expected_sha256": expected_sha,
+                        "actual_sha256": actual_sha,
+                        "expected_bytes": sc.get("bytes"),
+                        "actual_bytes": actual_size,
                     }
                 )
 

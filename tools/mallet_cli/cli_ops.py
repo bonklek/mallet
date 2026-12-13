@@ -53,7 +53,14 @@ from .issue_validator import (
     release_issue,
     validate_issue,
 )
-from .verifier_guard import check_all_locks, check_lock, compare_benchmarks, create_lock, run_locked_verifier
+from .verifier_guard import (
+    check_all_locks,
+    check_lock,
+    compare_benchmarks,
+    create_lock,
+    parse_sidecar_specs,
+    run_locked_verifier,
+)
 
 
 def _emit(data: dict[str, Any], fmt: str, text_renderer: Any) -> None:
@@ -84,16 +91,23 @@ def dispatch_ops_command(args: argparse.Namespace, state_dir: Path | None = None
                 create_lock_kwargs["allow_extra_args"] = True
             if args.allowed_arg_prefixes:
                 create_lock_kwargs["allowed_arg_prefixes"] = args.allowed_arg_prefixes
+            raw_sidecars = getattr(args, "sidecars", None)
+            if raw_sidecars:
+                create_lock_kwargs["sidecars"] = parse_sidecar_specs(raw_sidecars)
             res = create_lock(**create_lock_kwargs)
             _emit(res, args.format, _render_lock_create_text)
             return 0
 
         if args.lock_cmd == "check":
-            res = check_lock(
-                lockfile=args.lockfile,
-                repo=args.repo,
-                allow_missing_baseline=args.allow_missing_baseline,
-            )
+            raw_sidecars = getattr(args, "sidecars", None)
+            check_kwargs: dict[str, Any] = {
+                "lockfile": args.lockfile,
+                "repo": args.repo,
+                "allow_missing_baseline": args.allow_missing_baseline,
+            }
+            if raw_sidecars:
+                check_kwargs["sidecars"] = parse_sidecar_specs(raw_sidecars)
+            res = check_lock(**check_kwargs)
             _emit(res, args.format, _render_lock_check_text)
             return 0 if res["ok"] else 2
 

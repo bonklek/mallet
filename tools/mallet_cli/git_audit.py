@@ -124,18 +124,39 @@ def init_repo(
     return res
 
 
+def _normalize_flow(flow: str | None) -> str | None:
+    if flow is None:
+        return None
+    if not isinstance(flow, str):
+        raise ValueError(f"flow must be a string or None, got {flow!r}")
+    clean = flow.strip()
+    return clean if clean else None
+
+
+def _manifest_matches_flow(manifest_doc: dict[str, Any], target_flow: str | None) -> bool:
+    raw = manifest_doc.get("flow")
+    mflow = raw.strip() if isinstance(raw, str) and raw.strip() else None
+    if mflow is None:
+        return True
+    if target_flow is None:
+        return False
+    return mflow == target_flow
+
+
 def collect_audit_history(
     repo: Path,
     lens: str,
     notes_ref: str | None = None,
     state_dir: Path | None = None,
     history_depth: int = 200,
+    flow: str | None = None,
 ) -> tuple[dict[str, dict[str, Any]], dict[str, list[dict[str, Any]]], list[dict[str, Any]]]:
-    """Return (latest_audit_by_path, audits_by_blob, prior_runs) for the given lens."""
+    """Return (latest_audit_by_path, audits_by_blob, prior_runs) for the given lens and optional flow."""
     resolved_state = resolve_state_dir(repo, state_dir)
     cfg = load_config(repo, state_dir=resolved_state)
     resolved_notes_ref = notes_ref or cfg.get("notes_ref", DEFAULT_NOTES_REF)
     target_lens = lens.strip().lower()
+    target_flow = _normalize_flow(flow)
 
     audited_by_path: dict[str, dict[str, Any]] = {}
     audited_by_blob: dict[str, list[dict[str, Any]]] = {}
@@ -152,6 +173,8 @@ def collect_audit_history(
         source: str,
         default_lv: int = 1,
     ) -> None:
+        if not _manifest_matches_flow(manifest_doc, target_flow):
+            return
         _record_audit_entries(
             audited_by_path,
             audited_by_blob,
@@ -168,6 +191,8 @@ def collect_audit_history(
 
     # 1. Tree-state-first discovery (HEAD/.mallet/audits/*.json & state_dir/audits/*.json)
     for mpath, manifest, source in _collect_tree_state_manifests(repo, target_lens, resolved_state):
+        if not _manifest_matches_flow(manifest, target_flow):
+            continue
         mfiles = _extract_manifest_files(manifest)
         run_id = manifest.get("run_id")
         if isinstance(run_id, str) and run_id:
@@ -224,11 +249,13 @@ def scan_repo(
     precomputed_blobs: dict[str, str] | None = None,
     precomputed_churn: dict[str, int] | None = None,
     snapshot: str | None = None,
+    flow: str | None = None,
 ) -> dict[str, Any]:
     root = resolve_repo_root(repo, require_git=True)
     resolved_state = resolve_state_dir(root, state_dir)
     cfg = load_config(root, state_dir=resolved_state)
     resolved_snapshot = resolve_snapshot(snapshot, cfg)
+    target_flow = _normalize_flow(flow)
     patterns = load_ignore_patterns(root, state_dir=resolved_state)
     priority_paths = [str(p) for p in cfg.get("priority_paths", []) if p]
     contract_rules = _applicable_contract_rules(cfg, lens)
@@ -246,7 +273,7 @@ def scan_repo(
     churn_map = precomputed_churn if precomputed_churn is not None else compute_git_churn_90d(root)
 
     audited_by_path, audited_by_blob, prior_runs = collect_audit_history(
-        root, lens=lens, state_dir=resolved_state, history_depth=history_depth
+        root, lens=lens, state_dir=resolved_state, history_depth=history_depth, flow=target_flow
     )
 
     scoped_paths = [p for p in (paths or []) if p.strip()]
@@ -367,6 +394,7 @@ def scan_repo(
         "repo": str(root),
         "state_dir": str(resolved_state),
         "lens": lens,
+        "flow": target_flow,
         "snapshot": resolved_snapshot,
         "min_lens_version": min_lens_version,
         "path_filters": scoped_paths,
@@ -403,11 +431,16 @@ def record_audit(
     scope_type: str = "file",
     state_dir: Path | None = None,
     snapshot: str | None = None,
+    flow: str | None = None,
 ) -> dict[str, Any]:
     if mode not in ("pr", "issue", "hybrid", "note"):
         raise ValueError(f"Unsupported mode: {mode!r}. Expected one of pr, issue, hybrid, note.")
-    if scope_type not in ("file", "subsystem"):
-        raise ValueError(f"Unsupported scope_type: {scope_type!r}. Expected 'file' or 'subsystem'.")
+    clean_flow = _normalize_flow(flow)
+    effective_scope_type = "flow" if (clean_flow is not None and scope_type == "file") else scope_type
+    if effective_scope_type not in ("file", "subsystem", "flow"):
+        raise ValueError(
+            f"Unsupported scope_type: {effective_scope_type!r}. Expected 'file', 'subsystem', or 'flow'."
+        )
     if lens_version < 1:
         raise ValueError("lens_version must be >= 1.")
     if not files:
@@ -446,13 +479,15 @@ def record_audit(
         "run_id": resolved_run_id,
         "lens": lens,
         "lens_version": lens_version,
-        "scope_type": scope_type,
+        "scope_type": effective_scope_type,
         "mode": mode,
         "snapshot": resolved_snapshot,
         "created_at": utc_now_iso(),
         "head_commit": head_commit,
         "files": dict(sorted(file_blobs.items())),
     }
+    if clean_flow is not None:
+        manifest["flow"] = clean_flow
     if contract_blobs:
         manifest["contract_blobs"] = dict(sorted(contract_blobs.items()))
     if scope:
@@ -479,7 +514,8 @@ def record_audit(
         "run_id": resolved_run_id,
         "lens": lens,
         "lens_version": lens_version,
-        "scope_type": scope_type,
+        "scope_type": effective_scope_type,
+        "flow": clean_flow,
         "mode": mode,
         "snapshot": resolved_snapshot,
         "manifest_path": manifest_ref,
@@ -489,4 +525,39 @@ def record_audit(
         "contract_blobs": contract_blobs,
         "trailers": dict(trailers),
         "trailers_text": trailers_text,
+    }
+
+
+record_audit_manifest = record_audit
+scan_uncovered_files = scan_repo
+
+
+def collect_audit_status(
+    repo: Path | None,
+    *,
+    lens: str,
+    flow: str | None = None,
+    state_dir: Path | None = None,
+    snapshot: str | None = None,
+    min_lens_version: int = 1,
+) -> dict[str, Any]:
+    """Return flow-aware audit coverage summary for a lens."""
+    scan = scan_repo(
+        repo=repo,
+        lens=lens,
+        include_up_to_date=True,
+        min_lens_version=min_lens_version,
+        state_dir=state_dir,
+        history_depth=0,
+        snapshot=snapshot,
+        flow=flow,
+    )
+    return {
+        "repo": scan["repo"],
+        "lens": lens,
+        "flow": scan["flow"],
+        "snapshot": scan["snapshot"],
+        "summary": scan["summary"],
+        "up_to_date_files": [item["path"] for item in scan.get("up_to_date_files", [])],
+        "actionable_files": [item["path"] for item in scan.get("files", [])],
     }
