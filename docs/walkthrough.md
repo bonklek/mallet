@@ -4,6 +4,27 @@ Two copy-pasteable, zero-pollution (`--state-dir`) walkthroughs showing how an a
 
 > **Tip**: Both walkthroughs use `--state-dir /tmp/mallet-state` so the target repository's `git status --porcelain` stays completely clean. Remove `--state-dir` if you prefer committing `.mallet/` in-tree.
 
+## Visual Overview: Two Zero-Pollution Loops
+
+```mermaid
+flowchart LR
+    INIT["init + doctor + status"] --> NEXT["mallet next"]
+    NEXT -->|"Exhaustible Lens"| SCAN["scan unaudited files"]
+    SCAN --> REPRO["repro test + fix"]
+    REPRO --> AUDIT["record-audit + Mallet-* trailers"]
+    AUDIT -->|"unchanged files skipped"| NEXT
+
+    NEXT -->|"Metric Grinder"| LOCK["verify-lock create + experiment init"]
+    LOCK --> PATCH["one bounded hypothesis patch"]
+    PATCH --> GATE["verify-lock check + compare"]
+    GATE -->|"IMPROVED"| KEEP["commit + experiment record keep"]
+    GATE -->|"NOISE / LOSS"| REVERT["revert + log dead_ends"]
+    KEEP --> LOCK
+    REVERT --> LOCK
+```
+
+Walkthrough 1 follows the top **Exhaustible Lens Audit Loop**, while Walkthrough 2 follows the bottom **Continuous Metric Grinder** loop with a locked verifier.
+
 ---
 
 ## Walkthrough 1: Exhaustible Lens Cycle (`bug-audit`)

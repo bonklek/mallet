@@ -2,6 +2,18 @@
 
 Standard autonomous loops optimize **first-order quality** ($dQ/dt$): fixing one bug, speeding up one query, or proving one lemma. Without periodic **second-order meta-hillclimbing** ($d^2Q/dt^2$) — upgrading the verification harness, feedback-loop speed, procedural skill library, and repository memory — improvement velocity flattens into diminishing returns.
 
+```mermaid
+flowchart LR
+    CODE["Target Codebase & Verified Wins"] --> TELEM["Telemetry + Wright's Law OLS"]
+    TELEM --> SCURVE["S-Curve Phase Classifier"]
+    SCURVE --> ALLOC["3-Axis Portfolio Allocator"]
+    ALLOC -->|"Exploit / Explore"| CODE
+    ALLOC -->|"Compound / S-Curve Jump"| SUB["AST Graph + Playbooks + GEPA Evolve"]
+    SUB -->|"Faster loops & stronger oracles"| CODE
+```
+
+Each cycle turns empirical commit and telemetry signals into an S-curve classification, dynamically shifting effort between exploitation, greenfield exploration, and compounding substrate upgrades.
+
 ---
 
 ## Core Mechanism & Mental Model
