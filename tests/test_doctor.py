@@ -280,6 +280,76 @@ class TestDoctor(unittest.TestCase):
             self.assertEqual(len(d_tamp["broken_locks"]), 1)
             self.assertFalse({c["name"]: c for c in d_tamp["checks"]}["active_locks"]["ok"])
 
+    def test_doctor_playbooks_check_valid_and_corrupt(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            state = Path(tmp) / "state"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
+            (repo / "app.py").write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "app.py"], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "init"], check=True)
+            run_mallet("init", "--repo", str(repo), "--state-dir", str(state))
+
+            # 1. Empty playbooks -> passes with 0 playbook(s)
+            d0 = json.loads(
+                run_mallet("doctor", "--repo", str(repo), "--state-dir", str(state), "--format", "json").stdout
+            )
+            self.assertTrue(d0["ok"])
+            pb0 = {c["name"]: c for c in d0["checks"]}["playbooks"]
+            self.assertTrue(pb0["ok"])
+            self.assertEqual(pb0["detail"], "0 playbook(s)")
+
+            # 2. Valid active + retired playbooks -> passes with counts
+            pb_dir = state / "playbooks"
+            pb_dir.mkdir(parents=True, exist_ok=True)
+            (pb_dir / "check-a.json").write_text(
+                json.dumps({"playbook_id": "check-a", "command": "python3 -V", "status": "active"}),
+                encoding="utf-8",
+            )
+            (pb_dir / "old-b.json").write_text(
+                json.dumps({"playbook_id": "old-b", "command": "echo old", "status": "retired"}),
+                encoding="utf-8",
+            )
+            d1 = json.loads(
+                run_mallet("doctor", "--repo", str(repo), "--state-dir", str(state), "--format", "json").stdout
+            )
+            self.assertTrue(d1["ok"], d1)
+            pb1 = {c["name"]: c for c in d1["checks"]}["playbooks"]
+            self.assertTrue(pb1["ok"])
+            self.assertIn("1 active, 1 retired playbook(s)", pb1["detail"])
+
+            # 3. Missing required field (`command`) -> fails doctor cleanly
+            (pb_dir / "missing-cmd.json").write_text(
+                json.dumps({"playbook_id": "missing-cmd", "status": "active"}),
+                encoding="utf-8",
+            )
+            bad_missing = run_mallet(
+                "doctor", "--repo", str(repo), "--state-dir", str(state), "--format", "json", check=False
+            )
+            self.assertEqual(bad_missing.returncode, 1)
+            d_miss = json.loads(bad_missing.stdout)
+            self.assertFalse(d_miss["ok"])
+            pb_miss = {c["name"]: c for c in d_miss["checks"]}["playbooks"]
+            self.assertFalse(pb_miss["ok"])
+            self.assertIn("missing-cmd.json", pb_miss["detail"])
+            self.assertIn("command", pb_miss["detail"])
+
+            # 4. Malformed JSON playbook -> fails doctor cleanly
+            (pb_dir / "missing-cmd.json").unlink()
+            (pb_dir / "broken.json").write_text("{not valid json", encoding="utf-8")
+            bad_json = run_mallet(
+                "doctor", "--repo", str(repo), "--state-dir", str(state), "--format", "json", check=False
+            )
+            self.assertEqual(bad_json.returncode, 1)
+            d_bad = json.loads(bad_json.stdout)
+            self.assertFalse(d_bad["ok"])
+            pb_bad = {c["name"]: c for c in d_bad["checks"]}["playbooks"]
+            self.assertFalse(pb_bad["ok"])
+            self.assertIn("broken.json", pb_bad["detail"])
+
 
 if __name__ == "__main__":
     unittest.main()

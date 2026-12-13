@@ -351,6 +351,58 @@ def run_doctor(
         }
     )
 
+    # 6b. Executable procedural playbooks integrity check
+    playbooks_dir = resolved_state / "playbooks"
+    pb_files = sorted(playbooks_dir.glob("*.json")) if playbooks_dir.is_dir() else []
+    if not pb_files:
+        checks.append(
+            {
+                "name": "playbooks",
+                "ok": True,
+                "detail": "0 playbook(s)",
+            }
+        )
+    else:
+        pb_errors: list[str] = []
+        pb_active = 0
+        pb_retired = 0
+        for pf in pb_files:
+            try:
+                raw_pb = json.loads(pf.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                pb_errors.append(f"{pf.name}: invalid JSON ({exc})")
+                continue
+            if not isinstance(raw_pb, dict):
+                pb_errors.append(f"{pf.name}: expected JSON object")
+                continue
+            missing_fields = [
+                fld
+                for fld in ("playbook_id", "command")
+                if not isinstance(raw_pb.get(fld), str) or not str(raw_pb.get(fld)).strip()
+            ]
+            if missing_fields:
+                missing_str = ", ".join(missing_fields)
+                pb_errors.append(f"{pf.name}: missing required field(s): {missing_str}")
+                continue
+            if str(raw_pb.get("status", "active")).strip().lower() == "retired":
+                pb_retired += 1
+            else:
+                pb_active += 1
+        pb_ok = len(pb_errors) == 0
+        if not pb_ok:
+            overall_ok = False
+        checks.append(
+            {
+                "name": "playbooks",
+                "ok": pb_ok,
+                "detail": (
+                    f"{pb_active} active, {pb_retired} retired playbook(s)"
+                    if pb_ok
+                    else "; ".join(pb_errors)
+                ),
+            }
+        )
+
     # 7. Optional toolchains (informational)
     toolchains = {tool: (shutil.which(tool) is not None) for tool in OPTIONAL_TOOLCHAINS}
 
