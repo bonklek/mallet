@@ -507,6 +507,11 @@ def build_parser() -> argparse.ArgumentParser:
         owner_help="Limit strategic dossier to files owned by a CODEOWNERS handle (e.g. @org/team, repeatable).",
     )
     p_auto.add_argument("--max-areas", type=int, default=5, help="Maximum candidate strategic AREAS to return (default: 5).")
+    p_auto.add_argument(
+        "--separate-test-coupling",
+        action="store_true",
+        help="Split source+test co-change pairs into test_cochange_pairs so normal test maintenance does not trigger area-cochange-coupling.",
+    )
     _add_ambition_args(
         p_auto,
         ambition_help="Override ambition tier for AREA filtering (conservative|standard|high|moonshot).",

@@ -303,6 +303,74 @@ class TestAutocritiqueMonorepo(unittest.TestCase):
             self.assertEqual(head_dossier2["stack"]["local_ci_entrypoints"], ["tools/ci/one.py"])
             self.assertEqual(wt_dossier2["stack"]["local_ci_entrypoints"], [])
 
+    def test_separate_test_coupling_splits_source_test_pairs_without_dropping_inventory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo_coupling"
+            state = Path(tmp) / "state_coupling"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
+
+            (repo / "pkg" / "src").mkdir(parents=True)
+            (repo / "pkg" / "test").mkdir(parents=True)
+            for rev in range(7):
+                (repo / "pkg" / "src" / "value.ts").write_text(
+                    f"export const value = {rev};\n", encoding="utf-8"
+                )
+                (repo / "pkg" / "test" / "value.test.ts").write_text(
+                    f"import {{ value }} from '../src/value';\nconsole.assert(value === {rev});\n",
+                    encoding="utf-8",
+                )
+                subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+                subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", f"rev {rev}"], check=True)
+
+            common = ["--repo", str(repo), "--state-dir", str(state), "--format", "json"]
+            run_mallet("init", *common)
+
+            # Default mode preserves existing behavior: pair scored in cochange_pairs & emits area-cochange-coupling
+            default_dossier = json.loads(run_mallet("autocritique", *common).stdout)
+            self.assertFalse(default_dossier["separate_test_coupling"])
+            self.assertEqual(default_dossier["summary"]["total_files"], 2)
+            self.assertEqual(default_dossier["test_cochange_pairs"], [])
+            self.assertEqual(len(default_dossier["cochange_pairs"]), 1)
+            self.assertEqual(
+                {default_dossier["cochange_pairs"][0]["file_a"], default_dossier["cochange_pairs"][0]["file_b"]},
+                {"pkg/src/value.ts", "pkg/test/value.test.ts"},
+            )
+            self.assertEqual(default_dossier["cochange_pairs"][0]["shared_commits"], 7)
+            default_area_ids = {a["area_id"] for a in default_dossier["candidate_areas"]}
+            self.assertIn("area-cochange-coupling", default_area_ids)
+
+            # Opt-in --separate-test-coupling moves pair to test_cochange_pairs and avoids false-positive AREA
+            sep_dossier = json.loads(
+                run_mallet("autocritique", "--separate-test-coupling", *common).stdout
+            )
+            self.assertTrue(sep_dossier["separate_test_coupling"])
+            self.assertEqual(sep_dossier["summary"]["total_files"], 2)
+            self.assertEqual(sep_dossier["summary"]["coupled_pair_count"], 0)
+            self.assertEqual(sep_dossier["summary"]["test_coupled_pair_count"], 1)
+            self.assertEqual(sep_dossier["cochange_pairs"], [])
+            self.assertEqual(sep_dossier["cochange_clusters"], [])
+            self.assertEqual(len(sep_dossier["test_cochange_pairs"]), 1)
+            self.assertEqual(
+                {sep_dossier["test_cochange_pairs"][0]["file_a"], sep_dossier["test_cochange_pairs"][0]["file_b"]},
+                {"pkg/src/value.ts", "pkg/test/value.test.ts"},
+            )
+            sep_area_ids = {a["area_id"] for a in sep_dossier["candidate_areas"]}
+            self.assertNotIn("area-cochange-coupling", sep_area_ids)
+
+            # Text renderer displays separated source-test pairs cleanly
+            txt = run_mallet(
+                "autocritique",
+                "--separate-test-coupling",
+                "--repo", str(repo),
+                "--state-dir", str(state),
+                "--format", "text",
+            ).stdout
+            self.assertIn("Source-Test Co-Change Pairs (separated):", txt)
+            self.assertIn("pkg/src/value.ts <-> pkg/test/value.test.ts", txt)
+
 
 if __name__ == "__main__":
     unittest.main()
