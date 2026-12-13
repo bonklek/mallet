@@ -66,4 +66,5 @@ Use this file as a **routing table**. Do not load every skill or doc upfront; re
   - [`docs/learnings/expanded-domains.md`](docs/learnings/expanded-domains.md)
   - [`docs/learnings/ci-optimization.md`](docs/learnings/ci-optimization.md)
   - [`docs/learnings/prose-and-loc-hillclimbing.md`](docs/learnings/prose-and-loc-hillclimbing.md)
+  - [`docs/learnings/exemplar-driven-critique.md`](docs/learnings/exemplar-driven-critique.md)
   - [`docs/learnings/self-dogfooding-report.md`](docs/learnings/self-dogfooding-report.md)

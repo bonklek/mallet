@@ -491,6 +491,18 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "mallet_resources_match",
+        "description": "Detect repository features and rank matching cross-domain exemplar resource packs and critique rubrics.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "repo": _REPO_PROP,
+                "state_dir": _STATE_DIR_PROP,
+            },
+        },
+    },
 ]
 
 
@@ -804,6 +816,15 @@ def _dispatch_mallet_meta_allocate(args: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def _dispatch_mallet_resources_match(args: dict[str, Any]) -> dict[str, Any]:
+    from .resources import match_repo_resources
+
+    return match_repo_resources(
+        repo=_opt_path(args, "repo"),
+        state_dir=_opt_path(args, "state_dir"),
+    )
+
+
 _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_next": _dispatch_mallet_next,
     "mallet_autocritique": _dispatch_mallet_autocritique,
@@ -825,6 +846,7 @@ _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_verify_changed": _dispatch_mallet_verify_changed,
     "mallet_evolve_frontier": _dispatch_mallet_evolve_frontier,
     "mallet_meta_allocate": _dispatch_mallet_meta_allocate,
+    "mallet_resources_match": _dispatch_mallet_resources_match,
 }
 
 _TOOL_ALLOWED_KEYS: dict[str, frozenset[str]] = {
