@@ -170,6 +170,18 @@ def _normalize_scope_path(raw: str) -> str:
     return s.rstrip("/")
 
 
+def _is_unsafe_scope_path(raw: str) -> bool:
+    """Return True if a scope path is absolute, contains NUL bytes, or uses '..' traversal."""
+    s = raw.strip().strip("`\"'")
+    if not s or "\x00" in s:
+        return True
+    norm = s.replace("\\", "/")
+    if norm.startswith("/") or (len(norm) >= 2 and norm[1] == ":"):
+        return True
+    parts = [p for p in norm.split("/") if p]
+    return any(p == ".." for p in parts)
+
+
 def _extract_scope_files(value: Any) -> set[str]:
     items: list[str] = []
     if isinstance(value, str):
@@ -190,7 +202,10 @@ def _extract_scope_files(value: Any) -> set[str]:
 
 
 def parse_issue_file(path: Path) -> tuple[str, dict[str, Any]]:
-    raw = path.read_text(encoding="utf-8")
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"Issue file is not valid UTF-8: {path}") from exc
     stripped = raw.lstrip()
     if path.suffix.lower() == ".json" or stripped.startswith("{"):
         data = json.loads(raw)
@@ -309,7 +324,10 @@ def _parse_iso_utc(raw: str | None) -> dt.datetime | None:
 
 def _read_claim_and_scope(target: Path) -> tuple[str, Any, dict[str, Any] | None, set[str]]:
     """Return (fmt, raw_obj_or_text, existing_claim, scope_files) for JSON or Markdown issue."""
-    raw = target.read_text(encoding="utf-8")
+    try:
+        raw = target.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"Issue file is not valid UTF-8: {target}") from exc
     stripped = raw.lstrip()
     if target.suffix.lower() == ".json" or stripped.startswith("{"):
         data = json.loads(raw)
