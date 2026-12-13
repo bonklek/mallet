@@ -728,4 +728,51 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_common_state_args(p_graph_ctx)
 
+    # mallet playbook
+    p_pb = subparsers.add_parser(
+        "playbook",
+        help="Manage executable procedural playbooks, self-tests, GSE pruning, and regex oracles.",
+    )
+    pb_sub = p_pb.add_subparsers(dest="playbook_cmd", required=True)
+
+    p_pb_add = pb_sub.add_parser("add", help="Register an executable procedural playbook.")
+    p_pb_add.add_argument("--id", "--playbook-id", dest="playbook_id", required=True, help="Playbook slug ID.")
+    p_pb_add.add_argument("--title", required=True, help="Concise playbook title.")
+    p_pb_add.add_argument("--command", dest="playbook_command", required=True, help="Shell command executed by this playbook.")
+    p_pb_add.add_argument("--applies-to", nargs="+", default=None, help="File glob(s) this playbook applies to.")
+    p_pb_add.add_argument("--composes", nargs="+", default=None, help="Prerequisite playbook ID(s) to verify first.")
+    p_pb_add.add_argument("--description", default="", help="Optional playbook description.")
+    p_pb_add.add_argument("--self-test-cmd", default=None, help="Optional verification self-test command.")
+    _add_common_state_args(p_pb_add)
+
+    p_pb_ls = pb_sub.add_parser("list", help="List registered procedural playbooks.")
+    p_pb_ls.add_argument("--status", choices=("active", "retired"), default=None, help="Optional status filter.")
+    p_pb_ls.add_argument("--path", default=None, help="Optional repo-relative path to match against applies_to.")
+    _add_common_state_args(p_pb_ls)
+
+    p_pb_run = pb_sub.add_parser("run", help="Execute a playbook and record pass/fail telemetry.")
+    p_pb_run.add_argument("--id", "--playbook-id", dest="playbook_id", required=True, help="Playbook slug ID.")
+    p_pb_run.add_argument("--timeout", type=int, default=120, help="Command timeout in seconds (default: 120).")
+    _add_common_state_args(p_pb_run)
+
+    p_pb_ver = pb_sub.add_parser("verify", help="Verify one or all active playbooks (resolving composes[]).")
+    p_pb_ver.add_argument("--id", "--playbook-id", dest="playbook_id", default=None, help="Optional playbook ID.")
+    p_pb_ver.add_argument("--timeout", type=int, default=120, help="Per-playbook timeout in seconds (default: 120).")
+    _add_common_state_args(p_pb_ver)
+
+    p_pb_prune = pb_sub.add_parser("prune", help="Identify or retire high-failure, duplicate, or stale playbooks.")
+    p_pb_prune.add_argument("--max-failure-rate", type=float, default=0.5, help="Failure-rate threshold (default: 0.5).")
+    p_pb_prune.add_argument("--min-uses", type=int, default=3, help="Minimum uses before failure-rate pruning (default: 3).")
+    p_pb_prune.add_argument("--stale-days", type=int, default=90, help="Unused age threshold in days (default: 90).")
+    p_pb_prune.add_argument("--apply", action="store_true", default=False, help="Retire flagged playbooks (default: dry-run).")
+    _add_common_state_args(p_pb_prune)
+
+    p_pb_ora = pb_sub.add_parser("scaffold-oracle", help="Generate a zero-dep Python regex oracle and register it.")
+    p_pb_ora.add_argument("--id", "--oracle-id", dest="oracle_id", required=True, help="Oracle playbook slug ID.")
+    p_pb_ora.add_argument("--title", required=True, help="Concise oracle title.")
+    p_pb_ora.add_argument("--pattern", required=True, help="Forbidden regex pattern to flag.")
+    p_pb_ora.add_argument("--applies-to", nargs="+", required=True, help="File glob(s) scanned by this oracle.")
+    p_pb_ora.add_argument("--message", default="", help="Optional remediation message.")
+    _add_common_state_args(p_pb_ora)
+
     return parser

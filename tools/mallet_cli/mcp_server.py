@@ -403,6 +403,23 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "mallet_playbook_verify",
+        "description": "Verify one or all active procedural playbooks and their composed prerequisites.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "repo": _REPO_PROP,
+                "state_dir": _STATE_DIR_PROP,
+                "playbook_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Optional specific playbook ID to verify (defaults to all active playbooks).",
+                },
+            },
+        },
+    },
 ]
 
 
@@ -669,6 +686,16 @@ def _dispatch_mallet_graph_context(args: dict[str, Any]) -> dict[str, Any]:
     return pack_graph_context(**kwargs)
 
 
+def _dispatch_mallet_playbook_verify(args: dict[str, Any]) -> dict[str, Any]:
+    from .playbooks import verify_playbooks
+
+    return verify_playbooks(
+        repo=_opt_path(args, "repo"),
+        playbook_id=_opt_str(args, "playbook_id"),
+        state_dir=_opt_path(args, "state_dir"),
+    )
+
+
 _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_next": _dispatch_mallet_next,
     "mallet_autocritique": _dispatch_mallet_autocritique,
@@ -686,6 +713,7 @@ _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_meta_compare": _dispatch_mallet_meta_compare,
     "mallet_graph_impact": _dispatch_mallet_graph_impact,
     "mallet_graph_context": _dispatch_mallet_graph_context,
+    "mallet_playbook_verify": _dispatch_mallet_playbook_verify,
 }
 
 _TOOL_ALLOWED_KEYS: dict[str, frozenset[str]] = {
