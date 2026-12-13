@@ -118,6 +118,22 @@ class TestResourceToolkit(unittest.TestCase):
         self.assertIn("security-and-auth", ids)
         self.assertIn("compilers-and-parsers", ids)
 
+    def test_all_recommended_skills_resolve_to_existing_skill_files(self) -> None:
+        packs = list_resource_packs()
+        self.assertEqual(len(packs), 8)
+        by_id = {p["pack_id"]: p for p in packs}
+        self.assertIn("mallet-readme-explainer", by_id["readme-and-docs"]["recommended_skills"])
+        for pid in ("math-and-algorithms", "architecture-and-services", "compilers-and-parsers"):
+            self.assertIn("mallet-visual-explainer", by_id[pid]["recommended_skills"])
+
+        for pack in packs:
+            for skill in pack["recommended_skills"]:
+                skill_path = REPO_ROOT / "skills" / skill / "SKILL.md"
+                self.assertTrue(
+                    skill_path.is_file(),
+                    f"Pack '{pack['pack_id']}' references missing skill file: {skill_path}",
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

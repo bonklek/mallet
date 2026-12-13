@@ -49,7 +49,7 @@
           "fail_anchor": "Bloated speculative prose or stale flags that fail when executed."
         }
       ],
-      "recommended_skills": ["mallet-prose-audit"],
+      "recommended_skills": ["mallet-readme-explainer", "mallet-prose-audit"],
       "research_queries": ["diataxis", "visual-first pedagogy", "rubric-anchored self-refine"]
     },
     {
@@ -95,7 +95,7 @@
           "fail_anchor": "Hand-waved performance claims with untested boundary cases (empty, zero, NaN, overflow)."
         }
       ],
-      "recommended_skills": ["mallet-math-proof", "mallet-formal-verify", "mallet-metric-grind", "mallet-fuzz-pbt"],
+      "recommended_skills": ["mallet-visual-explainer", "mallet-math-proof", "mallet-formal-verify", "mallet-metric-grind", "mallet-fuzz-pbt"],
       "research_queries": ["visual-first pedagogy", "3blue1brown", "distill"]
     },
     {
@@ -259,7 +259,7 @@
           "fail_anchor": "Partial non-atomic state writes, unbounded hangs, or silent swallowed exceptions."
         }
       ],
-      "recommended_skills": ["mallet-architecture", "mallet-reliability", "mallet-loc-reduction"],
+      "recommended_skills": ["mallet-visual-explainer", "mallet-architecture", "mallet-reliability", "mallet-loc-reduction"],
       "research_queries": ["c4 model", "cross-domain engineering exemplars"]
     },
     {
@@ -341,7 +341,7 @@
           "fail_anchor": "Opaque 'syntax error' with no line/column context."
         }
       ],
-      "recommended_skills": ["mallet-fuzz-pbt", "mallet-formal-verify", "mallet-bug-audit"],
+      "recommended_skills": ["mallet-visual-explainer", "mallet-fuzz-pbt", "mallet-formal-verify", "mallet-bug-audit"],
       "research_queries": ["crafting interpreters", "cross-domain engineering exemplars"]
     }
   ]

@@ -113,6 +113,9 @@ When `compounding_ratio > 0` and no active campaign exists, `mallet next` checks
 ### Pareto Harness & Process Evolution
 `mallet evolve init|record|frontier|reflect|promote` tracks harness and workflow candidates on a 3D Pareto frontier (`quality`, `efficiency`, `safety`) guarded fail-closed by `mallet verify-lock`. GEPA-style trace reflection (`reflect`) clusters recurring failure tokens on the weakest axis before promoting non-dominated frontier winners.
 
+### Exemplar Resource Toolkit & Visual-First Skills
+`mallet resources list|match|show` matches repository signals to 8 curated domain exemplar packs in `resources/catalog.json` with anchored `pass_anchor` / `fail_anchor` rubrics. [`mallet-readme-explainer`](../skills/mallet-readme-explainer/SKILL.md) and [`mallet-visual-explainer`](../skills/mallet-visual-explainer/SKILL.md) pair these packs with visual-first Dual Coding and deterministic README/prose oracles.
+
 ### Closed-Loop 3-Axis Portfolio Controller & S-Curve Jump Protocol
 `mallet meta allocate` synthesizes Wright's Law slope, S-curve phase, episodic memory, active playbooks, and graph readiness into normalized `exploit_pct`, `explore_pct`, and `compound_pct` budgets. On `plateau_saturation` or `regressing` phases, it triggers an explicit 3-step S-curve jump protocol spanning greenfield discovery, Pareto reflection, and failure distillation.
 

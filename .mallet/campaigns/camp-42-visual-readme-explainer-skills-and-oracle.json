@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "campaign_id": "camp-42-visual-readme-explainer-skills-and-oracle",
+  "title": "Visual-First README & Technical Explainer Skills + Deterministic Visual Oracle (Campaign 42)",
+  "area": "Mallet has a prose-length oracle but no skills for visual-first READMEs or 3Blue1Brown/Distill-style technical explainers, and no deterministic oracle checking diagram presence, broken local assets, progressive disclosure, or quickstart placement.",
+  "north_star": "Ship skills/mallet-readme-explainer/SKILL.md, skills/mallet-visual-explainer/SKILL.md, deterministic templates/lenses/readme_visual_oracle.py + tests, and cross-link all recommended_skills in resources/catalog.json with a disk-existence parity test.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "prose-audit",
+    "architecture",
+    "reliability"
+  ],
+  "target_paths": [
+    "skills/mallet-readme-explainer/SKILL.md",
+    "skills/mallet-visual-explainer/SKILL.md",
+    "templates/lenses/readme_visual_oracle.py",
+    "resources/catalog.json"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Author skills/mallet-readme-explainer/SKILL.md & skills/mallet-visual-explainer/SKILL.md and register in AGENTS.md & docs/architecture.md (0 prose issues)",
+      "lens": "prose-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Authored skills/mallet-readme-explainer/SKILL.md & skills/mallet-visual-explainer/SKILL.md and registered in AGENTS.md & docs/architecture.md (0 prose issues across 175 sentences)",
+      "created_at": "2026-12-13T03:15:53Z",
+      "updated_at": "2026-12-13T03:18:41Z"
+    },
+    {
+      "index": 1,
+      "title": "Build deterministic templates/lenses/readme_visual_oracle.py + tests/test_readme_visual_oracle.py",
+      "lens": "reliability",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Built templates/lenses/readme_visual_oracle.py (5 visual/structural gates) + tests/test_readme_visual_oracle.py (4/4 OK)",
+      "created_at": "2026-12-13T03:15:53Z",
+      "updated_at": "2026-12-13T03:18:41Z"
+    },
+    {
+      "index": 2,
+      "title": "Link new visual/README skills into resources/catalog.json and add skill-existence parity test in tests/test_resources.py",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Linked new visual/README skills into resources/catalog.json and added disk-existence parity test in tests/test_resources.py (8/8 OK)",
+      "created_at": "2026-12-13T03:15:54Z",
+      "updated_at": "2026-12-13T03:18:41Z"
+    }
+  ],
+  "closed_at": "2026-12-13T03:18:41Z",
+  "close_reason": "All 3 milestones verified (48/48 test modules, 3/3 playbooks, strict locks, 59-doc prose gate)",
+  "created_at": "2026-12-13T03:15:53Z",
+  "updated_at": "2026-12-13T03:18:41Z"
+}

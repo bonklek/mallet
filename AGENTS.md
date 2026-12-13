@@ -41,6 +41,8 @@ Use this file as a **routing table**. Do not load every skill or doc upfront; re
 | Audit PII log/telemetry leaks, retention/deletion, and consent boundaries | [`skills/mallet-privacy-audit/SKILL.md`](skills/mallet-privacy-audit/SKILL.md) |
 | Speed up CI critical-path wall-clock time without dropping checks | [`skills/mallet-ci-perf/SKILL.md`](skills/mallet-ci-perf/SKILL.md) |
 | Audit and tighten prose, READMEs, specs, and agent instructions without losing meaning | [`skills/mallet-prose-audit/SKILL.md`](skills/mallet-prose-audit/SKILL.md) |
+| Craft visual-first READMEs with Diátaxis navigation and 3-minute quickstarts | [`skills/mallet-readme-explainer/SKILL.md`](skills/mallet-readme-explainer/SKILL.md) |
+| Explain complex algorithms, math, and architectures visually before formalism | [`skills/mallet-visual-explainer/SKILL.md`](skills/mallet-visual-explainer/SKILL.md) |
 | Cut dead code, duplicate abstractions, and monolith LOC without dropping tests | [`skills/mallet-loc-reduction/SKILL.md`](skills/mallet-loc-reduction/SKILL.md) |
 
 ## Deep Reference (Load Only When Needed)
