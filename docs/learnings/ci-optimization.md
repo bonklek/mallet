@@ -37,6 +37,9 @@ Slow CI pipelines compound across every developer and every autonomous agent tur
 3. **Locked Verifier + Experiment Ledger**:
    - Lock the CI verification harness / test-count oracle with `mallet verify-lock create --run-id <id> --allow-mutable ".github/workflows/**" --allow-mutable "Dockerfile" ...`. The optimizer cannot silently delete tests under `tests/` to make CI faster.
    - Track `ci_critical_path_seconds` (`direction: minimize`) and secondary `total_runner_minutes` across Ralph iterations via `mallet experiment init|record|status|close` and `mallet verify-lock compare` over paired runs (warm cache vs. warm cache, cold cache vs. cold cache).
+4. **Shift-Left Inner-Loop Profiling & Impact-Scoped Verification**:
+   - Run `mallet loop profile` to measure p50/p95 durations and pinpoint the dominant inner-loop bottleneck command.
+   - Run `mallet verify --changed` (or `run-mallet-loop.py --fast-verify`) to execute only graph-impacted tests, matching playbooks, and locks before full CI.
 
 ---
 
@@ -63,5 +66,7 @@ Slow CI pipelines compound across every developer and every autonomous agent tur
   - `mallet verify-lock compare --baseline base.json --candidate cand.json --min-runs 5 --min-effect-pct 5.0`
   - `mallet experiment init --run-id <id> --metric ci_critical_path_seconds --direction minimize`
   - `mallet experiment record|status|close --run-id <id>`
+  - `mallet loop profile --runs 3 --repo .`
+  - `mallet verify --changed --repo .`
   - `mallet record-audit --lens ci-perf --files .github/workflows/... --mode pr`
 - **Companion Guides**: [benchmarks-and-evals.md](./benchmarks-and-evals.md), [expanded-domains.md](./expanded-domains.md), and [token-roi-and-stopping.md](./token-roi-and-stopping.md).
