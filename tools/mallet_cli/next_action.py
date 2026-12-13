@@ -39,6 +39,7 @@ from .issue_validator import (
     check_issue_budget,
     list_issues,
 )
+from .meta_compounding import measure_compounding
 from .research_dedup import check_stale_dead_ends
 
 VALID_NEXT_MODES = ("hybrid", "pr", "issue-only")
@@ -361,7 +362,7 @@ def compute_next_action(
             "Explicit greenfield lens requested; scan negative space and propose orthogonal workflows.",
             trigger="explicit_lens",
         )
-    if clean_lens in ("compounding", "meta"):
+    if clean_lens in ("compounding", "meta", "meta-compounding"):
         return {
             "action": "run_meta_compounding",
             "lens": "compounding",
@@ -580,6 +581,61 @@ def compute_next_action(
                     completed_exploitation=completed_exploitation,
                     cadence_threshold=cadence,
                 )
+
+    # 3a2. Meta-compounding auto-routing: when compounding_ratio > 0, no active campaign exists,
+    #      and trajectory == diminishing_returns, route to run_meta_compounding
+    raw_comp_ratio = policy.get("compounding_ratio", 0.0)
+    comp_ratio = (
+        float(raw_comp_ratio)
+        if (
+            not isinstance(raw_comp_ratio, bool)
+            and isinstance(raw_comp_ratio, (int, float))
+            and math.isfinite(float(raw_comp_ratio))
+        )
+        else 0.0
+    )
+    if comp_ratio > 0.0 and not list_campaigns(repo=root, state_dir=resolved_state, status_filter="active"):
+        try:
+            meta_report = measure_compounding(repo=root, state_dir=resolved_state)
+        except Exception:
+            meta_report = None
+        if isinstance(meta_report, dict):
+            accel = (
+                meta_report.get("acceleration")
+                if isinstance(meta_report.get("acceleration"), dict)
+                else meta_report
+            )
+            traj = str(accel.get("trajectory") or "")
+            if traj == "diminishing_returns":
+                meta_payload = {
+                    "trajectory": traj,
+                    "throughput_delta_pct": accel.get("throughput_delta_pct"),
+                    "rework_delta_pct": accel.get("rework_delta_pct"),
+                }
+                return {
+                    "action": "run_meta_compounding",
+                    "lens": "compounding",
+                    "mode": mode,
+                    "ambition": resolved_ambition,
+                    "strategy": policy["strategy"],
+                    "matched_path_policy": matched_path_policy,
+                    "ambition_policy": policy,
+                    "meta_compounding": meta_payload,
+                    "reason": (
+                        f"Diminishing returns detected (trajectory={traj}, "
+                        f"rework_delta_pct={meta_payload['rework_delta_pct']}) while "
+                        f"compounding_ratio={comp_ratio} > 0; invest in second-order substrate upgrades."
+                    ),
+                    "targets": ["skills/mallet-compounding/SKILL.md"],
+                    "recommended_command": "mallet meta measure --repo .",
+                    "warnings": warnings,
+                    "details": _scope_meta(
+                        skill="skills/mallet-compounding/SKILL.md",
+                        trigger="diminishing_returns",
+                        compounding_ratio=comp_ratio,
+                        meta_compounding=meta_payload,
+                    ),
+                }
 
     # 3b. When ambition policy requires campaigns (`high` / `moonshot` / custom) OR anti-drift auto-ratchet triggers:
     auto_ratchet_triggered = False

@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "campaign_id": "camp-meta-auto-routing-and-report-scorecard",
+  "title": "Close the loop on Meta-Compounding: auto-route diminishing_returns in next_action, add scorecard to mallet report, and verify in CI demo",
+  "area": "compounding_ratio is currently explicit-lens only in next_action.py, mallet report does not yet surface the Meta-Compounding Acceleration scorecard, and CI demos do not yet exercise mallet meta measure.",
+  "north_star": "Auto-route diminishing_returns to run_meta_compounding when compounding_ratio>0 in next_action.py, add Meta-Compounding Scorecard to mallet report (JSON/MD/HTML), and exercise mallet_meta_measure in the CI demo.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "observability-feedback",
+    "ci-perf"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/next_action.py",
+    "tools/mallet_cli/report.py",
+    "examples/greenfield-and-mcp-demo/run_demo.sh"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Auto-route diminishing_returns to run_meta_compounding when compounding_ratio>0 in next_action.py + tests",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Auto-routed diminishing_returns to run_meta_compounding when compounding_ratio>0 in next_action.py (10/10 tests)",
+      "created_at": "2026-12-13T02:07:01Z",
+      "updated_at": "2026-12-13T02:11:28Z"
+    },
+    {
+      "index": 1,
+      "title": "Add Meta-Compounding Acceleration scorecard (trajectory, rework delta, knowledge density) to mallet report (JSON/MD/HTML) + tests",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added Meta-Compounding Acceleration scorecard to mallet report JSON/MD/HTML with XSS escaping (7/7 tests)",
+      "created_at": "2026-12-13T02:07:01Z",
+      "updated_at": "2026-12-13T02:11:28Z"
+    },
+    {
+      "index": 2,
+      "title": "Exercise mallet meta measure (CLI + MCP) in examples/greenfield-and-mcp-demo/run_demo.sh and sync docs/architecture.md (0 prose issues)",
+      "lens": "ci-perf",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Exercised mallet meta measure CLI + MCP in greenfield-and-mcp-demo and updated docs/architecture.md (0 prose issues)",
+      "created_at": "2026-12-13T02:07:01Z",
+      "updated_at": "2026-12-13T02:11:28Z"
+    }
+  ],
+  "closed_at": "2026-12-13T02:11:28Z",
+  "close_reason": "All 3 milestones verified (39/39 test modules, 55-doc prose gate, strict locks, greenfield+MCP demo)",
+  "created_at": "2026-12-13T02:07:01Z",
+  "updated_at": "2026-12-13T02:11:28Z"
+}

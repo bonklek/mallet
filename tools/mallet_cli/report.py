@@ -13,6 +13,7 @@ from .experiment_ledger import list_experiments, summarize_experiment
 from .git_audit import atomic_write_text, load_config, resolve_repo_root, resolve_state_dir, utc_now_iso
 from .greenfield import list_greenfield_proposals
 from .issue_validator import list_issues
+from .meta_compounding import measure_compounding
 from .redact import redact_text
 from .research_dedup import check_stale_dead_ends, lookup_research
 from .status import collect_status
@@ -245,6 +246,45 @@ def generate_report(
         "items": campaign_items,
     }
 
+    meta_summary: dict[str, Any] = {
+        "trajectory": "insufficient_history",
+        "recent_verified_wins": 0,
+        "prior_verified_wins": 0,
+        "throughput_delta_pct": None,
+        "recent_rework_rate_pct": 0.0,
+        "rework_delta_pct": None,
+        "knowledge_density_per_campaign": 0.0,
+        "top_opportunity": None,
+    }
+    try:
+        meta_raw = measure_compounding(repo=root, state_dir=resolved_state)
+        acc = meta_raw.get("acceleration") or {}
+        rec = meta_raw.get("recent") or {}
+        pri = meta_raw.get("prior") or {}
+        sub = meta_raw.get("knowledge_substrate") or {}
+        opps = meta_raw.get("meta_leverage_opportunities") or []
+        top_opp = opps[0] if opps and isinstance(opps[0], dict) else None
+        meta_summary = {
+            "trajectory": str(acc.get("trajectory", "insufficient_history")),
+            "recent_verified_wins": int(rec.get("verified_wins", 0)),
+            "prior_verified_wins": int(pri.get("verified_wins", 0)),
+            "throughput_delta_pct": acc.get("throughput_delta_pct"),
+            "recent_rework_rate_pct": float(rec.get("rework_rate_pct", 0.0)),
+            "rework_delta_pct": acc.get("rework_delta_pct"),
+            "knowledge_density_per_campaign": float(sub.get("knowledge_density_per_campaign", 0.0)),
+            "top_opportunity": (
+                {
+                    "category": str(top_opp.get("category", "")),
+                    "expected_multiplier": str(top_opp.get("expected_multiplier", "")),
+                    "recommended_action": str(top_opp.get("recommended_action", "")),
+                }
+                if top_opp is not None
+                else None
+            ),
+        }
+    except Exception:
+        pass
+
     return {
         "generated_at": utc_now_iso(),
         "repo": str(root),
@@ -253,6 +293,7 @@ def generate_report(
         "ambition_policy": ambition_summary,
         "campaigns": campaigns_summary,
         "greenfield": greenfield_summary,
+        "meta_compounding": meta_summary,
         "experiments": exp_summaries,
         "issue_queue": {
             "total_count": issue_queue["total_count"],
@@ -364,6 +405,28 @@ def render_report_markdown(report: dict[str, Any]) -> str:
                 f"| `{p.get('opportunity_id', '')}` | `{p.get('status', 'proposed')}` "
                 f"| `{p.get('archetype', '')}` | {p.get('title', '')} | `{cid}` |"
             )
+
+    lines.extend(["", "## Meta-Compounding Acceleration", ""])
+    mc = report.get("meta_compounding") or {}
+    mc_traj = str(mc.get("trajectory", "insufficient_history"))
+    tp_delta = mc.get("throughput_delta_pct")
+    tp_str = f"{float(tp_delta):+.1f}%" if isinstance(tp_delta, (int, float)) else "n/a"
+    rw_delta = mc.get("rework_delta_pct")
+    rw_str = f"{float(rw_delta):+.1f}%" if isinstance(rw_delta, (int, float)) else "n/a"
+    lines.append(
+        f"- **Trajectory:** `{mc_traj}` | "
+        f"**Verified Wins:** {mc.get('recent_verified_wins', 0)} recent vs {mc.get('prior_verified_wins', 0)} prior ({tp_str}) | "
+        f"**48h Rework Rate:** {float(mc.get('recent_rework_rate_pct', 0.0)):.1f}% (delta {rw_str}) | "
+        f"**Knowledge Density:** {float(mc.get('knowledge_density_per_campaign', 0.0)):.2f}/campaign"
+    )
+    top_opp = mc.get("top_opportunity")
+    if isinstance(top_opp, dict) and top_opp.get("category"):
+        mult = str(top_opp.get("expected_multiplier", "")).strip()
+        mult_suffix = f" ({mult})" if mult else ""
+        lines.append(
+            f"- **Top Meta-Leverage Opportunity:** `{top_opp.get('category')}`{mult_suffix} — "
+            f"{top_opp.get('recommended_action', '')}"
+        )
 
     lines.extend(["", "## Per-Lens Coverage", ""])
 
@@ -505,6 +568,30 @@ def render_report_html(report: dict[str, Any]) -> str:
         else "<p class='muted'>No greenfield proposals recorded.</p>"
     )
 
+    mc = report.get("meta_compounding") or {}
+    mc_traj = str(mc.get("trajectory", "insufficient_history"))
+    mc_tp = mc.get("throughput_delta_pct")
+    mc_tp_str = f"{float(mc_tp):+.1f}%" if isinstance(mc_tp, (int, float)) else "n/a"
+    mc_rw = mc.get("rework_delta_pct")
+    mc_rw_str = f"{float(mc_rw):+.1f}%" if isinstance(mc_rw, (int, float)) else "n/a"
+    mc_opp = mc.get("top_opportunity")
+    mc_opp_cell = (
+        f"<code>{esc(str(mc_opp.get('category', '')))}</code> — {esc(str(mc_opp.get('recommended_action', '')))}"
+        if isinstance(mc_opp, dict) and mc_opp.get("category")
+        else "<span class='muted'>None</span>"
+    )
+    meta_table = (
+        "<table><thead><tr><th>Trajectory</th><th>Verified Wins (Recent/Prior)</th>"
+        "<th>48h Rework Rate</th><th>Knowledge Density</th><th>Top Opportunity</th></tr></thead>"
+        f"<tbody><tr>"
+        f"<td><span class='badge'>{esc(mc_traj)}</span></td>"
+        f"<td>{mc.get('recent_verified_wins', 0)} / {mc.get('prior_verified_wins', 0)} ({esc(mc_tp_str)})</td>"
+        f"<td>{float(mc.get('recent_rework_rate_pct', 0.0)):.1f}% ({esc(mc_rw_str)})</td>"
+        f"<td>{float(mc.get('knowledge_density_per_campaign', 0.0)):.2f}/campaign</td>"
+        f"<td>{mc_opp_cell}</td>"
+        f"</tr></tbody></table>"
+    )
+
     lens_rows = []
     for lens, info in audits.get("by_lens", {}).items():
         pct = max(0.0, min(100.0, float(info.get("coverage_pct", 0.0))))
@@ -607,10 +694,12 @@ def render_report_html(report: dict[str, Any]) -> str:
     <div class="card"><div class="label">Active Campaigns</div><div class="kpi">{camp.get('active_count', 0)}/{camp.get('total_count', 0)}</div></div>
     <div class="card"><div class="label">Milestone Velocity</div><div class="kpi">{vel.get('completed_milestones', 0)}/{vel.get('total_milestones', 0)} ({float(vel.get('milestone_completion_pct', 0.0)):.1f}%)</div></div>
     <div class="card"><div class="label">Greenfield Proposals</div><div class="kpi">{gf.get('total_count', 0)} ({gf.get('promoted_count', 0)} promoted)</div></div>
+    <div class="card"><div class="label">Meta-Compounding</div><div class="kpi">{esc(mc_traj)}</div></div>
     <div class="card"><div class="label">Active Verifier Locks</div><div class="kpi">{locks['active_count']}</div></div>
   </div>
   <div class="section"><h2>Control Plane &amp; Campaigns</h2>{policy_html}{camp_table}</div>
   <div class="section"><h2>Greenfield Proposals</h2>{gf_table}</div>
+  <div class="section"><h2>Meta-Compounding Acceleration</h2>{meta_table}</div>
   <div class="section"><h2>Per-Lens Coverage</h2>{lens_table}</div>
   <div class="section"><h2>Experiment Leaderboards</h2>{exp_html}</div>
   <div class="section"><h2>Multiplayer Issue Queue</h2>{issue_table}</div>
