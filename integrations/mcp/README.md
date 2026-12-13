@@ -31,7 +31,7 @@ If you have not installed `mallet` with `pip install -e <mallet>`, point directl
 
 For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE_DIR` under `"env"`.
 
-## Exposed Tools (19 Tools: Read, Plan, Verify, and State Mutation)
+## Exposed Tools (20 Tools: Read, Plan, Verify, and State Mutation)
 
 | Tool | Purpose | Key Parameters |
 |---|---|---|
@@ -54,6 +54,7 @@ For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE
 | `mallet_playbook_verify` | Verify one or all active procedural playbooks and composed prerequisites. | `repo`, `state_dir`, `playbook_id` |
 | `mallet_verify_changed` | Run fast graph-impact-selected tests, matching playbooks, and verifier locks for changed files. | `repo`, `state_dir`, `files`, `base_ref`, `max_depth`, `dry_run` |
 | `mallet_evolve_frontier` | Inspect the 3D Pareto frontier, promoted candidate, and headroom hint for an evolve archive. | `repo`, `state_dir`, `run_id` |
+| `mallet_meta_allocate` | Compute 3-axis exploit/explore/compound portfolio allocation and S-curve jump protocol. | `repo`, `state_dir`, `ambition`, `strategy` |
 
 ## Transport Notes
 

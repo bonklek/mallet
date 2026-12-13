@@ -78,6 +78,14 @@ Ten follow-on campaigns hardened every core CLI module, added negative-space dis
 - **Native MCP Server (`mallet-mcp`)**: Added zero-dependency JSON-RPC 2.0 stdio server (`tools/mallet_mcp.py`) exposing structured Mallet tools directly to MCP-native agent harnesses.
 - **Interactive Mission Control Dashboard (`report`)**: Upgraded `mallet report --format html` to a zero-dependency interactive HTML5 dashboard with campaign KPIs, coverage views, and automatic home-path redaction.
 
+### Campaigns 35–40 Outcomes (Self-Accelerating Codebases Program)
+
+- **Longitudinal Telemetry (`meta record` / Wright's Law)**: Added append-only iteration telemetry tracking `wall_clock_sec`, first-pass acceptance rate (`FPAR`), Wright's Law slope `b`, and S-curve phase classification.
+- **Knowledge Graph & Episodic Memory (`graph`, `meta distill-failures`)**: Indexed cross-file imports for reverse-dependency impact slicing and automatic CoALA episodic failure warnings injected into `mallet next`.
+- **Executable Playbooks & Oracle Factory (`playbook`)**: Turned recurring defect classes into self-testing regex oracles and procedural playbooks validated by `mallet doctor` and pruned automatically.
+- **Impact-Scoped Verification & Pareto Evolution (`verify`, `loop`, `evolve`)**: Added `mallet loop profile`, graph-scoped `mallet verify --changed`, and 3D Pareto harness evolution (`quality`, `efficiency`, `safety`) with GEPA trace reflection.
+- **Closed-Loop Portfolio Controller (`meta allocate`)**: Shipped a 3-axis budget controller (`exploit_pct`, `explore_pct`, `compound_pct`) with automatic S-curve jump triggers and 20 native MCP tools.
+
 ---
 
 ## Failure Modes & Guardrails (Meta-Lessons for Target Repos)

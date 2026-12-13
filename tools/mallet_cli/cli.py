@@ -352,6 +352,18 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 _emit(res, args.format, _render_meta_distill_failures_text)
                 return 0
+            if args.meta_cmd == "allocate":
+                from .cli_renderers import _render_meta_allocate_text
+                from .portfolio import allocate_portfolio
+
+                res = allocate_portfolio(
+                    repo=args.repo,
+                    ambition=args.ambition,
+                    strategy=args.strategy,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_meta_allocate_text)
+                return 0
 
         if args.command == "graph":
             from .cli_renderers import _render_graph_text
