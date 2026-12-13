@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "run_id": "mallet-compounding-invariants",
+  "created_at": "2026-12-13T04:12:01Z",
+  "algorithm": "sha256",
+  "repo_root": ".",
+  "baseline_commit": "0b25052efc0d8c3504c126374b38a7c59e67b990",
+  "baseline_dirty_files": [
+    "tests/test_report.py",
+    "tests/test_report_dashboard.py",
+    "tests/test_wrappers.py",
+    "tests/test_wrappers_integrations.py",
+    "tools/mallet_cli/next_action.py",
+    "tools/mallet_cli/next_action_helpers.py"
+  ],
+  "baseline_dirty_hashes": {
+    "tests/test_report.py": "28043aeb43ab1db3fdd948676a366392d2f02db3e0a95317ab00780136012bba",
+    "tests/test_report_dashboard.py": "a974ab942ae726702afdb51ce594e03ecb098e19da4dc48b10b3afaf7394a162",
+    "tests/test_wrappers.py": "e76491a3d32d53e241807c10e9cb7d00fde8ccd4ccc4430807b88755bb07b2c3",
+    "tests/test_wrappers_integrations.py": "00e24bf1e6a915151d80e7ca5324e81c593a5971f7cb42a774101fc61c20a504",
+    "tools/mallet_cli/next_action.py": "1ad5092332d3ef5c988707af8bbaf4d383adcce994f7384e56c225f16bf54060",
+    "tools/mallet_cli/next_action_helpers.py": "5e0f9017ec6eb1be7f9a7bf4a7f32cc514ccdb1c14d513b27260a8e51cf49086"
+  },
+  "files": {
+    "tests/test_evolve.py": {
+      "sha256": "9d47f83eaadc474a808bc7a08f183931a90b4fe7ade604652200f8227411628c",
+      "size_bytes": 10326
+    },
+    "tests/test_portfolio.py": {
+      "sha256": "829f50b3cd7e2d6be21cd85d7df5207fa6558f93c18ca6668b751394081422f6",
+      "size_bytes": 5534
+    },
+    "tests/test_readme_visual_oracle.py": {
+      "sha256": "dbb91bb8464394357ee3ce6d281d647c84c0fea4839c5600f237bc87117f30b9",
+      "size_bytes": 6915
+    },
+    "tests/test_resources.py": {
+      "sha256": "469c3cea6a0dddb778931b851b5ff78feefa337efc16b245215924ca0d2ff1f9",
+      "size_bytes": 5677
+    }
+  }
+}
