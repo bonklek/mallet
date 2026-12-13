@@ -76,7 +76,7 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 - **Git Pre-Push Hook**: [`templates/ci/pre-push-mallet.sh`](templates/ci/pre-push-mallet.sh) — copy to `.git/hooks/pre-push` for local pre-push enforcement.
 - **Ralph Outer-Loop Runner**: [`templates/loops/ralph-loop.sh`](templates/loops/ralph-loop.sh) runs bounded fresh-context iterations with `mallet doctor`, `MAX_CONSECUTIVE_FAILURES`, `MALLET_AMBITION`, `MALLET_STRATEGY`, `MALLET_OWNER`, and `mallet verify-lock check`.
 - **Harness Integrations**: [`integrations/README.md`](integrations/README.md) ships adapters for Claude Code, Gemini CLI, Codex/Astra, Python 3 ([`integrations/generic/run-mallet-loop.py`](integrations/generic/run-mallet-loop.py)), GitHub Actions, and parallel swarms.
-- **Native MCP Server (25 Tools)**: [`integrations/mcp/README.md`](integrations/mcp/README.md) exposes 25 planning, discovery, compounding, resource-matching, kickoff, orchestrator-pulse, goal-contract, and verification tools over stdio JSON-RPC 2.0 via `mallet-mcp`.
+- **Native MCP Server (26 Tools)**: [`integrations/mcp/README.md`](integrations/mcp/README.md) exposes 26 planning, discovery, compounding, resource-matching, kickoff, dashboard, goal-contract, and verification tools over stdio JSON-RPC 2.0 via `mallet-mcp`.
 - **Runnable Examples**: [`examples/README.md`](examples/README.md) ships zero-dependency sandboxes including `audit-demo`, `metric-grind-demo`, [`formal-verify-demo`](examples/formal-verify-demo/README.md), [`math-proof-demo`](examples/math-proof-demo/README.md), [`multiplayer-swarm-demo`](examples/multiplayer-swarm-demo/README.md), and [`security-and-mutation-demo`](examples/security-and-mutation-demo/README.md).
 
 ## Skill Catalog (30 Skills)
@@ -135,6 +135,7 @@ python3 <mallet>/tools/mallet.py ambition rm-path <glob> [--repo PATH] [--state-
 python3 <mallet>/tools/mallet.py next [--lens LENS] [--lenses L1,L2,...] [--ambition conservative|standard|high|moonshot] [--strategy balanced|speed|hardening|modernize|cost] [--min-lens-version N] [--snapshot head|worktree] [--mode hybrid|pr|issue-only] [--path PREFIX...] [--owner @TEAM...] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py status [--min-lens-version N] [--snapshot head|worktree] [--forge-json PATH] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py report [--forge-json PATH] [--prs-json PATH] [--format markdown|html|json] [--output PATH] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py dashboard [--output PATH] [--ambition TIER] [--strategy STRATEGY] [--repo PATH] [--state-dir PATH] [--format html|json]
 python3 <mallet>/tools/mallet.py scan --lens <lens> [--snapshot head|worktree] [--path PREFIX...] [--owner @TEAM...] [--history-depth N] [--repo PATH] [--state-dir PATH] [--min-lens-version N] [--format json|text] [--limit N]
 python3 <mallet>/tools/mallet.py record-audit --lens <lens> --files <paths...> [--snapshot head|worktree] [--mode pr|issue] [--lens-version N] [--scope-type file|subsystem] [--run-id ID] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py audit-compact --lens <lens> [--prune-deleted] [--dry-run] [--repo PATH] [--state-dir PATH]
@@ -201,6 +202,9 @@ python3 <mallet>/tools/mallet.py goal set --goal-id ID --objective TEXT --criter
 python3 <mallet>/tools/mallet.py goal status [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py goal check [--advance-cycle] [--progress|--no-progress] [--timeout 60] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py goal close [--reason TEXT] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py goal template list [--format text|json]
+python3 <mallet>/tools/mallet.py goal template apply --template ID [--goal-id ID] [--max-cycles N] [--max-stalled-cycles N] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py goal history [--limit N] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py issue list [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue create --lens <lens> --title <text> --scope <file...> --evidence <text> --acceptance <text> --verify-cmd <cmd> [--priority P0|P1|P2] [--impact-tier breakthrough|major|incremental] [--blast-radius repo|subsystem|file] [--expected-reward TEXT] [--campaign-id ID] [--min-impact breakthrough|major|incremental] [--evidence-type TYPE] [--out-of-scope TEXT] [--ignore-budget] [--output PATH] [--format json|markdown] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue validate <issue-file> [--min-impact breakthrough|major|incremental] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]

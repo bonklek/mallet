@@ -41,17 +41,19 @@
         ],
         "condition": "Structured artifact-pointer handoffs are replaced by a native typed inter-agent RPC protocol"
       },
-      "status": "active",
+      "status": "revisited",
       "watched_file_hashes": {
         "docs/learnings/orchestrator-goal-loop.md": "missing",
         "docs/learnings/multi-agent-coordination.md": "835767205c29ad720a61b86fefdc03b303591f756b361004cc505c42f05b35a5"
       },
       "commit_sha": "3c36da5",
-      "lens": "architecture"
+      "lens": "architecture",
+      "updated_at": "2026-12-13T05:45:18Z",
+      "note": "Re-verified after decomposition wave; dead-end invariant still holds."
     }
   ],
   "supersedes": null,
   "linked_issues": [],
   "created_at": "2026-12-13T04:55:39Z",
-  "updated_at": "2026-12-13T04:55:39Z"
+  "updated_at": "2026-12-13T05:45:18Z"
 }

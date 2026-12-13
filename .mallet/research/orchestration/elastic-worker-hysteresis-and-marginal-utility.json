@@ -42,17 +42,19 @@
         ],
         "condition": "Roster controller switches to continuous bandit-based marginal-utility worker allocation"
       },
-      "status": "active",
+      "status": "revisited",
       "watched_file_hashes": {
         "tools/mallet_cli/orchestrator.py": "missing",
         "schemas/orchestrator-roster.schema.json": "missing"
       },
       "commit_sha": "3c36da5",
-      "lens": "architecture"
+      "lens": "architecture",
+      "updated_at": "2026-12-13T05:45:17Z",
+      "note": "Re-verified after decomposition wave; dead-end invariant still holds."
     }
   ],
   "supersedes": null,
   "linked_issues": [],
   "created_at": "2026-12-13T04:55:38Z",
-  "updated_at": "2026-12-13T04:55:38Z"
+  "updated_at": "2026-12-13T05:45:17Z"
 }

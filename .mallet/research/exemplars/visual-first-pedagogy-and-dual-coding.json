@@ -42,17 +42,19 @@
         ],
         "condition": "Visual documentation standards move to automated interactive diagram generation"
       },
-      "status": "active",
+      "status": "revisited",
       "watched_file_hashes": {
         "docs/architecture.md": "9f0ec2f12479f37c77cfdf1801474a5704f89fe75d1b491d0f1b63f471facfe0",
         "docs/learnings/exemplar-driven-critique.md": "missing"
       },
       "commit_sha": "9329658",
-      "lens": "prose-audit"
+      "lens": "prose-audit",
+      "updated_at": "2026-12-13T05:45:17Z",
+      "note": "Re-verified after decomposition wave; dead-end invariant still holds."
     }
   ],
   "supersedes": null,
   "linked_issues": [],
   "created_at": "2026-12-13T03:11:26Z",
-  "updated_at": "2026-12-13T03:11:26Z"
+  "updated_at": "2026-12-13T05:45:17Z"
 }

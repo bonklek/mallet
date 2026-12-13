@@ -587,5 +587,56 @@ def dispatch_compounding_command(
             )
             _emit(res, args.format, _render_goal_text)
             return 0
+        if args.goal_cmd == "template":
+            from .orchestrator_templates import (
+                apply_goal_template,
+                list_goal_templates,
+                render_goal_templates_text,
+            )
+
+            if args.goal_template_cmd == "list":
+                res = list_goal_templates()
+                _emit(res, args.format, render_goal_templates_text)
+                return 0
+            if args.goal_template_cmd == "apply":
+                res = apply_goal_template(
+                    repo=args.repo,
+                    template_id=args.template,
+                    goal_id=args.goal_id,
+                    max_cycles=args.max_cycles,
+                    max_stalled_cycles=args.max_stalled_cycles,
+                    state_dir=sd,
+                )
+                _emit(res, args.format, _render_goal_text)
+                return 0
+        if args.goal_cmd == "history":
+            from .orchestrator_templates import get_goal_history, render_goal_history_text
+
+            res = get_goal_history(repo=args.repo, limit=args.limit, state_dir=sd)
+            _emit(res, args.format, render_goal_history_text)
+            return 0
+
+    if args.command == "dashboard":
+        from .dashboard import write_mission_control_dashboard
+        from .git_audit import resolve_repo_root, resolve_state_dir
+
+        repo_arg = args.repo if args.repo is not None else Path(".")
+        if args.output is not None:
+            out_path = args.output
+        else:
+            root = resolve_repo_root(repo_arg, require_git=False)
+            out_path = resolve_state_dir(root, sd) / "dashboard.html"
+        res = write_mission_control_dashboard(repo_arg, out_path, state_dir=sd)
+
+        def _render_dashboard_text(d: dict[str, Any]) -> str:
+            return (
+                f"Mission Control Dashboard: {d['output']} ({d['bytes']} bytes)\n"
+                f"Goal: {d.get('goal_id') or 'none'} [{d.get('goal_status')}] | "
+                f"Workers: {d.get('active_workers', 0)} active, {d.get('retired_workers', 0)} retired | "
+                f"Phase: {d.get('phase')} | Locks OK: {d.get('locks_ok')}"
+            )
+
+        _emit(res, args.format, _render_dashboard_text)
+        return 0
 
     return None

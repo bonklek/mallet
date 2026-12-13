@@ -253,6 +253,45 @@ assert actions and actions[0].get("action") == "stop_goal_loop", f"Expected stop
 print(f"OK: mallet pulse emitted #1 action stop_goal_loop: {actions[0]}")
 PYEOF
 
+echo "==> 9b. Reusable Goal Contract templates & append-only goal history"
+TPL_LIST_JSON="$(python3 "$MALLET_CLI" goal template list --format json)"
+python3 - "$TPL_LIST_JSON" <<'PYEOF'
+import json, sys
+data = json.loads(sys.argv[1])
+assert data.get("count") == 4, f"Expected 4 goal templates, got {data}"
+print(f"OK: mallet goal template list -> {data['count']} built-in templates")
+PYEOF
+
+TPL_APPLY_JSON="$(python3 "$MALLET_CLI" goal template apply \
+  --template ci-and-locks \
+  --goal-id goal-demo-template \
+  --max-cycles 4 \
+  --repo "$REPO_DIR" \
+  --state-dir "$STATE_DIR" \
+  --format json)"
+
+python3 - "$TPL_APPLY_JSON" <<'PYEOF'
+import json, sys
+data = json.loads(sys.argv[1])
+assert data.get("goal_id") == "goal-demo-template", f"Unexpected applied template: {data}"
+assert data.get("template_id") == "ci-and-locks", f"Missing template_id: {data}"
+print(f"OK: applied goal template ci-and-locks -> {data['goal_id']}")
+PYEOF
+
+HIST_JSON="$(python3 "$MALLET_CLI" goal history \
+  --limit 10 \
+  --repo "$REPO_DIR" \
+  --state-dir "$STATE_DIR" \
+  --format json)"
+
+python3 - "$HIST_JSON" <<'PYEOF'
+import json, sys
+data = json.loads(sys.argv[1])
+events = [e.get("event") for e in data.get("events", [])]
+assert "satisfied" in events and "replaced" in events, f"Expected satisfied+replaced in history, got {events}"
+print(f"OK: mallet goal history recorded lifecycle events -> {events}")
+PYEOF
+
 echo "==> 10. Verifying zero-pollution: target repo working tree must be clean"
 DIRTY="$(git -C "$REPO_DIR" status --porcelain)"
 if [ -n "$DIRTY" ]; then

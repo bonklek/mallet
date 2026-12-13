@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "run_id": "20261213-architecture-c18e73",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T05:51:25Z",
+  "head_commit": "0c733c49e109206e37fb07bcb1ba03b1b286540a",
+  "files": {
+    ".github/workflows/ci.yml": "877c42a135c8f6500ba200c9600ac851cafd1df9",
+    "README.md": "9856379ebad4905d97ba6182f6a3cfb322db866e",
+    "examples/README.md": "6b7341026b377ad811285d5513edc2b2967634d5",
+    "integrations/mcp/README.md": "d458fc651e2fa640a995d57fc581ff558c4df44c",
+    "tests/test_dashboard.py": "3243e5847885191d471461530e63f2b4c42ea358",
+    "tests/test_orchestrator_templates.py": "51fc09d5a2a34b9796509aca6b60e1e4c0a0e23b",
+    "tools/mallet_cli/cli_compounding.py": "bc25c7807d0b75d40ccfcf893b07421034e00c1d",
+    "tools/mallet_cli/cli_parser_compounding.py": "7fbf10395a186a870246ea6f906c03ac79f04dc4",
+    "tools/mallet_cli/dashboard.py": "1b6d0b31c2c1b425c3c7b03d5aa0c7763422d4cb",
+    "tools/mallet_cli/mcp_tools_orchestrator.py": "6a80f0f99aaea62893699031111d8ba1aae877ed",
+    "tools/mallet_cli/orchestrator.py": "a374e11b43f1860fdee0602d83893dd6d8ef0e8b",
+    "tools/mallet_cli/orchestrator_templates.py": "9407536fa8c5caffb73b0e5d1da9c6d84257a17e"
+  },
+  "contract_blobs": {
+    "tools/mallet_cli/cli.py": "1847a2234e99cfaa267c611013399f641a2d50a6",
+    "tools/mallet_cli/cli_parser.py": "157d70a29259dab0308949c9a8599413cff55b8c",
+    "tools/mallet_cli/mcp_server.py": "e70f5d518b5c2cc33741a4fc9ec5bc7f5870961d",
+    "tools/mallet_cli/mcp_tools_compounding.py": "bdcf555c2b4e2ea5bac87db00a1d5692a8deed90"
+  },
+  "findings_summary": "S-curve jump: zero-dep Mission Control dashboard, reusable Goal Contract templates + history, 3rd strict lock, dead-end hygiene"
+}

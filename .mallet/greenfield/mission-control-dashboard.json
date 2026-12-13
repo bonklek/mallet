@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "opportunity_id": "mission-control-dashboard",
+  "title": "Interactive Mission Control HTML Dashboard",
+  "archetype": "interactive-surface",
+  "status": "proposed",
+  "why_absent": "Existing CLI text outputs and static reports lack a unified interactive visual surface for live goal contracts, elastic rosters, S-curve trajectories, and portfolio mix.",
+  "orthogonal_to": "Static Markdown/HTML status reports and single-command CLI queries.",
+  "user_value_hypothesis": "A zero-dependency self-contained HTML Mission Control dashboard cuts operator orientation time by >= 5x and surfaces stalled workers or failing goal criteria in one glance.",
+  "validation_spike": "Ship mallet dashboard CLI and mallet_dashboard MCP tool generating a standalone accessible HTML dashboard verified by unit tests and WCAG contrast/keyboard checks.",
+  "kill_criteria": "Dashboard requires external JS/CSS CDNs, fails offline rendering, leaks local home paths, or fails a11y/HTML-escaping tests.",
+  "target_lenses": [
+    "a11y-ux"
+  ],
+  "promoted_campaign_id": null,
+  "rejection_reason": null,
+  "dead_end_research_id": null,
+  "created_at": "2026-12-13T05:45:30Z",
+  "updated_at": "2026-12-13T05:45:30Z"
+}

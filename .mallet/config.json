@@ -118,6 +118,71 @@
         "architecture",
         "bug-audit"
       ]
+    },
+    {
+      "name": "cli-to-cli-ops",
+      "contracts": [
+        "tools/mallet_cli/cli.py"
+      ],
+      "dependents": [
+        "tools/mallet_cli/cli_ops.py"
+      ],
+      "lenses": [
+        "architecture",
+        "bug-audit"
+      ]
+    },
+    {
+      "name": "meta-compounding-to-telemetry",
+      "contracts": [
+        "tools/mallet_cli/meta_compounding.py"
+      ],
+      "dependents": [
+        "tools/mallet_cli/meta_telemetry.py"
+      ],
+      "lenses": [
+        "architecture",
+        "bug-audit"
+      ]
+    },
+    {
+      "name": "git-audit-to-helpers",
+      "contracts": [
+        "tools/mallet_cli/git_audit.py"
+      ],
+      "dependents": [
+        "tools/mallet_cli/git_audit_helpers.py"
+      ],
+      "lenses": [
+        "architecture",
+        "bug-audit"
+      ]
+    },
+    {
+      "name": "research-dedup-to-index",
+      "contracts": [
+        "tools/mallet_cli/research_dedup.py"
+      ],
+      "dependents": [
+        "tools/mallet_cli/research_index.py"
+      ],
+      "lenses": [
+        "architecture",
+        "bug-audit"
+      ]
+    },
+    {
+      "name": "mcp-compounding-to-orchestrator",
+      "contracts": [
+        "tools/mallet_cli/mcp_tools_compounding.py"
+      ],
+      "dependents": [
+        "tools/mallet_cli/mcp_tools_orchestrator.py"
+      ],
+      "lenses": [
+        "architecture",
+        "bug-audit"
+      ]
     }
   ]
 }
