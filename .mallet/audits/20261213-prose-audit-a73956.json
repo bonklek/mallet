@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "run_id": "20261213-prose-audit-a73956",
+  "lens": "prose-audit",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T03:23:32Z",
+  "head_commit": "f991ca433625619ce8017427c4db5c30cf6a04bd",
+  "files": {
+    ".github/workflows/ci.yml": "8d0f6a458de0ea1c34045fd27b0409535f617488",
+    "README.md": "25510e11d05eca86e500850b4ed5c1cae3e8c6e9",
+    "docs/assets/mallet-3-axis-loop.svg": "d76d6051a5b719aabbce233f0ac12e89cb5b7079",
+    "docs/assets/mallet-zero-pollution-architecture.svg": "52f64d9e8a68755a2f71d56722a5d485aca10eb7",
+    "docs/learnings/self-dogfooding-report.md": "b4052b00ca73faac41c3512224f4f335672983c5"
+  },
+  "contract_blobs": {
+    "tools/mallet_cli/cli_parser.py": "84506d48244e8f5f6dab91da165605a64e81f8d3"
+  }
+}

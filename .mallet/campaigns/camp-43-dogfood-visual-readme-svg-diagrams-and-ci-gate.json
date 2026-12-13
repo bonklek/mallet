@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "campaign_id": "camp-43-dogfood-visual-readme-svg-diagrams-and-ci-gate",
+  "title": "Dogfood Visual-First README, Custom SVG Diagrams & Live README Visual Guard Playbook (Campaign 43)",
+  "area": "Mallet's own README.md still has 0 images/diagrams and a 73-line uncollapsed CLI dump (flagged by readme_visual_oracle.py), and CI does not yet gate readme_visual_oracle.py or live playbooks.",
+  "north_star": "Create 2 clean SVG architecture/loop diagrams in docs/assets/, refactor README.md to pass readme_visual_oracle.py (--min-visuals 2 --require-quickstart) + prose_audit_oracle.py + test_cli_readme_parity.py, register readme-visual-guard playbook, and enforce both in CI.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "prose-audit",
+    "architecture",
+    "ci-perf"
+  ],
+  "target_paths": [
+    "README.md",
+    "docs/assets/",
+    ".github/workflows/ci.yml",
+    "docs/learnings/self-dogfooding-report.md"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Create 2 clean dual-coded SVG diagrams in docs/assets/ (mallet-3-axis-loop.svg & mallet-zero-pollution-architecture.svg)",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Created 2 dual-coded vector SVGs in docs/assets/ (mallet-3-axis-loop.svg & mallet-zero-pollution-architecture.svg), XML-validated",
+      "created_at": "2026-12-13T03:20:49Z",
+      "updated_at": "2026-12-13T03:23:31Z"
+    },
+    {
+      "index": 1,
+      "title": "Refactor README.md using mallet-readme-explainer (visual hero, Diataxis compass, <details> CLI ref) passing visual, prose & CLI parity gates",
+      "lens": "prose-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Refactored README.md using mallet-readme-explainer (2 SVGs, Quickstart above fold, Diataxis compass, <details> CLI ref) passing visual, prose & CLI parity gates",
+      "created_at": "2026-12-13T03:20:49Z",
+      "updated_at": "2026-12-13T03:23:31Z"
+    },
+    {
+      "index": 2,
+      "title": "Wire readme_visual_oracle.py & mallet playbook verify into .github/workflows/ci.yml and update self-dogfooding-report.md (0 prose issues)",
+      "lens": "ci-perf",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Wired readme_visual_oracle.py & mallet playbook verify into .github/workflows/ci.yml, registered 4th playbook readme-visual-guard, and updated self-dogfooding-report.md (0 prose issues)",
+      "created_at": "2026-12-13T03:20:49Z",
+      "updated_at": "2026-12-13T03:23:31Z"
+    }
+  ],
+  "closed_at": "2026-12-13T03:23:31Z",
+  "close_reason": "All 3 milestones verified (48/48 test modules, 4/4 live playbooks, strict locks, 59-doc prose gate, visual README gate)",
+  "created_at": "2026-12-13T03:20:48Z",
+  "updated_at": "2026-12-13T03:23:31Z"
+}
