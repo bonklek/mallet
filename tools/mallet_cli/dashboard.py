@@ -17,6 +17,7 @@ from .git_audit import (
 )
 from .orchestrator import compute_pulse, get_goal_status, list_workers
 from .playbooks import list_playbooks
+from .redact import redact_text
 from .verifier_guard import check_all_locks
 
 
@@ -514,4 +515,129 @@ def write_mission_control_dashboard(
         "locks_ok": bool((data.get("locks") or {}).get("ok", True)),
         "playbooks_count": len(data.get("playbooks") or []),
         "evolve_archives": int((data.get("evolve") or {}).get("archive_count", 0)),
+    }
+
+
+def _md_cell(val: Any) -> str:
+    raw = "" if val is None else str(val)
+    redacted, _ = redact_text(raw)
+    return redacted.replace("[REDACTED:home_path]", "~").replace("|", "\\|").replace("\n", " ").strip()
+
+
+def render_step_summary_markdown(data: dict[str, Any]) -> str:
+    """Render a zero-dep GitHub Actions $GITHUB_STEP_SUMMARY / PR comment Markdown scorecard."""
+    pulse = data.get("pulse") if isinstance(data.get("pulse"), dict) else {}
+    portfolio = pulse.get("portfolio") if isinstance(pulse.get("portfolio"), dict) else {}
+    alloc = portfolio.get("allocation") if isinstance(portfolio.get("allocation"), dict) else portfolio
+    goal = data.get("goal") if isinstance(data.get("goal"), dict) else None
+    roster = data.get("roster") if isinstance(data.get("roster"), list) else []
+    playbooks = data.get("playbooks") if isinstance(data.get("playbooks"), list) else []
+    locks = data.get("locks") if isinstance(data.get("locks"), dict) else {}
+
+    phase = _md_cell(pulse.get("s_curve_phase", "insufficient_history"))
+    rec_axis = _md_cell(portfolio.get("recommended_axis", "exploit"))
+    slope_str = _fmt_num(pulse.get("wrights_law_slope_b"))
+    fpar_str = _fmt_num(pulse.get("fpar_pct"), "%")
+    rework_str = _fmt_num(pulse.get("rework_rate_pct", 0.0), "%")
+    ver = _md_cell(data.get("version", MALLET_VERSION))
+    gen = _md_cell(data.get("generated_at", ""))
+
+    lines = [
+        "# Mallet Mission Control",
+        "",
+        f"- **Version:** `v{ver}` | **Repo:** `{_md_cell(data.get('repo', '.'))}` | **Generated:** `{gen}`",
+        f"- **S-Curve Phase:** `{phase}` | **Recommended Axis:** `{rec_axis}` | **Wright's Law `slope_b`:** `{slope_str}` | **FPAR:** `{fpar_str}` | **48h Rework:** `{rework_str}`",
+        "",
+        "## Goal Contract",
+        "",
+    ]
+
+    if not goal:
+        lines.append("_No active Goal Contract configured._")
+    else:
+        gid = _md_cell(goal.get("goal_id", ""))
+        gstatus = _md_cell(goal.get("status", "active"))
+        cycles = f"{int(goal.get('cycles_completed', 0))}/{int(goal.get('max_cycles', 0))}"
+        lines.extend(
+            [
+                "| Field | Value |",
+                "|---|---|",
+                f"| `goal_id` | `{gid}` |",
+                f"| `status` | `{gstatus}` |",
+                f"| `cycles` | `{cycles}` |",
+                "",
+                "| Criterion | Status | Description |",
+                "|---|---|---|",
+            ]
+        )
+        criteria = goal.get("success_criteria") or []
+        if not criteria:
+            lines.append("| `-` | `NONE` | No criteria defined |")
+        else:
+            for crit in criteria:
+                if not isinstance(crit, dict):
+                    continue
+                badge = "PASS" if crit.get("passed") else "FAIL"
+                lines.append(
+                    f"| `{_md_cell(crit.get('id', ''))}` | `{badge}` | {_md_cell(crit.get('description', ''))} |"
+                )
+
+    exploit_pct = _fmt_num(alloc.get("exploit_pct", 0.0), "%")
+    explore_pct = _fmt_num(alloc.get("explore_pct", 0.0), "%")
+    compound_pct = _fmt_num(alloc.get("compound_pct", 0.0), "%")
+    active_w = sum(1 for w in roster if isinstance(w, dict) and w.get("status") == "active")
+    retired_w = sum(1 for w in roster if isinstance(w, dict) and w.get("status") == "retired")
+    pb_count = len(playbooks)
+    lock_count = int(locks.get("checked_count", len(locks.get("locks") or [])))
+    locks_state = "OK" if locks.get("ok", True) else "FAILED"
+
+    lines.extend(
+        [
+            "",
+            "## 3-Axis Portfolio & Guards",
+            "",
+            "| Metric | Value |",
+            "|---|---|",
+            f"| Portfolio Split (Exploit / Explore / Compound) | `{exploit_pct}` / `{explore_pct}` / `{compound_pct}` |",
+            f"| Swarm Workers (Active / Retired) | `{active_w}` active / `{retired_w}` retired |",
+            f"| Playbooks | `{pb_count}` |",
+            f"| Strict Verifier Locks | `{lock_count}` (`{locks_state}`) |",
+        ]
+    )
+
+    raw_md = "\n".join(lines).rstrip() + "\n"
+    redacted_md, _ = redact_text(raw_md)
+    return redacted_md.replace("[REDACTED:home_path]", "~")
+
+
+def write_step_summary_markdown(
+    repo: Path | str,
+    output_path: Path | str,
+    state_dir: Optional[Path] = None,
+) -> dict[str, Any]:
+    """Generate and atomically write the GitHub Actions Step Summary Markdown scorecard."""
+    root = resolve_repo_root(Path(repo), require_git=False)
+    data = build_mission_control_data(root, state_dir=state_dir)
+    md_text = render_step_summary_markdown(data)
+
+    raw_out = Path(output_path)
+    out_abs = raw_out.resolve() if raw_out.is_absolute() else (root / raw_out).resolve()
+    out_abs.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(out_abs, md_text)
+
+    try:
+        out_display = out_abs.relative_to(root).as_posix()
+    except ValueError:
+        out_display = out_abs.name
+
+    goal = data.get("goal")
+    pulse = data.get("pulse") or {}
+    return {
+        "repo": ".",
+        "output": out_display,
+        "bytes": len(md_text.encode("utf-8")),
+        "goal_id": goal.get("goal_id") if isinstance(goal, dict) else None,
+        "goal_status": goal.get("status") if isinstance(goal, dict) else "none",
+        "phase": str(pulse.get("s_curve_phase", "insufficient_history")),
+        "locks_ok": bool((data.get("locks") or {}).get("ok", True)),
     }

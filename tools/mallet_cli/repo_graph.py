@@ -545,12 +545,33 @@ def compute_graph_impact(
     }
 
 
+_SIG_LINE_RE = re.compile(r"^(?:async\s+def|def|class)\s+[A-Za-z][A-Za-z0-9_]*|^__all__\s*=")
+
+
+def _pack_target_lines(all_lines: list[str], cap: int, is_hub: bool) -> list[str]:
+    if len(all_lines) <= cap or not is_hub or cap <= 3:
+        return all_lines[:cap]
+    tail_sigs = [ln.rstrip() for ln in all_lines[cap:] if _SIG_LINE_RE.match(ln)]
+    if not tail_sigs:
+        return all_lines[:cap]
+    kept = tail_sigs[: min(len(tail_sigs), max(2, cap // 2))]
+    head_len = max(1, cap - 1 - len(kept))
+    return [*all_lines[:head_len], "# ... [hub signatures preserved]", *kept][:cap]
+
+
 def _make_symbol_summary_lines(rel: str, node: dict[str, Any], max_lines: int) -> list[str]:
     if max_lines <= 0:
         return []
-    lines = [f"# {rel} ({node.get('language', 'unknown')}, {node.get('line_count', 0)} lines)"]
     classes = node.get("classes") or []
     funcs = node.get("functions") or []
+    if max_lines == 1:
+        parts = [f"# {rel}"]
+        if classes:
+            parts.append("classes=" + ",".join(classes[:6]))
+        if funcs:
+            parts.append("funcs=" + ",".join(funcs[:8]))
+        return [" | ".join(parts)]
+    lines = [f"# {rel} ({node.get('language', 'unknown')}, {node.get('line_count', 0)} lines)"]
     if classes and len(lines) < max_lines:
         lines.append("classes: " + ", ".join(classes[:12]))
     if funcs and len(lines) < max_lines:
@@ -605,13 +626,15 @@ def pack_graph_context(
     slices: list[dict[str, Any]] = []
     remaining = budget_lines
 
-    # 1. Target file slice (reserve up to 35% of budget for 1-hop neighbors when neighbors exist)
+    # 1. Target file slice (hub-aware: reserve 45% for 1-hop neighbors on hubs, else 35%)
     direct_imports = list(target_node.get("imports", []))
     direct_importers = list(target_node.get("imported_by", []))
     has_neighbors = bool(direct_imports or direct_importers)
-    target_cap = max(1, (budget_lines * 65) // 100) if has_neighbors and budget_lines >= 10 else budget_lines
+    is_hub = len(direct_importers) >= 3
+    pct = 55 if is_hub else 65
+    target_cap = max(1, (budget_lines * pct) // 100) if has_neighbors and budget_lines >= 10 else budget_lines
     target_take = min(remaining, target_cap, max(1, len(target_all_lines)))
-    target_excerpt_lines = target_all_lines[:target_take]
+    target_excerpt_lines = _pack_target_lines(target_all_lines, target_take, is_hub)
     slices.append(
         {
             "path": norm_target,
@@ -626,44 +649,22 @@ def pack_graph_context(
     )
     remaining -= len(target_excerpt_lines)
 
-    # 2. 1-hop direct imports
-    for imp in direct_imports:
+    # 2. 1-hop direct imports & importers (adaptive per-neighbor line cap prevents hub importer truncation)
+    neighbors = [("import", p) for p in direct_imports] + [("imported_by", p) for p in direct_importers]
+    for idx, (role, npath) in enumerate(neighbors):
         if remaining <= 0:
             break
-        imp_node = nodes.get(imp)
+        imp_node = nodes.get(npath)
         if not imp_node:
             continue
-        summary_lines = _make_symbol_summary_lines(imp, imp_node, min(3, remaining))
+        per_cap = max(1, min(3, remaining // max(1, len(neighbors) - idx)))
+        summary_lines = _make_symbol_summary_lines(npath, imp_node, per_cap)
         if not summary_lines:
             continue
         slices.append(
             {
-                "path": imp,
-                "role": "import",
-                "line_count": len(summary_lines),
-                "symbols": {
-                    "classes": list(imp_node.get("classes", [])),
-                    "functions": list(imp_node.get("functions", [])),
-                },
-                "excerpt": "\n".join(summary_lines),
-            }
-        )
-        remaining -= len(summary_lines)
-
-    # 3. 1-hop direct importers
-    for importer in direct_importers:
-        if remaining <= 0:
-            break
-        imp_node = nodes.get(importer)
-        if not imp_node:
-            continue
-        summary_lines = _make_symbol_summary_lines(importer, imp_node, min(3, remaining))
-        if not summary_lines:
-            continue
-        slices.append(
-            {
-                "path": importer,
-                "role": "imported_by",
+                "path": npath,
+                "role": role,
                 "line_count": len(summary_lines),
                 "symbols": {
                     "classes": list(imp_node.get("classes", [])),
@@ -690,6 +691,7 @@ def pack_graph_context(
         "used_lines": used_lines,
         "total_repo_lines": total_repo_lines,
         "reduction_pct": reduction_pct,
+        "hub_aware": is_hub,
         "slices": slices,
         "episodic_warnings": episodic_warnings,
     }

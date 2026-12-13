@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "run_id": "20261213-efficiency-9f8fc6",
+  "lens": "efficiency",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T06:02:12Z",
+  "head_commit": "46c72397b775460c45e7abbbacc723a233fbe7dd",
+  "files": {
+    "integrations/github-actions/mallet-step-summary.yml": "445b6ed7ebcd867d1566f1d28ad012d8a7813b4c",
+    "templates/lenses/repo_hygiene_oracles.py": "5200396d0623cc875437bd020a5091e4d19ff4e9",
+    "tests/test_dashboard.py": "df514af94f24ee44263bc35c4b92e9d72487c798",
+    "tests/test_kickoff.py": "7b31bf0a73312d6a67bd6f430e4e01aa50e6c387",
+    "tests/test_repo_graph.py": "770ac72bc7bf09681b7ed4ec40b8006aab577879",
+    "tools/mallet_cli/cli_compounding.py": "585adc28fec876498e386bb265a8533415caa8da",
+    "tools/mallet_cli/cli_parser_compounding.py": "e4f81d7fcc9a2f7428fa59c43235aa396b3a212b",
+    "tools/mallet_cli/dashboard.py": "08a49db9e17aba58376958ad90a702b1825c5d23",
+    "tools/mallet_cli/kickoff.py": "148573c70a5ca908e7cf7171eefb8e93a3ee5ff3",
+    "tools/mallet_cli/repo_graph.py": "02497c28c95fc1109d2cdc29f4d9ab6b129deb1f",
+    "tools/run_tests.py": "b52ff6127c29a937e5d0d79c4febb03434548069"
+  },
+  "findings_summary": "Compound+Explore goal loop: GEPA hub-aware packer, 5th playbook, kickoff --goal-template, CI step-summary bridge, LPT test scheduling"
+}
