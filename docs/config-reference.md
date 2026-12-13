@@ -96,3 +96,12 @@ This file lives at `<state-dir>/config.json` (by default `<repo>/.mallet/config.
 | `hardening` | `security`, `reliability`, `bug-audit`, `fuzz-pbt`, `formal-verify`, `mutation-test` | Cross-lens blind spots → co-change contracts → verification oracles |
 | `modernize` | `architecture`, `compat-audit`, `prior-art`, `efficiency` | Monolith decomposition → co-change contracts → prior art |
 | `cost` | `finops-grind`, `ci-perf`, `efficiency`, `size-mem-grind` | CI/verification oracles → blind spots → prior art |
+
+When `--strategy` (or `MALLET_STRATEGY`) is set on `mallet next` or any of the 6 loop/integration wrappers without `--lens`, `mallet` selects the strategy's preferred default lens automatically. Passing `--lens` explicitly always overrides that default.
+
+## Monorepo Ownership, Detection & Operational Gates
+
+- **`CODEOWNERS` Scoping (`--owner <@team>`)**: Repeatable `--owner` filters `mallet scan`, `mallet next`, `mallet autocritique`, and all 6 loop/integration wrappers (`MALLET_OWNER` env fallback) to matching `CODEOWNERS` paths.
+- **Workspace & Local CI Detection**: `mallet autocritique` inspects `package.json`, `pnpm-workspace.yaml`, `Cargo.toml`, and `go.work` to list `workspace_packages` and scans repo scripts for `local_ci_entrypoints`.
+- **Preflight & Reporting (`doctor` / `report`)**: `mallet doctor` validates Control Plane v2 `ambition_policy`, `contract_dependencies`, and `CODEOWNERS` rules. `mallet report` renders Control Plane v2 policy and Campaigns while redacting local home paths in Markdown and HTML outputs.
+- **Strict Lock Enforcement**: `mallet verify-lock check-all --strict` fails closed with `EMPTY_LOCK_CONTRACT` whenever zero lockfiles exist in the target state directory.
