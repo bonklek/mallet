@@ -86,6 +86,11 @@ Ten follow-on campaigns hardened every core CLI module, added negative-space dis
 - **Impact-Scoped Verification & Pareto Evolution (`verify`, `loop`, `evolve`)**: Added `mallet loop profile`, graph-scoped `mallet verify --changed`, and 3D Pareto harness evolution (`quality`, `efficiency`, `safety`) with GEPA trace reflection.
 - **Closed-Loop Portfolio Controller (`meta allocate`)**: Shipped a 3-axis budget controller (`exploit_pct`, `explore_pct`, `compound_pct`) with automatic S-curve jump triggers and 20 native MCP tools.
 
+### Campaigns 41–43 Outcomes (Exemplar-Driven Toolkit & Visual-First Docs)
+
+- **8-Domain Exemplar Resource Toolkit (`resources`)**: Shipped curated exemplar matching (`mallet resources list|match|show`) plus an MCP tool so agents benchmark against proven SOTA references before editing.
+- **Visual-First Skills & README Oracle (`mallet-readme-explainer`, `mallet-visual-explainer`)**: Added visual-first communication skills, deterministic `readme_visual_oracle.py` enforcement, and self-contained SVG architecture diagrams directly into Mallet's own README and CI.
+
 ---
 
 ## Failure Modes & Guardrails (Meta-Lessons for Target Repos)
