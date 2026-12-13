@@ -15,6 +15,7 @@ Use this file as a **routing table**. Do not load every skill or doc upfront; re
 
 | If you need to... | Read this skill |
 |---|---|
+| Run the thin-orchestrator goal loop (`mallet pulse`, elastic roster, Summary Envelopes) | [`skills/mallet-goal-loop/SKILL.md`](skills/mallet-goal-loop/SKILL.md) |
 | Onboard a new target repository or pick a lens | [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md) |
 | Zoom out to surface 3–5 structural 10x AREAS (no micro-nits) | [`skills/mallet-autocritique/SKILL.md`](skills/mallet-autocritique/SKILL.md) |
 | Discover orthogonal negative-space capabilities (`mallet greenfield`) | [`skills/mallet-greenfield/SKILL.md`](skills/mallet-greenfield/SKILL.md) |

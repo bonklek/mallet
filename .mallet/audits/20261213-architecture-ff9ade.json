@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "run_id": "20261213-architecture-ff9ade",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T05:05:06Z",
+  "head_commit": "84239afda57533677235ebed1810f97799834352",
+  "files": {
+    ".github/workflows/ci.yml": "6d2a7654183ecb90c9e4072906cfd4214536d4dd",
+    "AGENTS.md": "ebc5b582d3ce11025ac9c593cf576f649e43f3cc",
+    "README.md": "c14cd2ae29d695d7e99739a4435f19df2bc096c6",
+    "docs/architecture.md": "9bd8c0c8f300aa2b71e1d7e40fd4b8877bdf05f4",
+    "docs/learnings/self-dogfooding-report.md": "31b12c3db81dd3887b0c4e70aecd0176cd897123",
+    "examples/orchestrator-goal-loop-demo/run_demo.sh": "2fb357e874673e9b6adc89c5889856aa78f4794c",
+    "integrations/swarm/run-mallet-swarm.sh": "310ef1ec64da29c133d34cbb193e57dce8ca1cd2",
+    "skills/mallet-goal-loop/SKILL.md": "99b9e11da9ed2e8e84da49886b5562cc54d78b66"
+  },
+  "contract_blobs": {
+    "tools/mallet_cli/cli.py": "f41f4d88c58dd405737b85e4296847d4ee96a395",
+    "tools/mallet_cli/cli_parser.py": "157d70a29259dab0308949c9a8599413cff55b8c"
+  }
+}

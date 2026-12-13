@@ -146,6 +146,36 @@ class WrapperIntegrationAdapterTests(unittest.TestCase):
                 self.assertIn("lens=security", res.stdout, msg=f"{rel} stdout:\n{res.stdout}")
                 self.assertNotIn("gamma/c.py", res.stdout, msg=f"{rel} stdout:\n{res.stdout}")
 
+    def test_run_mallet_swarm_pulse_and_goal_loop_dry_run(self) -> None:
+        swarm_launcher = REPO_ROOT / "integrations" / "swarm" / "run-mallet-swarm.sh"
+        self.assertTrue(swarm_launcher.is_file(), f"Missing launcher: {swarm_launcher}")
+        syn = subprocess.run(["bash", "-n", str(swarm_launcher)], capture_output=True, text=True)
+        self.assertEqual(syn.returncode, 0, msg=syn.stderr)
+
+        res = subprocess.run(
+            [
+                str(swarm_launcher),
+                "--repo",
+                str(self.repo_dir),
+                "--state-dir",
+                str(self.state_dir),
+                "--ambition",
+                "standard",
+                "--strategy",
+                "hardening",
+                "--workers",
+                "2",
+                "--dry-run",
+            ],
+            capture_output=True,
+            text=True,
+            env=_base_env(),
+        )
+        self.assertEqual(res.returncode, 0, msg=f"stderr:\n{res.stderr}\nstdout:\n{res.stdout}")
+        self.assertIn("skills/mallet-goal-loop/SKILL.md", res.stdout)
+        self.assertIn("Mallet Pulse", res.stdout)
+        self.assertIn("lens=security", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

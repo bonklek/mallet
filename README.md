@@ -25,7 +25,7 @@ python3 <mallet>/tools/mallet.py next --ambition high --strategy speed --repo /p
 python3 <mallet>/tools/mallet.py record-audit --lens bug-audit --files src/foo.py --mode pr --repo /path/to/target-repo
 ```
 
-Point your agent or swarm at [`AGENTS.md`](AGENTS.md) to route directly into [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md) and [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md).
+Point your agent or swarm at [`AGENTS.md`](AGENTS.md) to start with [`skills/mallet-goal-loop/SKILL.md`](skills/mallet-goal-loop/SKILL.md) (thin-orchestrator backbone), [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md), and [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md).
 
 > **Zero-Pollution Mode (`--state-dir`)**: Pass `--state-dir PATH` (or set `MALLET_STATE_DIR=PATH`) to keep target `git status --porcelain` completely clean. Out-of-tree audits emit portable `Mallet-Audited-Manifest: state://audits/<run-id>.json` trailers with zero local home paths in git history.
 
@@ -79,9 +79,10 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 - **Native MCP Server (24 Tools)**: [`integrations/mcp/README.md`](integrations/mcp/README.md) exposes 24 planning, discovery, compounding, resource-matching, kickoff, orchestrator-pulse, and verification tools over stdio JSON-RPC 2.0 via `mallet-mcp`.
 - **Runnable Examples**: [`examples/README.md`](examples/README.md) ships zero-dependency sandboxes including `audit-demo`, `metric-grind-demo`, [`formal-verify-demo`](examples/formal-verify-demo/README.md), [`math-proof-demo`](examples/math-proof-demo/README.md), [`multiplayer-swarm-demo`](examples/multiplayer-swarm-demo/README.md), and [`security-and-mutation-demo`](examples/security-and-mutation-demo/README.md).
 
-## Skill Catalog (29 Skills)
+## Skill Catalog (30 Skills)
 
-### Orchestration, Exploration & Meta-Compounding Skills (6)
+### Orchestration, Exploration & Meta-Compounding Skills (7)
+- [`skills/mallet-goal-loop/SKILL.md`](skills/mallet-goal-loop/SKILL.md) — Core thin-orchestrator backbone (`mallet pulse`, elastic worker rosters with hysteresis, strict 10-line Summary Envelopes, and review separation).
 - [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md) — Onboard any target repo, choose archetype and lens, and launch the first loop.
 - [`skills/mallet-autocritique/SKILL.md`](skills/mallet-autocritique/SKILL.md) — AREAS-only strategic critic that zooms out to surface 3–5 structural 10x reward opportunities.
 - [`skills/mallet-greenfield/SKILL.md`](skills/mallet-greenfield/SKILL.md) — Negative-space discovery across 7 archetypes with falsifiable 1-PR validation spikes and kill criteria.
@@ -226,6 +227,7 @@ python3 <mallet>/tools/mallet.py issue release <issue-file> --worker <id> [--pr-
   - [`compounding-and-meta-hillclimbing.md`](docs/learnings/compounding-and-meta-hillclimbing.md)
   - [`security-and-sandboxing.md`](docs/learnings/security-and-sandboxing.md)
   - [`multi-agent-coordination.md`](docs/learnings/multi-agent-coordination.md)
+  - [`orchestrator-goal-loop.md`](docs/learnings/orchestrator-goal-loop.md)
   - [`expanded-domains.md`](docs/learnings/expanded-domains.md)
   - [`ci-optimization.md`](docs/learnings/ci-optimization.md)
   - [`prose-and-loc-hillclimbing.md`](docs/learnings/prose-and-loc-hillclimbing.md)
