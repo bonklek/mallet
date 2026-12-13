@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "campaign_id": "camp-greenfield-discovery-engine",
+  "title": "Add orthogonal Greenfield Discovery engine, Control Plane exploration dial (allow_greenfield/exploration_ratio), and mallet-greenfield skill",
+  "area": "Mallet's work generation is currently 100% exploitation (lenses + autocritique on existing code) and cannot discover negative-space orthogonal capabilities, new workflows, or compounding primitives.",
+  "north_star": "Ship mallet greenfield (scan/propose/list/promote/reject) with schema + tests, add allow_greenfield & exploration_ratio dials to ambition_policy + next_action routing, author skills/mallet-greenfield/SKILL.md at 0 prose issues, and dogfood on mallet itself.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "prior-art",
+    "prose-audit"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/greenfield.py",
+    "tools/mallet_cli/ambition_policy.py",
+    "tools/mallet_cli/next_action.py",
+    "skills/mallet-greenfield/SKILL.md"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Build tools/mallet_cli/greenfield.py (negative-space scanner + propose/list/promote/reject), schema, and tests/test_greenfield.py",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Implemented tools/mallet_cli/greenfield.py (7-archetype negative-space scanner + propose/list/promote/reject), schemas/greenfield-proposal.schema.json, and tests/test_greenfield.py (8/8 OK) + CLI wiring.",
+      "created_at": "2026-12-13T01:27:57Z",
+      "updated_at": "2026-12-13T01:33:09Z"
+    },
+    {
+      "index": 1,
+      "title": "Add allow_greenfield & exploration_ratio dials to ambition_policy.py and wire run_greenfield_discovery into next_action.py + tests",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added allow_greenfield & exploration_ratio (0.0/0.05/0.15/0.35) dials to ambition_policy.py and wired run_greenfield_discovery into next_action.py + tests (17/17 OK).",
+      "created_at": "2026-12-13T01:27:57Z",
+      "updated_at": "2026-12-13T01:33:10Z"
+    },
+    {
+      "index": 2,
+      "title": "Author skills/mallet-greenfield/SKILL.md and update AGENTS.md & docs/config-reference.md at 0 prose-audit issues",
+      "lens": "prose-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Authored skills/mallet-greenfield/SKILL.md and updated AGENTS.md, docs/config-reference.md, and README.md at 0 prose-audit issues across all 51 core docs & skills.",
+      "created_at": "2026-12-13T01:27:57Z",
+      "updated_at": "2026-12-13T01:33:10Z"
+    }
+  ],
+  "closed_at": "2026-12-13T01:33:11Z",
+  "close_reason": "Greenfield Discovery engine, Exploration Dial, skill, schema, and CLI shipped and verified across 37/37 test modules in 32.75s.",
+  "created_at": "2026-12-13T01:27:56Z",
+  "updated_at": "2026-12-13T01:33:11Z"
+}

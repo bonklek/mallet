@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mallet.local/schemas/greenfield-proposal.schema.json",
+  "title": "Mallet Greenfield Proposal",
+  "description": "Anti-vibes greenfield negative-space opportunity proposal with falsifiable validation spike and kill criteria.",
+  "type": "object",
+  "required": [
+    "version",
+    "opportunity_id",
+    "title",
+    "archetype",
+    "status",
+    "why_absent",
+    "orthogonal_to",
+    "user_value_hypothesis",
+    "validation_spike",
+    "kill_criteria",
+    "target_lenses",
+    "promoted_campaign_id",
+    "rejection_reason",
+    "dead_end_research_id",
+    "created_at",
+    "updated_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "opportunity_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "archetype": {
+      "type": "string",
+      "enum": [
+        "new-workflow",
+        "ecosystem-bridge",
+        "compounding-primitive",
+        "observability-feedback",
+        "interactive-surface",
+        "migration-onboarding",
+        "adversarial-simulation"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "proposed",
+        "promoted_to_campaign",
+        "rejected_dead_end"
+      ]
+    },
+    "why_absent": {
+      "type": "string",
+      "minLength": 1
+    },
+    "orthogonal_to": {
+      "type": "string",
+      "minLength": 1
+    },
+    "user_value_hypothesis": {
+      "type": "string",
+      "minLength": 1
+    },
+    "validation_spike": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kill_criteria": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target_lenses": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "promoted_campaign_id": {
+      "type": ["string", "null"]
+    },
+    "rejection_reason": {
+      "type": ["string", "null"]
+    },
+    "dead_end_research_id": {
+      "type": ["string", "null"]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

@@ -15,6 +15,7 @@ from .campaign import (
 )
 from .experiment_ledger import VALID_DIRECTIONS, VALID_ITERATION_STATUSES
 from .git_audit import VALID_SNAPSHOTS
+from .greenfield import GREENFIELD_ARCHETYPES, VALID_PROPOSAL_STATUSES
 from .next_action import VALID_AMBITIONS, VALID_NEXT_MODES
 from .research_dedup import VALID_DEAD_END_STATUSES, VALID_STATUSES
 
@@ -103,6 +104,7 @@ _POLICY_BOOL_KNOBS: tuple[tuple[str, str], ...] = (
     ("--allow-public-api-break", "Allow public API breaking changes (true|false)."),
     ("--allow-schema-migration", "Allow DB/schema migrations (true|false)."),
     ("--allow-new-dependencies", "Allow introducing new third-party dependencies (true|false)."),
+    ("--allow-greenfield", "Allow orthogonal greenfield discovery routing (true|false)."),
 )
 
 _POLICY_INT_KNOBS: tuple[tuple[str, str], ...] = (
@@ -123,6 +125,12 @@ def _add_policy_knob_args(target_parser: argparse.ArgumentParser) -> None:
         target_parser.add_argument(flag, type=_parse_bool_flag, default=None, help=help_text)
     for flag, help_text in _POLICY_INT_KNOBS:
         target_parser.add_argument(flag, type=int, default=None, help=help_text)
+    target_parser.add_argument(
+        "--exploration-ratio",
+        type=float,
+        default=None,
+        help="Share of cycles reserved for orthogonal greenfield discovery (0.0 to 1.0).",
+    )
     target_parser.add_argument("--required-gates", nargs="+", default=None, help="Required verification gates (e.g. tests verify_lock benchmark_delta).")
     target_parser.add_argument("--prioritize-lenses", nargs="+", default=None, help="Ordered default lens priority queue.")
 
@@ -532,5 +540,42 @@ def build_parser() -> argparse.ArgumentParser:
     p_amb_rm_path = amb_sub.add_parser("rm-path", help="Remove a glob-keyed per-path policy overlay.")
     p_amb_rm_path.add_argument("pattern", help="Exact glob pattern previously registered with set-path.")
     _add_common_state_args(p_amb_rm_path)
+
+    # mallet greenfield
+    p_gf = subparsers.add_parser(
+        "greenfield",
+        help="Discover, propose, promote, or reject orthogonal negative-space greenfield capabilities.",
+    )
+    gf_sub = p_gf.add_subparsers(dest="gf_cmd", required=True)
+
+    p_gf_scan = gf_sub.add_parser("scan", help="Profile absent orthogonal workflow archetypes and negative-space opportunities.")
+    _add_snapshot_arg(p_gf_scan, default="head", help_text="Snapshot mode for repo profiling: head (default) or worktree.")
+    _add_common_state_args(p_gf_scan)
+
+    p_gf_prop = gf_sub.add_parser("propose", help="Record a falsifiable greenfield proposal with validation spike and kill criteria.")
+    p_gf_prop.add_argument("--opportunity-id", "--id", dest="opportunity_id", required=True, help="Short slug ID (e.g. gf-token-roi-ledger).")
+    p_gf_prop.add_argument("--title", required=True, help="Concise proposal title.")
+    p_gf_prop.add_argument("--archetype", choices=GREENFIELD_ARCHETYPES, required=True, help="Orthogonal greenfield archetype.")
+    p_gf_prop.add_argument("--why-absent", required=True, help="Why existing lenses and autocritique cannot discover this capability.")
+    p_gf_prop.add_argument("--orthogonal-to", required=True, help="Contrast with existing lenses/campaigns.")
+    p_gf_prop.add_argument("--value-hypothesis", "--hypothesis", dest="value_hypothesis", required=True, help="Quantified user value hypothesis.")
+    p_gf_prop.add_argument("--validation-spike", "--spike", dest="validation_spike", required=True, help="Bounded 1-PR falsifiable prototype and success oracle.")
+    p_gf_prop.add_argument("--kill-criteria", required=True, help="Explicit condition to reject and log as a research dead end.")
+    p_gf_prop.add_argument("--lenses", "--lens", dest="lenses", nargs="+", default=None, help="Optional target lenses for promotion.")
+    _add_common_state_args(p_gf_prop)
+
+    p_gf_ls = gf_sub.add_parser("list", help="List greenfield proposals with optional lifecycle status filter.")
+    p_gf_ls.add_argument("--status", choices=VALID_PROPOSAL_STATUSES, default=None)
+    _add_common_state_args(p_gf_ls)
+
+    p_gf_prom = gf_sub.add_parser("promote", help="Promote a greenfield proposal into a breakthrough/repo campaign.")
+    p_gf_prom.add_argument("--opportunity-id", "--id", dest="opportunity_id", required=True, help="Greenfield proposal ID to promote.")
+    p_gf_prom.add_argument("--campaign-id", default=None, help="Optional target campaign ID.")
+    _add_common_state_args(p_gf_prom)
+
+    p_gf_rej = gf_sub.add_parser("reject", help="Reject a greenfield proposal and log a dead end in .mallet/research/.")
+    p_gf_rej.add_argument("--opportunity-id", "--id", dest="opportunity_id", required=True, help="Greenfield proposal ID to reject.")
+    p_gf_rej.add_argument("--reason", required=True, help="Concrete rejection rationale.")
+    _add_common_state_args(p_gf_rej)
 
     return parser

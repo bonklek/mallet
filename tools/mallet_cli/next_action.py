@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -142,6 +143,31 @@ def _experiment_needs_escalation(exp: dict[str, Any], state_dir: Path) -> bool:
             except (json.JSONDecodeError, OSError):
                 pass
     return True
+
+
+def _is_greenfield_campaign(camp: dict[str, Any]) -> bool:
+    lenses = camp.get("lenses") or []
+    if isinstance(lenses, list) and any(isinstance(x, str) and x.strip().lower() == "greenfield" for x in lenses):
+        return True
+    cid = str(camp.get("campaign_id") or "").lower()
+    return "greenfield" in cid
+
+
+def _completed_exploitation_since_greenfield(root: Path, state_dir: Path) -> int:
+    completed = list_campaigns(repo=root, state_dir=state_dir, status_filter="completed")
+    if not completed:
+        return 0
+    ordered = sorted(
+        completed,
+        key=lambda c: str(c.get("closed_at") or c.get("updated_at") or ""),
+        reverse=True,
+    )
+    count = 0
+    for camp in ordered:
+        if _is_greenfield_campaign(camp):
+            break
+        count += 1
+    return count
 
 
 def compute_next_action(
@@ -299,6 +325,42 @@ def compute_next_action(
             res["ambition"] = resolved_ambition
             res["ambition_policy"] = policy
         return res
+
+    def _greenfield_action(
+        reason: str,
+        *,
+        trigger: str,
+        completed_exploitation: int = 0,
+        cadence_threshold: int | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "action": "run_greenfield_discovery",
+            "lens": "greenfield",
+            "mode": mode,
+            "ambition": resolved_ambition,
+            "strategy": policy["strategy"],
+            "matched_path_policy": matched_path_policy,
+            "ambition_policy": policy,
+            "reason": reason,
+            "targets": ["skills/mallet-greenfield/SKILL.md"],
+            "recommended_command": "mallet greenfield scan --repo .",
+            "warnings": warnings,
+            "details": _scope_meta(
+                skill="skills/mallet-greenfield/SKILL.md",
+                trigger=trigger,
+                allow_greenfield=bool(policy.get("allow_greenfield", False)),
+                exploration_ratio=policy.get("exploration_ratio", 0.0),
+                completed_exploitation_campaigns=completed_exploitation,
+                cadence_threshold=cadence_threshold,
+            ),
+        }
+
+    # 2a. Explicit --lens greenfield request routes directly to greenfield discovery
+    if clean_lens == "greenfield":
+        return _greenfield_action(
+            "Explicit greenfield lens requested; scan negative space and propose orthogonal workflows.",
+            trigger="explicit_lens",
+        )
 
     if scoped_owners:
         ignore_patterns = load_ignore_patterns(root, state_dir=resolved_state)
@@ -469,6 +531,33 @@ def compute_next_action(
                     "warnings": warnings,
                     "details": {"claimable_count": len(selected_claimable), "top_issue": top},
                 }
+
+    # 3a. Exploration Dial: route to greenfield discovery when cadence is met and no active campaign exists
+    raw_exp_ratio = policy.get("exploration_ratio", 0.0)
+    exp_ratio = (
+        float(raw_exp_ratio)
+        if (
+            not isinstance(raw_exp_ratio, bool)
+            and isinstance(raw_exp_ratio, (int, float))
+            and math.isfinite(float(raw_exp_ratio))
+        )
+        else 0.0
+    )
+    if bool(policy.get("allow_greenfield", False)) and exp_ratio > 0.0:
+        if not list_campaigns(repo=root, state_dir=resolved_state, status_filter="active"):
+            cadence = max(1, round(1.0 / exp_ratio) - 1)
+            completed_exploitation = _completed_exploitation_since_greenfield(root, resolved_state)
+            if completed_exploitation >= cadence:
+                return _greenfield_action(
+                    (
+                        f"Exploration dial triggered ({completed_exploitation} completed exploitation "
+                        f"campaign(s) since last greenfield >= cadence {cadence} for exploration_ratio={exp_ratio}); "
+                        "scan negative space for orthogonal greenfield opportunities."
+                    ),
+                    trigger="exploration_dial",
+                    completed_exploitation=completed_exploitation,
+                    cadence_threshold=cadence,
+                )
 
     # 3b. When ambition policy requires campaigns (`high` / `moonshot` / custom) OR anti-drift auto-ratchet triggers:
     auto_ratchet_triggered = False

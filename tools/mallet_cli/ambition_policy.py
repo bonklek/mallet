@@ -12,6 +12,7 @@ Compiles:
 from __future__ import annotations
 
 import fnmatch
+import math
 import re
 from pathlib import Path
 from typing import Any
@@ -66,6 +67,8 @@ _BASE_PRESET: dict[str, Any] = {
     "allow_public_api_break": False,
     "allow_schema_migration": False,
     "allow_new_dependencies": False,
+    "allow_greenfield": False,
+    "exploration_ratio": 0.05,
     "max_files_per_pr": 15,
     "required_gates": ["tests"],
     "min_churn_90d": 0,
@@ -79,12 +82,16 @@ AMBITION_PRESETS: dict[str, dict[str, Any]] = {
     "conservative": {
         **_BASE_PRESET,
         "tier": "conservative",
+        "allow_greenfield": False,
+        "exploration_ratio": 0.0,
         "max_files_per_pr": 5,
         "prioritize_lenses": ["bug-audit", "reliability", "security"],
     },
     "standard": {
         **_BASE_PRESET,
         "tier": "standard",
+        "allow_greenfield": False,
+        "exploration_ratio": 0.05,
     },
     "high": {
         **_BASE_PRESET,
@@ -96,6 +103,8 @@ AMBITION_PRESETS: dict[str, dict[str, Any]] = {
         "allow_breaking_refactor": True,
         "allow_schema_migration": True,
         "allow_new_dependencies": True,
+        "allow_greenfield": True,
+        "exploration_ratio": 0.15,
         "max_files_per_pr": 40,
         "required_gates": ["tests", "verify_lock"],
         "min_churn_90d": 2,
@@ -115,6 +124,8 @@ AMBITION_PRESETS: dict[str, dict[str, Any]] = {
         "allow_public_api_break": True,
         "allow_schema_migration": True,
         "allow_new_dependencies": True,
+        "allow_greenfield": True,
+        "exploration_ratio": 0.35,
         "max_files_per_pr": None,
         "required_gates": ["tests", "verify_lock", "benchmark_delta"],
         "min_churn_90d": 5,
@@ -167,6 +178,15 @@ def meets_blast_radius_floor(blast_radius: str | None, min_blast_radius: str) ->
 
 def _is_strict_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_valid_exploration_ratio(value: Any) -> bool:
+    return (
+        not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and math.isfinite(float(value))
+        and 0.0 <= float(value) <= 1.0
+    )
 
 
 def _normalize_selector(raw: str) -> str:
@@ -247,10 +267,16 @@ def _apply_policy_overrides(
         "allow_public_api_break",
         "allow_schema_migration",
         "allow_new_dependencies",
+        "allow_greenfield",
     ):
         if isinstance(overrides.get(bool_key), bool):
             policy[bool_key] = overrides[bool_key]
             sources[bool_key] = source_label
+    if "exploration_ratio" in overrides:
+        val = overrides["exploration_ratio"]
+        if _is_valid_exploration_ratio(val):
+            policy["exploration_ratio"] = float(val)
+            sources["exploration_ratio"] = source_label
     for int_key in ("min_churn_90d", "min_file_loc"):
         val = overrides.get(int_key)
         if _is_strict_int(val) and val >= 0:
@@ -382,6 +408,8 @@ def _build_override_dict(
     allow_public_api_break: bool | None = None,
     allow_schema_migration: bool | None = None,
     allow_new_dependencies: bool | None = None,
+    allow_greenfield: bool | None = None,
+    exploration_ratio: float | None = None,
     max_files_per_pr: int | None = None,
     required_gates: list[str] | None = None,
     min_churn_90d: int | None = None,
@@ -413,11 +441,18 @@ def _build_override_dict(
         ("allow_public_api_break", allow_public_api_break),
         ("allow_schema_migration", allow_schema_migration),
         ("allow_new_dependencies", allow_new_dependencies),
+        ("allow_greenfield", allow_greenfield),
     ):
         if val is not None:
             if not isinstance(val, bool):
                 raise ValueError(f"{key} must be a boolean, got {val!r}")
             out[key] = val
+    if exploration_ratio is not None:
+        if not _is_valid_exploration_ratio(exploration_ratio):
+            raise ValueError(
+                f"exploration_ratio must be a finite number in [0.0, 1.0], got {exploration_ratio!r}"
+            )
+        out["exploration_ratio"] = float(exploration_ratio)
     if max_files_per_pr is not None:
         if not _is_strict_int(max_files_per_pr) or max_files_per_pr < 1:
             raise ValueError(f"max_files_per_pr must be an integer >= 1, got {max_files_per_pr!r}")
@@ -489,6 +524,8 @@ def set_ambition_policy(
     allow_public_api_break: bool | None = None,
     allow_schema_migration: bool | None = None,
     allow_new_dependencies: bool | None = None,
+    allow_greenfield: bool | None = None,
+    exploration_ratio: float | None = None,
     max_files_per_pr: int | None = None,
     required_gates: list[str] | None = None,
     min_churn_90d: int | None = None,
@@ -513,6 +550,8 @@ def set_ambition_policy(
         allow_public_api_break=allow_public_api_break,
         allow_schema_migration=allow_schema_migration,
         allow_new_dependencies=allow_new_dependencies,
+        allow_greenfield=allow_greenfield,
+        exploration_ratio=exploration_ratio,
         max_files_per_pr=max_files_per_pr,
         required_gates=required_gates,
         min_churn_90d=min_churn_90d,

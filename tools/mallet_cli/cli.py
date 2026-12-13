@@ -183,6 +183,8 @@ def main(argv: list[str] | None = None) -> int:
                     allow_public_api_break=args.allow_public_api_break,
                     allow_schema_migration=args.allow_schema_migration,
                     allow_new_dependencies=args.allow_new_dependencies,
+                    allow_greenfield=args.allow_greenfield,
+                    exploration_ratio=args.exploration_ratio,
                     max_files_per_pr=args.max_files_per_pr,
                     required_gates=args.required_gates,
                     min_churn_90d=args.min_churn,
@@ -210,6 +212,8 @@ def main(argv: list[str] | None = None) -> int:
                     allow_public_api_break=args.allow_public_api_break,
                     allow_schema_migration=args.allow_schema_migration,
                     allow_new_dependencies=args.allow_new_dependencies,
+                    allow_greenfield=args.allow_greenfield,
+                    exploration_ratio=args.exploration_ratio,
                     max_files_per_pr=args.max_files_per_pr,
                     required_gates=args.required_gates,
                     min_churn_90d=args.min_churn,
@@ -228,6 +232,59 @@ def main(argv: list[str] | None = None) -> int:
                     state_dir=state_dir,
                 )
                 _emit(res, args.format, _render_ambition_text)
+                return 0
+
+        if args.command == "greenfield":
+            from .cli_renderers import _render_greenfield_text
+            from .greenfield import (
+                list_greenfield_proposals,
+                promote_greenfield_proposal,
+                propose_greenfield,
+                reject_greenfield_proposal,
+                scan_greenfield,
+            )
+
+            if args.gf_cmd == "scan":
+                res = scan_greenfield(repo=args.repo, state_dir=state_dir, snapshot=args.snapshot)
+                _emit(res, args.format, _render_greenfield_text)
+                return 0
+            if args.gf_cmd == "propose":
+                res = propose_greenfield(
+                    opportunity_id=args.opportunity_id,
+                    title=args.title,
+                    archetype=args.archetype,
+                    why_absent=args.why_absent,
+                    orthogonal_to=args.orthogonal_to,
+                    user_value_hypothesis=args.value_hypothesis,
+                    validation_spike=args.validation_spike,
+                    kill_criteria=args.kill_criteria,
+                    target_lenses=args.lenses,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_greenfield_text)
+                return 0
+            if args.gf_cmd == "list":
+                res = list_greenfield_proposals(repo=args.repo, state_dir=state_dir, status=args.status)
+                _emit(res, args.format, _render_greenfield_text)
+                return 0
+            if args.gf_cmd == "promote":
+                res = promote_greenfield_proposal(
+                    opportunity_id=args.opportunity_id,
+                    campaign_id=args.campaign_id,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_greenfield_text)
+                return 0
+            if args.gf_cmd == "reject":
+                res = reject_greenfield_proposal(
+                    opportunity_id=args.opportunity_id,
+                    reason=args.reason,
+                    repo=args.repo,
+                    state_dir=state_dir,
+                )
+                _emit(res, args.format, _render_greenfield_text)
                 return 0
 
         if args.command == "audit-compact":
