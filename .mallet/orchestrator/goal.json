@@ -1,8 +1,8 @@
 {
   "version": 1,
   "repo": ".",
-  "goal_id": "goal-tier3-field-architecture",
-  "objective": "Ship 5 Tier 3 field-feedback architectural upgrades: (1) per-flow partial-file audit coverage (--flow), (2) portable sidecar verifier-lock digests (--sidecar) & fail-closed goal check --require-satisfied, (3) structured telemetry outcome taxonomy (abstained_negative/measurement_only + review/CI counters), (4) milestone ownership & next-milestone pointer in pulse, (5) execution-scope & static/execution receipt separation on review queue.",
+  "goal_id": "goal-pure-planning-ticket-mode",
+  "objective": "Ship pure-planning, no-execution ticket creation mode ('mallet plan') with pluggable tracker adapters (GitHub Issues, Linear, PaperTiger, Jira, local-json, custom CLI), skill, schema, and 14th CI sandbox demo.",
   "status": "satisfied",
   "max_cycles": 8,
   "max_stalled_cycles": 3,
@@ -12,40 +12,40 @@
   "stop_reason": "goal_satisfied",
   "success_criteria": [
     {
-      "id": "tier3-partial-flow-audit",
-      "description": "--flow partial-file audit coverage leaves unrelated flows discoverable while keeping whole-file audits intact",
-      "check_cmd": "python3 -m unittest tests/test_partial_flow_audit.py tests/test_git_audit.py tests/test_git_audit_manifests.py",
+      "id": "pluggable-tracker-adapters",
+      "description": "Pluggable tracker adapter registry detects & formats github, linear, papertiger, jira, local-json, and custom CLI trackers safely",
+      "check_cmd": "python3 -m unittest tests/test_trackers.py",
       "passed": true,
-      "last_checked_at": "2026-12-13T17:27:55Z",
-      "last_output": "..............\n----------------------------------------------------------------------\nRan 14 tests in 12.632s\n\nOK"
+      "last_checked_at": "2026-12-13T22:50:06Z",
+      "last_output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.140s\n\nOK"
     },
     {
-      "id": "tier3-sidecar-locks-and-docs",
-      "description": "portable --sidecar verifier locks detect drift with zero home-path leakage and README/docs pass oracles",
-      "check_cmd": "python3 -m unittest tests/test_verifier_and_issues.py tests/test_cli_readme_parity.py && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md --fail-on-issues",
+      "id": "pure-planning-cli-engine",
+      "description": "mallet plan detect|generate|publish|list runs read-only with dedup, dry-run default, idempotent apply, and clean git status",
+      "check_cmd": "python3 tools/mallet.py plan detect --repo . --format json >/dev/null && python3 -m unittest tests/test_ticket_planner.py",
       "passed": true,
-      "last_checked_at": "2026-12-13T17:27:55Z",
-      "last_output": "README.md: sentences=67 mean_words=11.79 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\nAGENTS.md: sentences=41 mean_words=9.24 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\ndocs/architecture.md: sentences=72 mean_words=17.42 over_limit=0 hedges=0 ambiguous_modals=0 unba"
+      "last_checked_at": "2026-12-13T22:50:06Z",
+      "last_output": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.930s\n\nOK"
     },
     {
-      "id": "tier3-telemetry-taxonomy",
-      "description": "meta_telemetry supports outcome taxonomy (verified_win/abstained_negative/measurement_only/failed) and review/CI attempt counters",
-      "check_cmd": "python3 -m unittest tests/test_meta_compounding.py tests/test_portfolio.py",
+      "id": "planner-skill-docs-and-parity",
+      "description": "mallet-ticket-planner skill, AGENTS.md router, README CLI parity, config-reference docs, and 0 prose/visual issues",
+      "check_cmd": "python3 -m unittest tests/test_cli_readme_parity.py tests/test_docs_and_cli_parity.py tests/test_schemas.py && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md examples/README.md --fail-on-issues && python3 templates/lenses/readme_visual_oracle.py README.md docs/architecture.md docs/walkthrough.md docs/config-reference.md --min-visuals 1 --fail-on-issues",
       "passed": true,
-      "last_checked_at": "2026-12-13T17:27:55Z",
-      "last_output": "...............\n----------------------------------------------------------------------\nRan 15 tests in 3.110s\n\nOK"
+      "last_checked_at": "2026-12-13T22:50:06Z",
+      "last_output": "README.md: sentences=68 mean_words=11.96 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\nAGENTS.md: sentences=41 mean_words=9.24 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\ndocs/architecture.md: sentences=72 mean_words=17.42 over_limit=0 hedges=0 ambiguous_modals=0 unba"
     },
     {
-      "id": "tier3-milestones-receipts-and-invariants",
-      "description": "milestone ownership in pulse, review execution_scope/receipts, goal check --require-satisfied, 5/5 playbooks (<=700 LOC) & 3/3 strict locks PASS",
-      "check_cmd": "python3 -m unittest tests/test_orchestrator.py tests/test_orchestrator_reviews.py tests/test_orchestrator_step.py tests/test_mcp_server.py && python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo .",
+      "id": "planner-demo-playbooks-and-locks",
+      "description": "14th ticket-planner sandbox demo passes, 5/5 playbooks PASS (<=700 LOC), and 3/3 strict locks PASS",
+      "check_cmd": "bash examples/ticket-planner-demo/run_demo.sh && python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo .",
       "passed": true,
-      "last_checked_at": "2026-12-13T17:27:55Z",
-      "last_output": "Mallet Playbook Verify [PASS]: 5/5 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.0808s)\n  - [OK] cli-loc-cap-guard (rc=0, 0.0768s)\n  - [OK] home-path-leak-guard (rc=0, 0.1436s)\n  - [OK] py311-fstring-guard (rc=0, 0.9594s)\n  - [OK] readme-visual-guard (rc=0, 0.0641s)\nOK: checked 3 verifier lock"
+      "last_checked_at": "2026-12-13T22:50:06Z",
+      "last_output": "==> 1. mallet plan detect across synthetic .github/, .papertiger/, and custom CLI tracker repos\nOK: .github/ repo detected trackers=['github', 'local-json'], recommended=github\nOK: .papertiger/ repo detected trackers=['papertiger', 'local-json'], recommended=papertiger\nOK: custom config detected con"
     }
   ],
-  "created_at": "2026-12-13T17:23:11Z",
-  "updated_at": "2026-12-13T17:27:55Z",
+  "created_at": "2026-12-13T22:47:06Z",
+  "updated_at": "2026-12-13T22:50:06Z",
   "closed_at": null,
   "close_reason": null
 }

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repo": ".",
-  "updated_at": "2026-12-13T17:30:10Z",
+  "updated_at": "2026-12-13T22:51:36Z",
   "workers": {
     "scout-1": {
       "worker_id": "scout-1",
@@ -1035,6 +1035,111 @@
       "retire_reason": "completed",
       "registered_at": "2026-12-13T17:28:40Z",
       "updated_at": "2026-12-13T17:30:10Z"
+    },
+    "impl-tracker-adapters": {
+      "worker_id": "impl-tracker-adapters",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "tools/mallet_cli/trackers.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T22:49:13Z",
+      "retired_at": "2026-12-13T22:49:13Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T22:47:06Z",
+      "updated_at": "2026-12-13T22:49:13Z"
+    },
+    "impl-ticket-planner": {
+      "worker_id": "impl-ticket-planner",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "tools/mallet_cli/ticket_planner.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T22:50:06Z",
+      "retired_at": "2026-12-13T22:50:06Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T22:47:07Z",
+      "updated_at": "2026-12-13T22:50:06Z"
+    },
+    "impl-planner-skill-docs": {
+      "worker_id": "impl-planner-skill-docs",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "skills/mallet-ticket-planner/SKILL.md"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T22:49:29Z",
+      "retired_at": "2026-12-13T22:49:29Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T22:47:07Z",
+      "updated_at": "2026-12-13T22:49:29Z"
+    },
+    "impl-planner-demo-ci": {
+      "worker_id": "impl-planner-demo-ci",
+      "role": "compounding-eng",
+      "objective_area": "compound",
+      "assigned_paths": [
+        "examples/ticket-planner-demo/run_demo.sh"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T22:48:33Z",
+      "retired_at": "2026-12-13T22:48:33Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T22:47:07Z",
+      "updated_at": "2026-12-13T22:48:33Z"
+    },
+    "rev-plan": {
+      "worker_id": "rev-plan",
+      "role": "verifier-reviewer",
+      "objective_area": "verify",
+      "assigned_paths": [
+        "tools/mallet_cli/trackers.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T22:51:36Z",
+      "retired_at": "2026-12-13T22:51:36Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T22:50:18Z",
+      "updated_at": "2026-12-13T22:51:36Z"
     }
   }
 }
