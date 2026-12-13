@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "campaign_id": "camp-48-visual-docs-upgrade-and-verifier-guard-split",
+  "title": "Zero >800 LOC Modules in mallet_cli, Visual-First Core Docs & 100% Substrate Readiness (Campaign 48)",
+  "area": "verifier_guard.py (821 LOC) is the sole remaining >800 LOC file in tools/mallet_cli, core docs walkthrough.md and compounding-and-meta-hillclimbing.md lack diagrams, and portfolio controller flagged repo_graph=False.",
+  "north_star": "Drop verifier_guard.py below 550 LOC (zero >800 LOC files in tools/mallet_cli), add dual-coded visual diagrams to walkthrough.md & compounding-and-meta-hillclimbing.md (0 prose issues), and bring Mallet substrate readiness to 100%.",
+  "impact_tier": "major",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "loc-reduction",
+    "prose-audit",
+    "architecture"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/verifier_guard.py",
+    "docs/walkthrough.md",
+    "docs/learnings/compounding-and-meta-hillclimbing.md",
+    ".mallet/graph/index.json"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Extract lock-check & confinement helpers into tools/mallet_cli/verifier_lock_check.py (verifier_guard.py 821 -> <550 LOC, zero >800 LOC files)",
+      "lens": "loc-reduction",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Extracted verifier_lock_check.py cutting verifier_guard.py from 821 -> 349 LOC (zero >800 LOC files in mallet_cli, 23/23 OK)",
+      "created_at": "2026-12-13T04:21:59Z",
+      "updated_at": "2026-12-13T04:24:51Z"
+    },
+    {
+      "index": 1,
+      "title": "Add dual-coded Mermaid diagrams to docs/walkthrough.md & docs/learnings/compounding-and-meta-hillclimbing.md (passing visual & prose oracles)",
+      "lens": "prose-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added dual-coded Mermaid flowcharts to docs/walkthrough.md & docs/learnings/compounding-and-meta-hillclimbing.md (0 visual & prose issues)",
+      "created_at": "2026-12-13T04:21:59Z",
+      "updated_at": "2026-12-13T04:24:51Z"
+    },
+    {
+      "index": 2,
+      "title": "Build .mallet/graph/index.json & refresh .mallet/meta/episodic.jsonl (100% substrate readiness in mallet meta allocate)",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Built .mallet/graph/index.json & refreshed .mallet/meta/episodic.jsonl (15 episodes, 100% substrate readiness)",
+      "created_at": "2026-12-13T04:21:59Z",
+      "updated_at": "2026-12-13T04:24:52Z"
+    }
+  ],
+  "closed_at": "2026-12-13T04:24:52Z",
+  "close_reason": "All 3 milestones verified (51/51 test modules in 34.01s, zero >800 LOC files, 2/2 strict locks, 4/4 playbooks, 59-doc prose gate)",
+  "created_at": "2026-12-13T04:21:59Z",
+  "updated_at": "2026-12-13T04:24:52Z"
+}
