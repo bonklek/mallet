@@ -94,7 +94,7 @@ class TestRepoHygieneOracles(unittest.TestCase):
             self.assertEqual(ok_proc.returncode, 0, ok_proc.stdout + ok_proc.stderr)
             self.assertEqual(json.loads(ok_proc.stdout)["finding_count"], 0)
 
-            # Inject real leaks in source and docs
+            # Inject real leaks in source, docs, and .mallet/locks/
             (root / "src.py").write_text(
                 'ROOT = "/Users/' + 'alice/workspace/repo"\n',
                 encoding="utf-8",
@@ -103,13 +103,19 @@ class TestRepoHygieneOracles(unittest.TestCase):
                 'Run from `/home/' + 'bob/work`.\n',
                 encoding="utf-8",
             )
+            locks_dir = root / ".mallet" / "locks"
+            locks_dir.mkdir(parents=True)
+            (locks_dir / "test.lock.json").write_text(
+                '{"repo_root": "/Users/' + 'alice/repo"}\n',
+                encoding="utf-8",
+            )
             fail_proc = _run_oracle("--repo", str(root), "--check", "home-path-leak", "--json")
             self.assertEqual(fail_proc.returncode, 1, fail_proc.stdout + fail_proc.stderr)
             payload = json.loads(fail_proc.stdout)
             self.assertFalse(payload["ok"])
-            self.assertEqual(payload["finding_count"], 2)
+            self.assertEqual(payload["finding_count"], 3)
             flagged_paths = {item["path"] for item in payload["findings"]}
-            self.assertEqual(flagged_paths, {"src.py", "guide.md"})
+            self.assertEqual(flagged_paths, {"src.py", "guide.md", ".mallet/locks/test.lock.json"})
 
     def test_all_checks_pass_cleanly_on_mallet_repo(self) -> None:
         proc = _run_oracle("--repo", str(REPO_ROOT), "--check", "all", "--json")

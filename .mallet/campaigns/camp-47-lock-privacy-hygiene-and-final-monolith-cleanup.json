@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "campaign_id": "camp-47-lock-privacy-hygiene-and-final-monolith-cleanup",
+  "title": "Fix Lockfile Absolute-Path Privacy Bug, Tighten Home-Path Oracle & Decompose report.py (Campaign 47)",
+  "area": "verifier_guard.py emits absolute local repo_root paths into .mallet/locks/*.lock.json, repo_hygiene_oracles.py exempts .mallet/locks/, and report.py (824 LOC) is the last >800 LOC rendering monolith.",
+  "north_star": "Emit portable repo_root='.' in verifier_guard.py, scrub mallet-core-invariants.lock.json, enforce .mallet/locks/ scanning in home-path-leak oracle, and extract report_html.py dropping report.py below 500 LOC.",
+  "impact_tier": "major",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "privacy-audit",
+    "security",
+    "loc-reduction"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/verifier_guard.py",
+    "templates/lenses/repo_hygiene_oracles.py",
+    "tools/mallet_cli/report.py",
+    ".mallet/locks/mallet-core-invariants.lock.json"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Emit portable repo_root='.' in verifier_guard.py, scrub mallet-core-invariants.lock.json & add regression test",
+      "lens": "privacy-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Updated verifier_guard.py to emit portable repo_root='.', scrubbed mallet-core-invariants.lock.json & added regression test (23/23 OK)",
+      "created_at": "2026-12-13T04:15:39Z",
+      "updated_at": "2026-12-13T04:19:41Z"
+    },
+    {
+      "index": 1,
+      "title": "Remove .mallet/locks/ exemption from home-path-leak in repo_hygiene_oracles.py + regression test",
+      "lens": "security",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Removed .mallet/locks/ exemption from home-path-leak in repo_hygiene_oracles.py (0 findings across 374 files, 4/4 OK)",
+      "created_at": "2026-12-13T04:15:39Z",
+      "updated_at": "2026-12-13T04:19:41Z"
+    },
+    {
+      "index": 2,
+      "title": "Extract HTML dashboard rendering into tools/mallet_cli/report_html.py (report.py 824 -> <500 LOC)",
+      "lens": "loc-reduction",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Extracted report_html.py cutting tools/mallet_cli/report.py from 824 -> 470 LOC (7/7 OK)",
+      "created_at": "2026-12-13T04:15:40Z",
+      "updated_at": "2026-12-13T04:19:41Z"
+    }
+  ],
+  "closed_at": "2026-12-13T04:19:41Z",
+  "close_reason": "All 3 milestones + test_loop_profiler deflake verified (51/51 test modules, 2/2 strict locks, 4/4 playbooks)",
+  "created_at": "2026-12-13T04:15:39Z",
+  "updated_at": "2026-12-13T04:19:41Z"
+}

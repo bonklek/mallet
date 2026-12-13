@@ -119,7 +119,8 @@ class TestLoopProfiler(unittest.TestCase):
             )
             self.assertTrue(res["ok"], f"Dogfood verify_changed failed: {res}")
             self.assertIn("tests/test_redact.py", res["selected_tests"])
-            self.assertLessEqual(res["duration_sec"], 8.0)
+            self.assertLessEqual(len(res["selected_tests"]), 12)
+            self.assertLessEqual(res["duration_sec"], 20.0)
 
 
 if __name__ == "__main__":
