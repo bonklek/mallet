@@ -55,8 +55,24 @@ class TestOrchestratorTemplatesAndHistory(unittest.TestCase):
     def test_list_and_apply_goal_templates_and_reject_unknown(self) -> None:
         listing = list_goal_templates()
         ids = {t["template_id"] for t in listing["templates"]}
-        self.assertEqual(listing["count"], 4)
-        self.assertEqual(ids, {"sub-700-loc", "visual-docs", "ci-and-locks", "coverage-hardening"})
+        self.assertEqual(listing["count"], 5)
+        self.assertEqual(
+            ids,
+            {"sub-700-loc", "visual-docs", "ci-and-locks", "coverage-hardening", "mutation-gate"},
+        )
+
+        applied_mut = apply_goal_template(
+            self.repo,
+            "mutation-gate",
+            goal_id="goal-custom-mut",
+            max_cycles=4,
+            max_stalled_cycles=2,
+            state_dir=self.state,
+        )
+        self.assertEqual(applied_mut["goal_id"], "goal-custom-mut")
+        self.assertEqual(applied_mut["template_id"], "mutation-gate")
+        self.assertEqual(len(applied_mut["success_criteria"]), 2)
+        self.assertIn("--fail-below 0.75", applied_mut["success_criteria"][0]["check_cmd"])
 
         applied = apply_goal_template(
             self.repo,
@@ -149,7 +165,7 @@ class TestOrchestratorTemplatesAndHistory(unittest.TestCase):
         # CLI: mallet goal template list --format json
         list_proc = _run_mallet("goal", "template", "list", "--format", "json")
         list_data = json.loads(list_proc.stdout)
-        self.assertEqual(list_data["count"], 4)
+        self.assertEqual(list_data["count"], 5)
 
         # CLI: mallet goal template apply --template ci-and-locks
         apply_proc = _run_mallet(
@@ -176,7 +192,7 @@ class TestOrchestratorTemplatesAndHistory(unittest.TestCase):
 
         # MCP: mallet_goal_manage template_list, template_apply, history
         mcp_list = _dispatch_mallet_goal_manage({"action": "template_list"})
-        self.assertEqual(mcp_list["count"], 4)
+        self.assertEqual(mcp_list["count"], 5)
 
         mcp_apply = _dispatch_mallet_goal_manage(
             {

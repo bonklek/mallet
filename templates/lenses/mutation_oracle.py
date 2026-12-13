@@ -198,11 +198,52 @@ def _build_shadow_workspace(repo_root: Path, target_rel: Path, tmp_root: Path) -
     raise ValueError(f"Invalid target path: {target_rel}")
 
 
-def _run_test_cmd(test_cmd: str, cwd: Path, shadow_target: Path, timeout: int) -> str:
-    """Execute test_cmd in shadow workspace; return 'passed', 'failed', or 'timeout'."""
+_SITECUSTOMIZE_SRC = """import importlib.machinery
+import importlib.util
+import os
+import sys
+
+_ORIGIN = os.environ.get("MALLET_MUT_ORIGIN", "")
+_SHADOW = os.environ.get("MALLET_MUT_SHADOW", "")
+
+
+class _MalletMutFinder:
+    def find_spec(self, fullname, path=None, target=None):
+        if not _ORIGIN or not _SHADOW:
+            return None
+        spec = importlib.machinery.PathFinder.find_spec(fullname, path, target)
+        if spec is None or not getattr(spec, "origin", None):
+            return None
+        try:
+            if os.path.realpath(spec.origin) == _ORIGIN:
+                locs = spec.submodule_search_locations
+                return importlib.util.spec_from_file_location(
+                    fullname, _SHADOW, submodule_search_locations=locs
+                )
+        except OSError:
+            return None
+        return None
+
+
+if _ORIGIN and _SHADOW:
+    sys.meta_path.insert(0, _MalletMutFinder())
+"""
+
+
+def _run_test_cmd(
+    test_cmd: str,
+    cwd: Path,
+    shadow_target: Path,
+    origin_target: Path,
+    hook_dir: Path,
+    timeout: int,
+) -> str:
+    """Execute test_cmd in shadow workspace with import-hook redirection; return status."""
     env = dict(os.environ)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    extra_paths = [str(cwd), str(shadow_target.parent)]
+    env["MALLET_MUT_ORIGIN"] = os.path.realpath(str(origin_target))
+    env["MALLET_MUT_SHADOW"] = str(shadow_target)
+    extra_paths = [str(hook_dir), str(cwd), str(shadow_target.parent)]
     existing_pp = env.get("PYTHONPATH", "")
     if existing_pp:
         extra_paths.append(existing_pp)
@@ -249,9 +290,12 @@ def run_mutation_oracle(
 
     with tempfile.TemporaryDirectory(prefix="mallet-mut-") as td:
         tmp_repo = Path(td) / "workspace"
+        hook_dir = Path(td) / "hook"
+        hook_dir.mkdir(parents=True, exist_ok=True)
+        (hook_dir / "sitecustomize.py").write_text(_SITECUSTOMIZE_SRC, encoding="utf-8")
         shadow_target = _build_shadow_workspace(repo_root, target_rel, tmp_repo)
 
-        baseline = _run_test_cmd(test_cmd, tmp_repo, shadow_target, timeout)
+        baseline = _run_test_cmd(test_cmd, tmp_repo, shadow_target, target_abs, hook_dir, timeout)
         if baseline != "passed":
             return {
                 "repo": ".",
@@ -278,7 +322,7 @@ def run_mutation_oracle(
         for run_idx, site in enumerate(selected, start=1):
             mutated_src = _apply_mutant(tree, site.site_index)
             shadow_target.write_text(mutated_src, encoding="utf-8")
-            outcome = _run_test_cmd(test_cmd, tmp_repo, shadow_target, timeout)
+            outcome = _run_test_cmd(test_cmd, tmp_repo, shadow_target, target_abs, hook_dir, timeout)
             if outcome == "failed":
                 killed += 1
             elif outcome == "timeout":

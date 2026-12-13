@@ -167,6 +167,94 @@ class TestOrchestratorStepAndDashboardMarkdown(unittest.TestCase):
         self.assertTrue(md_out.is_file())
         self.assertEqual(md_out.read_text(encoding="utf-8").strip(), dash_md.stdout.strip())
 
+    def test_hardened_mutation_boundaries_and_dispatch_branches(self) -> None:
+        from mallet_cli.campaign import add_milestone, init_campaign
+
+        # 1. Default check=False must NOT evaluate criteria; max_workers=1 boundary must succeed
+        set_goal(
+            self.repo,
+            goal_id="goal-defaults",
+            objective="Verify default flags and mixed criteria",
+            criteria=[
+                {"id": "c-pass", "description": "Passes", "check_cmd": "true"},
+                {"id": "c-fail", "description": "Fails", "check_cmd": "false"},
+            ],
+            max_cycles=5,
+            max_stalled_cycles=3,
+            state_dir=self.state,
+        )
+        step_nocheck = build_orchestrator_step(self.repo, max_workers=1, state_dir=self.state)
+        self.assertEqual(step_nocheck["decision"], "dispatch")
+        self.assertEqual(step_nocheck["goal"]["criteria_passed"], 0)
+        self.assertEqual(step_nocheck["goal"]["cycles_completed"], 0)
+        self.assertEqual(step_nocheck["failed_criteria"], ["c-pass", "c-fail"])
+        self.assertTrue(step_nocheck["dispatch_slots"][0]["brief_hint"].startswith("Advance "))
+
+        with self.assertRaises(ValueError):
+            build_orchestrator_step(self.repo, max_workers=0, state_dir=self.state)
+
+        # 2. check=True with default advance_cycle=False must evaluate criteria without incrementing cycles
+        step_chk = build_orchestrator_step(self.repo, check=True, max_workers=1, state_dir=self.state)
+        self.assertEqual(step_chk["goal"]["criteria_passed"], 1)
+        self.assertEqual(step_chk["goal"]["cycles_completed"], 0)
+        self.assertEqual(step_chk["failed_criteria"], ["c-fail"])
+
+        # 3. delegate_review + route_campaign dispatch branches
+        init_campaign(
+            campaign_id="camp-step",
+            title="Campaign Step Test",
+            area="core",
+            north_star="Cut step latency by 2x",
+            repo=self.repo,
+            state_dir=self.state,
+        )
+        add_milestone(
+            campaign_id="camp-step",
+            title="Pending milestone",
+            lens="architecture",
+            verify_cmd="true",
+            repo=self.repo,
+            state_dir=self.state,
+        )
+        register_worker(
+            self.repo,
+            worker_id="impl-prog",
+            role="implementer",
+            objective_area="core",
+            state_dir=self.state,
+        )
+        heartbeat_worker(self.repo, worker_id="impl-prog", made_progress=True, state_dir=self.state)
+        step_multi = build_orchestrator_step(self.repo, max_workers=4, state_dir=self.state)
+        self.assertEqual(step_multi["decision"], "dispatch")
+        areas = [s["objective_area"] for s in step_multi["dispatch_slots"]]
+        self.assertIn("review:impl-prog", areas)
+        self.assertIn("campaign:camp-step", areas)
+
+        # 4. render_orchestrator_step_text None-safe dispatch_slots & exact 2490-char truncation boundary
+        rendered_none = render_orchestrator_step_text({"decision": "wait", "dispatch_slots": None})
+        self.assertNotIn("Dispatch (", rendered_none)
+
+        base_step = {
+            "decision": "dispatch",
+            "recommended_axis": "exploit",
+            "s_curve_phase": "steep_growth",
+            "active_workers": 0,
+            "max_workers": 4,
+            "dispatch_slots": [
+                {"slot": i, "role": "implementer", "objective_area": "a" * 350, "brief_hint": "b" * 120}
+                for i in range(1, 7)
+            ],
+        }
+        # Exact 2490-char text hits `>= 2490` truncation guard
+        raw_prefix = render_orchestrator_step_text({"decision": "wait", "dispatch_slots": []})
+        pad_needed = 2490 - len(raw_prefix) - len("\nDispatch (1 slot(s)):\n  - slot 1: role=r area= | ")
+        exact_step = {
+            "decision": "wait",
+            "dispatch_slots": [{"slot": 1, "role": "r", "objective_area": "", "brief_hint": "x" * pad_needed}],
+        }
+        self.assertIn("...(truncated)", render_orchestrator_step_text(exact_step))
+        self.assertIn("...(truncated)", render_orchestrator_step_text(base_step))
+
 
 if __name__ == "__main__":
     unittest.main()

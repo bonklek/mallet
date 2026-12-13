@@ -111,6 +111,30 @@ GOAL_TEMPLATES: dict[str, dict[str, Any]] = {
             },
         ],
     },
+    "mutation-gate": {
+        "template_id": "mutation-gate",
+        "title": "AST Mutation-Testing Gate & Playbooks",
+        "default_goal_id": "goal-mutation-gate",
+        "objective": "Keep AST mutation kill rate >= 75% on core logic and keep all registered playbooks green.",
+        "tags": ["mutation-test", "reliability", "security"],
+        "criteria": [
+            {
+                "id": "mutation-score-75",
+                "description": "Mutation oracle kill rate >= 0.75 on target module",
+                "check_cmd": (
+                    "python3 templates/lenses/mutation_oracle.py "
+                    "--target tools/mallet_cli/redact.py "
+                    "--test-cmd \"python3 -m unittest tests/test_redact.py\" "
+                    "--fail-below 0.75 --repo ."
+                ),
+            },
+            {
+                "id": "playbooks-pass",
+                "description": "All registered procedural playbooks pass self-verification",
+                "check_cmd": "python3 tools/mallet.py playbook verify --repo .",
+            },
+        ],
+    },
 }
 
 

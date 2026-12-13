@@ -1,8 +1,8 @@
 {
   "version": 1,
   "repo": ".",
-  "goal_id": "goal-autonomous-step-mutation-and-ci-summary",
-  "objective": "Elevate Mallet's Goal Loop and verification arsenal: ship 1-call 'mallet goal step' turn planner, zero-dep stdlib AST mutation-testing oracle, live GitHub Actions Mission Control step-summary CLI + CI integration, and bug-audit hardening of dashboard & goal templates.",
+  "goal_id": "goal-mutation-isolation-and-telemetry-truth",
+  "objective": "Fix package-shadowing bug in AST mutation oracle (dogfood orchestrator_step.py to >=75% kill rate), add recent-window Wright's Law trend in meta_telemetry.py, ship 5th mutation-gate Goal Template + 13th CI sandbox demo.",
   "status": "satisfied",
   "max_cycles": 8,
   "max_stalled_cycles": 3,
@@ -12,40 +12,40 @@
   "stop_reason": "goal_satisfied",
   "success_criteria": [
     {
-      "id": "goal-step-turn-planner",
-      "description": "1-call 'mallet goal step' CLI (<2500 chars) + MCP step action + tests passing",
-      "check_cmd": "python3 tools/mallet.py goal step --repo . --format text | python3 -c \"import sys; s=sys.stdin.read(); assert 0 < len(s) < 2500 and 'Decision:' in s, len(s); print('STEP_CHARS', len(s))\" && python3 -m unittest tests/test_orchestrator_step.py tests/test_orchestrator.py tests/test_mcp_server.py",
+      "id": "mutation-oracle-dogfood-75",
+      "description": "AST mutation oracle isolates package-nested targets and scores >=75% on orchestrator_step.py",
+      "check_cmd": "python3 templates/lenses/mutation_oracle.py --target tools/mallet_cli/orchestrator_step.py --test-cmd \"python3 -m unittest tests/test_orchestrator_step.py\" --max-mutants 25 --fail-below 0.75 --format text && python3 -m unittest tests/test_mutation_oracle.py",
       "passed": true,
-      "last_checked_at": "2026-12-13T16:04:27Z",
-      "last_output": "STEP_CHARS 1405\n\n..........\n----------------------------------------------------------------------\nRan 10 tests in 3.717s\n\nOK"
+      "last_checked_at": "2026-12-13T16:13:02Z",
+      "last_output": "Mutation Oracle (tools/mallet_cli/orchestrator_step.py): score=0.8800 (88.0%)\n  mutants=25 (candidates=42), killed=22, survived=3, timeout=0\n  SURVIVED M7 line 46 [bool_op]: or -> and\n  SURVIVED M13 line 71 [bool_const]: True -> False\n  SURVIVED M16 line 97 [bool_op]: or -> and\n\n....\n---------------"
     },
     {
-      "id": "ast-mutation-testing-oracle",
-      "description": "Zero-dep stdlib AST mutation-testing oracle in templates/lenses/mutation_oracle.py with tests passing",
-      "check_cmd": "python3 templates/lenses/mutation_oracle.py --help >/dev/null && python3 -m unittest tests/test_mutation_oracle.py",
+      "id": "meta-telemetry-recent-trend",
+      "description": "meta_telemetry exposes recent-window Wright's Law slope and passes test_meta_compounding",
+      "check_cmd": "python3 -m unittest tests/test_meta_compounding.py && python3 -c \"from pathlib import Path; import sys; sys.path.insert(0,'tools'); from mallet_cli.meta_telemetry import load_telemetry_events, summarize_telemetry; s=summarize_telemetry(load_telemetry_events(Path('.'))); assert 'recent_slope_b' in s and 'recent_window_size' in s, s.keys(); print('RECENT', s['recent_slope_b'], 'WIN', s['recent_window_size'])\"",
       "passed": true,
-      "last_checked_at": "2026-12-13T16:04:27Z",
-      "last_output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.899s\n\nOK"
+      "last_checked_at": "2026-12-13T16:13:02Z",
+      "last_output": "RECENT -0.3692 WIN 5\n\n..........\n----------------------------------------------------------------------\nRan 10 tests in 1.756s\n\nOK"
     },
     {
-      "id": "dashboard-markdown-cli-and-ci-summary",
-      "description": "'mallet dashboard --format markdown' CLI + live CI step-summary + 0 stale dead ends",
-      "check_cmd": "python3 tools/mallet.py dashboard --repo . --format markdown | python3 -c \"import sys; s=sys.stdin.read(); assert 'Mallet Mission Control' in s and ('/' + 'Users/') not in s; print('MD_CLI_BYTES', len(s))\" && python3 -c \"import json,subprocess; d=json.loads(subprocess.check_output(['python3','tools/mallet.py','next','--ambition','high','--repo','.','--format','json'],text=True)); print(d.get('action')); exit(1 if d.get('action')=='revisit_dead_ends' else 0)\"",
+      "id": "mutation-gate-template-and-demo",
+      "description": "5th built-in 'mutation-gate' Goal Template + 13th sandbox demo passing",
+      "check_cmd": "python3 -c \"import json,subprocess; d=json.loads(subprocess.check_output(['python3','tools/mallet.py','goal','template','list','--repo','.','--format','json'],text=True)); ids=[t['template_id'] for t in d['templates']]; assert 'mutation-gate' in ids and len(ids)>=5, ids; print('TEMPLATES', ids)\" && bash examples/mutation-oracle-demo/run_demo.sh && python3 -m unittest tests/test_orchestrator_templates.py",
       "passed": true,
-      "last_checked_at": "2026-12-13T16:04:27Z",
-      "last_output": "MD_CLI_BYTES 1303\nrun_greenfield_discovery"
+      "last_checked_at": "2026-12-13T16:13:02Z",
+      "last_output": "TEMPLATES ['ci-and-locks', 'coverage-hardening', 'mutation-gate', 'sub-700-loc', 'visual-docs']\n==> 1. Creating synthetic Python module and weak test suite in /var/folders/w5/kzs4szwx7ws_knj5rfdb__nc0000gp/T//mallet-mut.xl5C6x/repo\n==> 2. Running mutation_oracle.py --fail-below 0.75 on weak test sui"
     },
     {
-      "id": "hardening-playbooks-locks-and-docs",
-      "description": "5/5 playbooks PASS (incl. <=700 LOC cap), 3/3 strict locks PASS, hardened dashboard/template tests & 0 doc issues",
-      "check_cmd": "python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo . && python3 -m unittest tests/test_dashboard.py tests/test_orchestrator_templates.py tests/test_cli_readme_parity.py && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md --fail-on-issues",
+      "id": "playbooks-locks-and-docs",
+      "description": "5/5 playbooks PASS, 3/3 strict locks PASS, and 0 prose/visual doc issues",
+      "check_cmd": "python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo . && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md examples/README.md --fail-on-issues",
       "passed": true,
-      "last_checked_at": "2026-12-13T16:04:27Z",
-      "last_output": "Mallet Playbook Verify [PASS]: 5/5 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.1206s)\n  - [OK] cli-loc-cap-guard (rc=0, 0.0799s)\n  - [OK] home-path-leak-guard (rc=0, 0.1538s)\n  - [OK] py311-fstring-guard (rc=0, 0.7779s)\n  - [OK] readme-visual-guard (rc=0, 0.0408s)\nOK: checked 3 verifier lock"
+      "last_checked_at": "2026-12-13T16:13:02Z",
+      "last_output": "Mallet Playbook Verify [PASS]: 5/5 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.0647s)\n  - [OK] cli-loc-cap-guard (rc=0, 0.0619s)\n  - [OK] home-path-leak-guard (rc=0, 0.1496s)\n  - [OK] py311-fstring-guard (rc=0, 0.723s)\n  - [OK] readme-visual-guard (rc=0, 0.0404s)\nOK: checked 3 verifier lock("
     }
   ],
-  "created_at": "2026-12-13T16:04:27Z",
-  "updated_at": "2026-12-13T16:04:27Z",
+  "created_at": "2026-12-13T16:13:02Z",
+  "updated_at": "2026-12-13T16:13:02Z",
   "closed_at": null,
   "close_reason": null
 }

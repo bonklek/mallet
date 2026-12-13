@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repo": ".",
-  "updated_at": "2026-12-13T16:06:23Z",
+  "updated_at": "2026-12-13T16:14:58Z",
   "workers": {
     "scout-1": {
       "worker_id": "scout-1",
@@ -573,6 +573,132 @@
       "retire_reason": "completed",
       "registered_at": "2026-12-13T16:04:49Z",
       "updated_at": "2026-12-13T16:06:23Z"
+    },
+    "fix-mutation-isolation": {
+      "worker_id": "fix-mutation-isolation",
+      "role": "compounding-eng",
+      "objective_area": "compound",
+      "assigned_paths": [
+        "templates/lenses/mutation_oracle.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T16:12:15Z",
+      "retired_at": "2026-12-13T16:12:15Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T16:08:56Z",
+      "updated_at": "2026-12-13T16:12:15Z"
+    },
+    "impl-telemetry-trend": {
+      "worker_id": "impl-telemetry-trend",
+      "role": "compounding-eng",
+      "objective_area": "compound",
+      "assigned_paths": [
+        "tools/mallet_cli/meta_telemetry.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T16:10:46Z",
+      "retired_at": "2026-12-13T16:10:46Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T16:08:56Z",
+      "updated_at": "2026-12-13T16:10:46Z"
+    },
+    "impl-mutation-demo": {
+      "worker_id": "impl-mutation-demo",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "examples/mutation-oracle-demo/run_demo.sh"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T16:10:37Z",
+      "retired_at": "2026-12-13T16:10:37Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T16:08:56Z",
+      "updated_at": "2026-12-13T16:10:37Z"
+    },
+    "impl-ci-docs-13": {
+      "worker_id": "impl-ci-docs-13",
+      "role": "implementer",
+      "objective_area": "compound",
+      "assigned_paths": [
+        ".github/workflows/ci.yml"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T16:09:57Z",
+      "retired_at": "2026-12-13T16:09:57Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T16:08:56Z",
+      "updated_at": "2026-12-13T16:09:57Z"
+    },
+    "fix-demo-count": {
+      "worker_id": "fix-demo-count",
+      "role": "implementer",
+      "objective_area": "exploit",
+      "assigned_paths": [
+        "examples/orchestrator-goal-loop-demo/run_demo.sh"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T16:11:09Z",
+      "retired_at": "2026-12-13T16:11:09Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T16:10:37Z",
+      "updated_at": "2026-12-13T16:11:09Z"
+    },
+    "rev-goal4": {
+      "worker_id": "rev-goal4",
+      "role": "verifier-reviewer",
+      "objective_area": "verify",
+      "assigned_paths": [
+        "templates/lenses/mutation_oracle.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T16:14:58Z",
+      "retired_at": "2026-12-13T16:14:58Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T16:13:36Z",
+      "updated_at": "2026-12-13T16:14:58Z"
     }
   }
 }
