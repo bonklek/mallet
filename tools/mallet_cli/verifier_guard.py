@@ -170,7 +170,7 @@ def create_lock(
         "run_id": run_id,
         "created_at": utc_now_iso(),
         "algorithm": "sha256",
-        "repo_root": str(root),
+        "repo_root": ".",
         "baseline_commit": baseline_commit,
         "baseline_dirty_files": baseline_dirty_files,
         "baseline_dirty_hashes": baseline_dirty_hashes,
@@ -332,6 +332,20 @@ def _find_env_override_files(repo: Path) -> list[str]:
     return found
 
 
+def _resolve_lock_repo_root(lock_path: Path, payload: dict[str, Any], repo: Path | None) -> Path:
+    if repo is not None:
+        return resolve_repo_root(repo, require_git=False)
+    raw_root = payload.get("repo_root")
+    if isinstance(raw_root, str) and raw_root.strip():
+        p = Path(raw_root.strip())
+        if p.is_absolute():
+            return p.resolve()
+        if lock_path.parent.name == "locks" and lock_path.parent.parent.name == ".mallet":
+            return (lock_path.parent.parent.parent / p).resolve()
+        return resolve_repo_root(None, require_git=False)
+    return lock_path.parent
+
+
 def check_lock(
     lockfile: Path,
     repo: Path | None = None,
@@ -347,12 +361,7 @@ def check_lock(
     if payload.get("algorithm") != "sha256":
         raise ValueError(f"Unsupported lock algorithm: {payload.get('algorithm')!r}")
 
-    if repo is not None:
-        base_root = resolve_repo_root(repo, require_git=False)
-    elif isinstance(payload.get("repo_root"), str) and payload["repo_root"]:
-        base_root = Path(payload["repo_root"]).resolve()
-    else:
-        base_root = lock_path.parent
+    base_root = _resolve_lock_repo_root(lock_path, payload, repo)
 
     raw_files = payload.get("files")
     violations: list[dict[str, Any]] = []
@@ -736,12 +745,7 @@ def run_locked_verifier(
                         allowed_arg_prefixes=allowed_prefixes,
                     )
 
-    if repo is not None:
-        run_cwd = resolve_repo_root(repo, require_git=False)
-    elif isinstance(payload.get("repo_root"), str) and payload["repo_root"]:
-        run_cwd = Path(payload["repo_root"]).resolve()
-    else:
-        run_cwd = lock_path.parent
+    run_cwd = _resolve_lock_repo_root(lock_path, payload, repo)
 
     pre_check = check_lock(
         lock_path,

@@ -196,13 +196,9 @@ def check_bsd_mktemp(repo: Path, files: list[str] | None = None) -> list[dict[st
 
 
 def _is_excluded_from_home_path_check(rel: str) -> bool:
-    """Return True if path is under `tests/` or generated `.mallet/locks/`."""
+    """Return True if path is under `tests/`."""
     parts = Path(rel).parts
-    if "tests" in parts:
-        return True
-    if len(parts) >= 2 and parts[0] == ".mallet" and parts[1] == "locks":
-        return True
-    return False
+    return "tests" in parts
 
 
 def check_home_path_leak(repo: Path, files: list[str] | None = None) -> list[dict[str, Any]]:
