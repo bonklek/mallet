@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repo": ".",
-  "updated_at": "2026-12-13T05:51:25Z",
+  "updated_at": "2026-12-13T06:02:11Z",
   "workers": {
     "scout-1": {
       "worker_id": "scout-1",
@@ -363,6 +363,111 @@
       "retire_reason": "completed",
       "registered_at": "2026-12-13T05:50:01Z",
       "updated_at": "2026-12-13T05:51:25Z"
+    },
+    "comp-evolve-packer": {
+      "worker_id": "comp-evolve-packer",
+      "role": "compounding-eng",
+      "objective_area": "compound",
+      "assigned_paths": [
+        "tools/mallet_cli/repo_graph.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T05:57:48Z",
+      "retired_at": "2026-12-13T05:57:49Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T05:54:09Z",
+      "updated_at": "2026-12-13T05:57:49Z"
+    },
+    "comp-playbook-kickoff": {
+      "worker_id": "comp-playbook-kickoff",
+      "role": "compounding-eng",
+      "objective_area": "compound",
+      "assigned_paths": [
+        "templates/lenses/repo_hygiene_oracles.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T05:57:46Z",
+      "retired_at": "2026-12-13T05:57:47Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T05:54:09Z",
+      "updated_at": "2026-12-13T05:57:47Z"
+    },
+    "explore-ci-bridge": {
+      "worker_id": "explore-ci-bridge",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "tools/mallet_cli/dashboard.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T05:57:24Z",
+      "retired_at": "2026-12-13T05:57:26Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T05:54:09Z",
+      "updated_at": "2026-12-13T05:57:26Z"
+    },
+    "comp-test-speedup": {
+      "worker_id": "comp-test-speedup",
+      "role": "compounding-eng",
+      "objective_area": "compound",
+      "assigned_paths": [
+        "tools/run_tests.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T05:59:41Z",
+      "retired_at": "2026-12-13T05:59:45Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T05:54:09Z",
+      "updated_at": "2026-12-13T05:59:45Z"
+    },
+    "rev-goal2": {
+      "worker_id": "rev-goal2",
+      "role": "verifier-reviewer",
+      "objective_area": "verify",
+      "assigned_paths": [
+        "tools/mallet_cli"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-13T06:02:10Z",
+      "retired_at": "2026-12-13T06:02:11Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-13T06:00:43Z",
+      "updated_at": "2026-12-13T06:02:11Z"
     }
   }
 }

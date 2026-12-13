@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "opportunity_id": "ci-step-summary-bridge",
+  "title": "GitHub Actions Step Summary & PR Check Bridge for Mallet Pulse & Goal Contracts",
+  "archetype": "ecosystem-bridge",
+  "status": "proposed",
+  "why_absent": "Existing CLI and MCP surfaces emit JSON/text locally but do not natively format GITHUB_STEP_SUMMARY Markdown dashboards with Goal Contract criteria, Wright's Law slope, and strict lock status.",
+  "orthogonal_to": "Local terminal CLI output and static PR comment templates that omit Goal Contracts and orchestrator pulse telemetry.",
+  "user_value_hypothesis": "Cut CI triage time by >= 50% by surfacing pass/fail Goal Contract criteria, 3-axis portfolio allocation, and lock status directly in GitHub Actions job summaries.",
+  "validation_spike": "1-PR stdlib formatter emitting compact Markdown to GITHUB_STEP_SUMMARY (<= 80 lines) verified by unit tests and zero-pollution CI demo.",
+  "kill_criteria": "Reject if output exceeds 100 lines, requires external dependencies, or breaks existing GitHub Actions workflows.",
+  "target_lenses": [
+    "architecture",
+    "ci-perf"
+  ],
+  "promoted_campaign_id": null,
+  "rejection_reason": null,
+  "dead_end_research_id": null,
+  "created_at": "2026-12-13T05:54:57Z",
+  "updated_at": "2026-12-13T05:54:57Z"
+}

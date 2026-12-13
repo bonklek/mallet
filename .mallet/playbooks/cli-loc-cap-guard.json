@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "playbook_id": "cli-loc-cap-guard",
+  "title": "CLI Module <= 700 LOC Cap Guard",
+  "description": "Enforce that every Python module under tools/mallet_cli/ stays at or below 700 LOC.",
+  "command": "python3 templates/lenses/repo_hygiene_oracles.py --check cli-loc-cap --max-loc 700 --repo .",
+  "self_test_cmd": null,
+  "applies_to": [
+    "tools/mallet_cli/*.py"
+  ],
+  "composes": [],
+  "status": "active",
+  "stats": {
+    "uses": 0,
+    "passes": 0,
+    "failures": 0,
+    "last_used_at": null
+  },
+  "created_at": "2026-12-13T05:55:27Z",
+  "updated_at": "2026-12-13T05:55:27Z"
+}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -96,6 +97,37 @@ class TestKickoff(unittest.TestCase):
                 100.0,
                 places=2,
             )
+
+    def test_kickoff_with_goal_template_initializes_goal_contract(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = _make_git_repo(Path(td))
+            state_dir = Path(td) / "ext-state"
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / "tools" / "mallet.py"),
+                    "kickoff",
+                    "--goal-template",
+                    "sub-700-loc",
+                    "--repo",
+                    str(repo),
+                    "--state-dir",
+                    str(state_dir),
+                    "--format",
+                    "json",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            data = json.loads(proc.stdout)
+            self.assertIn("goal", data)
+            self.assertEqual(data["goal"]["goal_id"], "goal-sub-700-loc")
+            self.assertEqual(data["goal"]["template_id"], "sub-700-loc")
+            self.assertEqual(data["goal"]["status"], "active")
+            self.assertEqual(data["goal"]["criteria_count"], 2)
+            self.assertTrue((state_dir / "orchestrator" / "goal.json").is_file())
 
 
 if __name__ == "__main__":

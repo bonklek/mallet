@@ -463,6 +463,7 @@ def dispatch_compounding_command(
             ambition=args.ambition,
             strategy=args.strategy,
             snapshot=args.snapshot,
+            goal_template=args.goal_template,
             state_dir=sd,
         )
         _emit(res, args.format, _render_kickoff_text)
