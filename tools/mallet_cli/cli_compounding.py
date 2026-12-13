@@ -534,4 +534,58 @@ def dispatch_compounding_command(
             _emit(res, args.format, _render_roster_text)
             return 0
 
+    if args.command == "goal":
+        from .cli_renderers import _render_goal_text
+        from .orchestrator import check_goal, close_goal, get_goal_status, set_goal
+
+        if args.goal_cmd == "set":
+            parsed_criteria: list[dict[str, str]] = []
+            for raw in args.criteria or []:
+                parts = raw.split("::", 2)
+                if len(parts) != 3 or not all(p.strip() for p in parts):
+                    raise ValueError(
+                        f"Invalid --criterion {raw!r}: expected 'ID::DESCRIPTION::CHECK_CMD' with non-empty fields."
+                    )
+                parsed_criteria.append(
+                    {
+                        "id": parts[0].strip(),
+                        "description": parts[1].strip(),
+                        "check_cmd": parts[2].strip(),
+                    }
+                )
+            res = set_goal(
+                repo=args.repo,
+                goal_id=args.goal_id,
+                objective=args.objective,
+                criteria=parsed_criteria,
+                max_cycles=args.max_cycles,
+                max_stalled_cycles=args.max_stalled_cycles,
+                state_dir=sd,
+            )
+            _emit(res, args.format, _render_goal_text)
+            return 0
+        if args.goal_cmd == "status":
+            goal = get_goal_status(repo=args.repo, state_dir=sd)
+            res = goal if goal is not None else {"status": "none", "goal": None}
+            _emit(res, args.format, _render_goal_text)
+            return 0
+        if args.goal_cmd == "check":
+            res = check_goal(
+                repo=args.repo,
+                advance_cycle=args.advance_cycle,
+                made_progress=args.progress,
+                timeout=args.timeout,
+                state_dir=sd,
+            )
+            _emit(res, args.format, _render_goal_text)
+            return 0
+        if args.goal_cmd == "close":
+            res = close_goal(
+                repo=args.repo,
+                reason=args.reason,
+                state_dir=sd,
+            )
+            _emit(res, args.format, _render_goal_text)
+            return 0
+
     return None

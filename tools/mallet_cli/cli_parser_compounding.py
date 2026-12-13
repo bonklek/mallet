@@ -440,3 +440,57 @@ def register_compounding_subparsers(
     p_ros_ret.add_argument("--worker-id", required=True, help="Unique worker identifier.")
     p_ros_ret.add_argument("--reason", default="", help="Retirement rationale.")
     add_common_state_args(p_ros_ret)
+
+    # mallet goal
+    p_goal = subparsers.add_parser(
+        "goal",
+        help="Manage machine-checked Goal Contracts for continuous orchestrator goal loops.",
+    )
+    goal_sub = p_goal.add_subparsers(dest="goal_cmd", required=True)
+
+    p_goal_set = goal_sub.add_parser("set", help="Create or replace the active Goal Contract.")
+    p_goal_set.add_argument("--goal-id", required=True, help="Unique goal identifier (^[a-z0-9][a-z0-9_-]{1,63}$).")
+    p_goal_set.add_argument("--objective", required=True, help="High-level objective statement.")
+    p_goal_set.add_argument(
+        "--criterion",
+        action="append",
+        dest="criteria",
+        required=True,
+        help="Machine-checked criterion formatted as 'ID::DESCRIPTION::CHECK_CMD' (repeatable).",
+    )
+    p_goal_set.add_argument("--max-cycles", type=int, default=20, help="Maximum goal-loop cycles (default: 20).")
+    p_goal_set.add_argument(
+        "--max-stalled-cycles",
+        type=int,
+        default=3,
+        help="Maximum consecutive stalled cycles before plateau stop (default: 3).",
+    )
+    add_common_state_args(p_goal_set)
+
+    p_goal_st = goal_sub.add_parser("status", help="Inspect the current Goal Contract status.")
+    add_common_state_args(p_goal_st)
+
+    p_goal_chk = goal_sub.add_parser("check", help="Evaluate all Goal Contract check_cmd predicates.")
+    p_goal_chk.add_argument(
+        "--advance-cycle",
+        action="store_true",
+        default=False,
+        help="Increment cycles_completed and update stalled_cycles counter.",
+    )
+    p_goal_chk.add_argument(
+        "--progress",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Record whether this cycle made verified progress (--progress / --no-progress).",
+    )
+    p_goal_chk.add_argument(
+        "--timeout",
+        type=int,
+        default=60,
+        help="Per-criterion shell check timeout in seconds (default: 60).",
+    )
+    add_common_state_args(p_goal_chk)
+
+    p_goal_cls = goal_sub.add_parser("close", help="Close the active Goal Contract.")
+    p_goal_cls.add_argument("--reason", default="", help="Closure rationale.")
+    add_common_state_args(p_goal_cls)

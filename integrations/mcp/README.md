@@ -31,7 +31,7 @@ If you have not installed `mallet` with `pip install -e <mallet>`, point directl
 
 For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE_DIR` under `"env"`.
 
-## Exposed Tools (24 Tools: Read, Plan, Verify, and State Mutation)
+## Exposed Tools (25 Tools: Read, Plan, Verify, and State Mutation)
 
 | Tool | Purpose | Key Parameters |
 |---|---|---|
@@ -59,6 +59,7 @@ For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE
 | `mallet_kickoff` | Run one-command repo onboarding (init, doctor, graph, resources, autocritique, portfolio, next). | `repo`, `state_dir`, `ambition`, `strategy`, `snapshot` |
 | `mallet_pulse` | Compute a compact thin-orchestrator goal-loop pulse and spawn/retire recommendations. | `repo`, `state_dir`, `ambition`, `strategy`, `max_active_workers` |
 | `mallet_roster_manage` | Manage the elastic worker roster (`list`, `register`, `heartbeat`, or `retire`). | `action`, `repo`, `state_dir`, `worker_id`, `role`, `objective_area`, `assigned_paths`, `made_progress`, `metric_delta`, `summary`, `reason`, `status` |
+| `mallet_goal_manage` | Manage machine-checked Goal Contracts (`status`, `set`, `check`, or `close`). | `action`, `repo`, `state_dir`, `goal_id`, `objective`, `criteria`, `max_cycles`, `max_stalled_cycles`, `advance_cycle`, `made_progress`, `timeout`, `reason` |
 
 ## Transport Notes
 

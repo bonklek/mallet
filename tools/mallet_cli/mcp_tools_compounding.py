@@ -463,6 +463,76 @@ COMPOUNDING_TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "mallet_goal_manage",
+        "description": "Manage machine-checked Goal Contracts for continuous orchestrator goal loops (status, set, check, close).",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["action"],
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["status", "set", "check", "close"],
+                    "description": "Goal contract operation to perform.",
+                },
+                "repo": _REPO_PROP,
+                "state_dir": _STATE_DIR_PROP,
+                "goal_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Unique goal identifier (required for set).",
+                },
+                "objective": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "High-level objective statement (required for set).",
+                },
+                "criteria": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": ["id", "description", "check_cmd"],
+                        "properties": {
+                            "id": {"type": "string", "minLength": 1},
+                            "description": {"type": "string", "minLength": 1},
+                            "check_cmd": {"type": "string", "minLength": 1},
+                        },
+                    },
+                    "description": "Machine-checked success criteria list (required for set).",
+                },
+                "max_cycles": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Maximum goal-loop cycles before budget stop (set, default 20).",
+                },
+                "max_stalled_cycles": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Maximum consecutive stalled cycles before plateau stop (set, default 3).",
+                },
+                "advance_cycle": {
+                    "type": "boolean",
+                    "description": "Increment cycles_completed and stalled_cycles during check (default false).",
+                },
+                "made_progress": {
+                    "type": "boolean",
+                    "description": "Whether the completed cycle made verified progress (check).",
+                },
+                "timeout": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Per-criterion shell check timeout in seconds (check, default 60).",
+                },
+                "reason": {
+                    "type": "string",
+                    "description": "Closure rationale (close).",
+                },
+            },
+        },
+    },
 ]
 
 
@@ -688,6 +758,68 @@ def _dispatch_mallet_roster_manage(args: dict[str, Any]) -> dict[str, Any]:
     raise ValueError(f"Unsupported roster action '{action}'. Must be one of: list, register, heartbeat, retire.")
 
 
+def _dispatch_mallet_goal_manage(args: dict[str, Any]) -> dict[str, Any]:
+    from .orchestrator import check_goal, close_goal, get_goal_status, set_goal
+
+    action = _req_str(args, "action")
+    repo = _opt_path(args, "repo")
+    state_dir = _opt_path(args, "state_dir")
+
+    if action == "status":
+        goal = get_goal_status(repo=repo, state_dir=state_dir)
+        return goal if goal is not None else {"status": "none", "goal": None}
+    if action == "set":
+        raw_criteria = args.get("criteria")
+        if not isinstance(raw_criteria, list) or not raw_criteria:
+            raise ValueError("Parameter 'criteria' is required and must be a non-empty list of criterion objects.")
+        criteria: list[dict[str, str]] = []
+        for idx, item in enumerate(raw_criteria):
+            if not isinstance(item, dict):
+                raise ValueError(f"criteria[{idx}] must be an object with 'id', 'description', and 'check_cmd'.")
+            criteria.append(
+                {
+                    "id": _req_str(item, "id"),
+                    "description": _req_str(item, "description"),
+                    "check_cmd": _req_str(item, "check_cmd"),
+                }
+            )
+        kwargs: dict[str, Any] = {
+            "repo": repo,
+            "goal_id": _req_str(args, "goal_id"),
+            "objective": _req_str(args, "objective"),
+            "criteria": criteria,
+            "state_dir": state_dir,
+        }
+        max_cycles = _opt_int(args, "max_cycles")
+        if max_cycles is not None:
+            kwargs["max_cycles"] = max_cycles
+        max_stalled = _opt_int(args, "max_stalled_cycles")
+        if max_stalled is not None:
+            kwargs["max_stalled_cycles"] = max_stalled
+        return set_goal(**kwargs)
+    if action == "check":
+        made_progress_raw = args.get("made_progress")
+        if made_progress_raw is not None and not isinstance(made_progress_raw, bool):
+            raise ValueError("Parameter 'made_progress' must be a boolean.")
+        kwargs_chk: dict[str, Any] = {
+            "repo": repo,
+            "advance_cycle": _opt_bool(args, "advance_cycle", False),
+            "made_progress": made_progress_raw,
+            "state_dir": state_dir,
+        }
+        timeout = _opt_int(args, "timeout")
+        if timeout is not None:
+            kwargs_chk["timeout"] = timeout
+        return check_goal(**kwargs_chk)
+    if action == "close":
+        return close_goal(
+            repo=repo,
+            reason=_opt_str(args, "reason", "") or "",
+            state_dir=state_dir,
+        )
+    raise ValueError(f"Unsupported goal action '{action}'. Must be one of: status, set, check, close.")
+
+
 COMPOUNDING_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_greenfield_scan": _dispatch_mallet_greenfield_scan,
     "mallet_greenfield_propose": _dispatch_mallet_greenfield_propose,
@@ -703,6 +835,7 @@ COMPOUNDING_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_kickoff": _dispatch_mallet_kickoff,
     "mallet_pulse": _dispatch_mallet_pulse,
     "mallet_roster_manage": _dispatch_mallet_roster_manage,
+    "mallet_goal_manage": _dispatch_mallet_goal_manage,
 }
 
 

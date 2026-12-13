@@ -76,7 +76,7 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 - **Git Pre-Push Hook**: [`templates/ci/pre-push-mallet.sh`](templates/ci/pre-push-mallet.sh) — copy to `.git/hooks/pre-push` for local pre-push enforcement.
 - **Ralph Outer-Loop Runner**: [`templates/loops/ralph-loop.sh`](templates/loops/ralph-loop.sh) runs bounded fresh-context iterations with `mallet doctor`, `MAX_CONSECUTIVE_FAILURES`, `MALLET_AMBITION`, `MALLET_STRATEGY`, `MALLET_OWNER`, and `mallet verify-lock check`.
 - **Harness Integrations**: [`integrations/README.md`](integrations/README.md) ships adapters for Claude Code, Gemini CLI, Codex/Astra, Python 3 ([`integrations/generic/run-mallet-loop.py`](integrations/generic/run-mallet-loop.py)), GitHub Actions, and parallel swarms.
-- **Native MCP Server (24 Tools)**: [`integrations/mcp/README.md`](integrations/mcp/README.md) exposes 24 planning, discovery, compounding, resource-matching, kickoff, orchestrator-pulse, and verification tools over stdio JSON-RPC 2.0 via `mallet-mcp`.
+- **Native MCP Server (25 Tools)**: [`integrations/mcp/README.md`](integrations/mcp/README.md) exposes 25 planning, discovery, compounding, resource-matching, kickoff, orchestrator-pulse, goal-contract, and verification tools over stdio JSON-RPC 2.0 via `mallet-mcp`.
 - **Runnable Examples**: [`examples/README.md`](examples/README.md) ships zero-dependency sandboxes including `audit-demo`, `metric-grind-demo`, [`formal-verify-demo`](examples/formal-verify-demo/README.md), [`math-proof-demo`](examples/math-proof-demo/README.md), [`multiplayer-swarm-demo`](examples/multiplayer-swarm-demo/README.md), and [`security-and-mutation-demo`](examples/security-and-mutation-demo/README.md).
 
 ## Skill Catalog (30 Skills)
@@ -197,6 +197,10 @@ python3 <mallet>/tools/mallet.py roster register --worker-id ID --role ROLE --ob
 python3 <mallet>/tools/mallet.py roster heartbeat --worker-id ID [--progress|--no-progress] [--metric-delta FLOAT] [--summary TEXT] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py roster list [--status active|retired] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py roster retire --worker-id ID [--reason TEXT] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py goal set --goal-id ID --objective TEXT --criterion "ID::DESC::CMD" [--criterion ...] [--max-cycles 20] [--max-stalled-cycles 3] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py goal status [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py goal check [--advance-cycle] [--progress|--no-progress] [--timeout 60] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py goal close [--reason TEXT] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py issue list [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue create --lens <lens> --title <text> --scope <file...> --evidence <text> --acceptance <text> --verify-cmd <cmd> [--priority P0|P1|P2] [--impact-tier breakthrough|major|incremental] [--blast-radius repo|subsystem|file] [--expected-reward TEXT] [--campaign-id ID] [--min-impact breakthrough|major|incremental] [--evidence-type TYPE] [--out-of-scope TEXT] [--ignore-budget] [--output PATH] [--format json|markdown] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue validate <issue-file> [--min-impact breakthrough|major|incremental] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
