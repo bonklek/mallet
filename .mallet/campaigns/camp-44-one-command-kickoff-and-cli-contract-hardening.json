@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "campaign_id": "camp-44-one-command-kickoff-and-cli-contract-hardening",
+  "title": "1-Command Kickoff Workflow, Co-Change CLI Contracts & Adversarial Fuzz Expansion (Campaign 44)",
+  "area": "Greenfield scan flagged new-workflow (collapsing 6 onboarding commands into 1), autocritique flagged 15-commit co-change coupling across cli/parser/renderers/README, and new C35-C42 engines lack adversarial fuzz coverage.",
+  "north_star": "Ship 1-command mallet kickoff (+ 22nd MCP tool mallet_kickoff), add explicit contract_dependencies for high-churn CLI/resources contracts, and expand tests/test_fuzz_parsers.py by +200 cases covering repo_graph, playbooks, evolve, resources, and readme_visual_oracle.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "reliability",
+    "fuzz-pbt"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/kickoff.py",
+    ".mallet/config.json",
+    "tests/test_fuzz_parsers.py",
+    "tools/mallet_cli/mcp_server.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Build tools/mallet_cli/kickoff.py (1-command init+doctor+graph+resources+autocritique+portfolio+next) + tests/test_kickoff.py",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Built tools/mallet_cli/kickoff.py (init+doctor+graph+resources+autocritique+portfolio+next) + tests/test_kickoff.py (3/3 OK)",
+      "created_at": "2026-12-13T03:56:50Z",
+      "updated_at": "2026-12-13T03:59:56Z"
+    },
+    {
+      "index": 1,
+      "title": "Wire mallet kickoff CLI + 22nd MCP tool mallet_kickoff + README, demo & tests",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Wired mallet kickoff CLI + 22nd MCP tool mallet_kickoff + README, demo & 7/7 tests",
+      "created_at": "2026-12-13T03:56:50Z",
+      "updated_at": "2026-12-13T03:59:57Z"
+    },
+    {
+      "index": 2,
+      "title": "Add explicit contract_dependencies for high-churn CLI & resources coupling in .mallet/config.json + doctor verification",
+      "lens": "reliability",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added cli-contract-to-readme & resources-catalog-to-tests contract_dependencies in .mallet/config.json (6 valid rules)",
+      "created_at": "2026-12-13T03:56:50Z",
+      "updated_at": "2026-12-13T03:59:57Z"
+    },
+    {
+      "index": 3,
+      "title": "Expand tests/test_fuzz_parsers.py by +200 adversarial cases covering repo_graph, playbooks, evolve, resources & readme_visual_oracle",
+      "lens": "fuzz-pbt",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Expanded tests/test_fuzz_parsers.py by +200 adversarial cases (920+ total, 11/11 OK)",
+      "created_at": "2026-12-13T03:56:50Z",
+      "updated_at": "2026-12-13T03:59:57Z"
+    }
+  ],
+  "closed_at": "2026-12-13T03:59:57Z",
+  "close_reason": "All 4 milestones verified (49/49 test modules, 4/4 live playbooks, 6 contract rules, strict locks, 22-tool MCP demo)",
+  "created_at": "2026-12-13T03:56:50Z",
+  "updated_at": "2026-12-13T03:59:57Z"
+}

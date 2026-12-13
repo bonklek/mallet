@@ -884,4 +884,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_rsc_show.add_argument("--pack-id", "--id", dest="pack_id", required=True, help="Resource pack ID (e.g. readme-and-docs).")
     _add_common_state_args(p_rsc_show, include_repo=False, include_state_dir=False)
 
+    # mallet kickoff
+    p_kick = subparsers.add_parser(
+        "kickoff",
+        help="One-command onboarding: init, doctor, graph build, resource match, autocritique, portfolio, and next action.",
+    )
+    _add_ambition_args(
+        p_kick,
+        ambition_help="Optional ambition tier override (conservative|standard|high|moonshot).",
+        strategy_help="Optional strategy profile override (balanced|speed|hardening|modernize|cost).",
+    )
+    _add_snapshot_arg(p_kick, default="head", help_text="Snapshot mode for repo profiling: head (default) or worktree.")
+    _add_common_state_args(p_kick)
+
     return parser

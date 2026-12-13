@@ -587,6 +587,20 @@ def main(argv: list[str] | None = None) -> int:
                 _emit(res, args.format, _render_resources_text)
                 return 0
 
+        if args.command == "kickoff":
+            from .cli_renderers import _render_kickoff_text
+            from .kickoff import run_kickoff
+
+            res = run_kickoff(
+                repo=args.repo,
+                ambition=args.ambition,
+                strategy=args.strategy,
+                snapshot=args.snapshot,
+                state_dir=state_dir,
+            )
+            _emit(res, args.format, _render_kickoff_text)
+            return 0
+
         if args.command == "audit-compact":
             res = compact_audits(
                 repo=args.repo,

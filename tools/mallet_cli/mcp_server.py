@@ -503,6 +503,29 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "mallet_kickoff",
+        "description": "One-command repo onboarding: init, doctor, AST graph, domain resource match, autocritique, portfolio, and next action.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "repo": _REPO_PROP,
+                "state_dir": _STATE_DIR_PROP,
+                "ambition": {
+                    "type": "string",
+                    "enum": ["conservative", "standard", "high", "moonshot"],
+                    "description": "Optional ambition tier override.",
+                },
+                "strategy": {
+                    "type": "string",
+                    "enum": ["balanced", "speed", "hardening", "modernize", "cost"],
+                    "description": "Optional strategy profile override.",
+                },
+                "snapshot": _SNAPSHOT_PROP,
+            },
+        },
+    },
 ]
 
 
@@ -825,6 +848,18 @@ def _dispatch_mallet_resources_match(args: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def _dispatch_mallet_kickoff(args: dict[str, Any]) -> dict[str, Any]:
+    from .kickoff import run_kickoff
+
+    return run_kickoff(
+        repo=_opt_path(args, "repo"),
+        ambition=_opt_str(args, "ambition"),
+        strategy=_opt_str(args, "strategy"),
+        snapshot=_opt_str(args, "snapshot", "head") or "head",
+        state_dir=_opt_path(args, "state_dir"),
+    )
+
+
 _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_next": _dispatch_mallet_next,
     "mallet_autocritique": _dispatch_mallet_autocritique,
@@ -847,6 +882,7 @@ _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_evolve_frontier": _dispatch_mallet_evolve_frontier,
     "mallet_meta_allocate": _dispatch_mallet_meta_allocate,
     "mallet_resources_match": _dispatch_mallet_resources_match,
+    "mallet_kickoff": _dispatch_mallet_kickoff,
 }
 
 _TOOL_ALLOWED_KEYS: dict[str, frozenset[str]] = {

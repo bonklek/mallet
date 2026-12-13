@@ -31,7 +31,7 @@ If you have not installed `mallet` with `pip install -e <mallet>`, point directl
 
 For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE_DIR` under `"env"`.
 
-## Exposed Tools (21 Tools: Read, Plan, Verify, and State Mutation)
+## Exposed Tools (22 Tools: Read, Plan, Verify, and State Mutation)
 
 | Tool | Purpose | Key Parameters |
 |---|---|---|
@@ -56,6 +56,7 @@ For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE
 | `mallet_evolve_frontier` | Inspect the 3D Pareto frontier, promoted candidate, and headroom hint for an evolve archive. | `repo`, `state_dir`, `run_id` |
 | `mallet_meta_allocate` | Compute 3-axis exploit/explore/compound portfolio allocation and S-curve jump protocol. | `repo`, `state_dir`, `ambition`, `strategy` |
 | `mallet_resources_match` | Detect repository features and rank matching cross-domain exemplar resource packs. | `repo`, `state_dir` |
+| `mallet_kickoff` | Run one-command repo onboarding (init, doctor, graph, resources, autocritique, portfolio, next). | `repo`, `state_dir`, `ambition`, `strategy`, `snapshot` |
 
 ## Transport Notes
 
