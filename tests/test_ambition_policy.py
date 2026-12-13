@@ -290,6 +290,82 @@ class TestAmbitionPolicyControlPlane(unittest.TestCase):
         self.assertTrue(rm_res["removed"])
         self.assertEqual(rm_res["path_policies"], {})
 
+    def test_exploration_dial_presets_overrides_and_invalid_bounds(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.ambition_policy import (
+            AMBITION_PRESETS,
+            explain_ambition_policy,
+            set_ambition_policy,
+            set_path_policy,
+        )
+
+        # 1. Verify preset defaults across all 4 tiers
+        expected = {
+            "conservative": (False, 0.0),
+            "standard": (False, 0.05),
+            "high": (True, 0.15),
+            "moonshot": (True, 0.35),
+        }
+        for tier, (exp_allow, exp_ratio) in expected.items():
+            self.assertIs(AMBITION_PRESETS[tier]["allow_greenfield"], exp_allow)
+            self.assertEqual(AMBITION_PRESETS[tier]["exploration_ratio"], exp_ratio)
+
+        # 2. Valid set_ambition_policy and set_path_policy overrides persist cleanly
+        res_set = set_ambition_policy(
+            repo=self.repo,
+            state_dir=self.state,
+            tier="standard",
+            allow_greenfield=True,
+            exploration_ratio=0.25,
+        )
+        self.assertTrue(res_set["effective_policy"]["allow_greenfield"])
+        self.assertEqual(res_set["effective_policy"]["exploration_ratio"], 0.25)
+
+        res_path = set_path_policy(
+            "src/**",
+            repo=self.repo,
+            state_dir=self.state,
+            allow_greenfield=False,
+            exploration_ratio=0.0,
+        )
+        self.assertFalse(res_path["effective_policy"]["allow_greenfield"])
+        self.assertEqual(res_path["effective_policy"]["exploration_ratio"], 0.0)
+
+        # 3. Invalid bounds (-0.1, 1.5, True, False, NaN, Inf) and non-bool allow_greenfield rejected
+        cfg_path = self.state / "config.json"
+        before_cfg = cfg_path.read_text(encoding="utf-8")
+        for bad_ratio in (-0.1, 1.5, True, False, float("nan"), float("inf"), float("-inf"), "0.2"):
+            with self.assertRaises(ValueError, msg=f"Expected ValueError for exploration_ratio={bad_ratio!r}"):
+                set_ambition_policy(
+                    repo=self.repo,
+                    state_dir=self.state,
+                    exploration_ratio=bad_ratio,  # type: ignore[arg-type]
+                )
+        for bad_allow in (1, 0, "true"):
+            with self.assertRaises(ValueError, msg=f"Expected ValueError for allow_greenfield={bad_allow!r}"):
+                set_ambition_policy(
+                    repo=self.repo,
+                    state_dir=self.state,
+                    allow_greenfield=bad_allow,  # type: ignore[arg-type]
+                )
+        self.assertEqual(cfg_path.read_text(encoding="utf-8"), before_cfg)
+
+        # 4. Poisoned raw config values are ignored by explain_ambition_policy
+        poisoned = {
+            "default_ambition": "high",
+            "ambition_policy": {
+                "allow_greenfield": "no",
+                "exploration_ratio": True,
+            },
+        }
+        explained = explain_ambition_policy(poisoned)
+        self.assertTrue(explained["effective_policy"]["allow_greenfield"])
+        self.assertEqual(explained["effective_policy"]["exploration_ratio"], 0.15)
+        self.assertEqual(explained["sources"]["exploration_ratio"], "preset:high")
+
 
 if __name__ == "__main__":
     unittest.main()

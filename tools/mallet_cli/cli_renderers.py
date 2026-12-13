@@ -25,6 +25,8 @@ def _render_ambition_text(data: dict[str, Any]) -> str:
         "allow_public_api_break",
         "allow_schema_migration",
         "allow_new_dependencies",
+        "allow_greenfield",
+        "exploration_ratio",
         "max_files_per_pr",
         "required_gates",
         "min_churn_90d",
@@ -424,3 +426,48 @@ def _render_status_text(data: dict[str, Any]) -> str:
             f"{info['runs']} run(s), v{info['max_lens_version']}"
         )
     return "\n".join(lines)
+
+
+def _render_greenfield_text(data: dict[str, Any]) -> str:
+    if "negative_space_opportunities" in data:
+        present = ", ".join(data.get("present_archetypes", [])) or "none"
+        absent = ", ".join(data.get("absent_archetypes", [])) or "none"
+        lines = [
+            f"Mallet Greenfield Negative-Space Scan (repo={data.get('repo')}, snapshot={data.get('snapshot', 'head')})",
+            f"  Present archetypes: {present}",
+            f"  Absent archetypes:  {absent}",
+            f"  Existing proposals: {data.get('existing_proposals_count', 0)} | Avoid dead ends: {len(data.get('avoid_dead_ends', []))}",
+        ]
+        opps = data.get("negative_space_opportunities", [])
+        if opps:
+            lines.append(f"\nNegative-Space Opportunities ({len(opps)}):")
+            for idx, opp in enumerate(opps, 1):
+                lines.append(f"  {idx}. [{opp['archetype']}] {opp['why_absent']}")
+                lines.append(f"     Probe: {opp['suggested_probe']}")
+                if opp.get("example_spike_cmd"):
+                    lines.append(f"     Cmd:   {opp['example_spike_cmd']}")
+        return "\n".join(lines)
+    if "proposals" in data:
+        props = data["proposals"]
+        if not props:
+            return "No greenfield proposals found."
+        lines = [f"Greenfield Proposals ({len(props)}):"]
+        for p in props:
+            lines.append(
+                f"  - {p['opportunity_id']} [{p['status']}] ({p['archetype']}): {p['title']}"
+            )
+        return "\n".join(lines)
+    if data.get("promoted_campaign_id"):
+        return (
+            f"Promoted greenfield proposal {data['opportunity_id']} -> "
+            f"campaign {data['promoted_campaign_id']} ({data.get('campaign_path', '')})"
+        )
+    if data.get("research_entry_id"):
+        return (
+            f"Rejected greenfield proposal {data['opportunity_id']} -> "
+            f"dead end logged at {data['research_entry_id']}"
+        )
+    return (
+        f"Greenfield proposal {data.get('opportunity_id')} [{data.get('status', 'proposed')}]: "
+        f"{data.get('title', '')} ({data.get('path', '')})"
+    )

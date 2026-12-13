@@ -319,6 +319,71 @@ class TestNextActionRouter(unittest.TestCase):
         self.assertEqual(r_bool["action"], "audit_files")
         self.assertIn("src/b.py", r_bool["targets"])
 
+    def test_next_routes_greenfield_discovery_via_explicit_lens_and_exploration_dial(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.campaign import close_campaign, init_campaign
+        from mallet_cli.next_action import compute_next_action
+
+        # 1. Explicit --lens greenfield routes directly to run_greenfield_discovery
+        r_explicit = compute_next_action(lens="greenfield", repo=self.repo)
+        self.assertEqual(r_explicit["action"], "run_greenfield_discovery")
+        self.assertEqual(r_explicit["lens"], "greenfield")
+        self.assertEqual(r_explicit["targets"], ["skills/mallet-greenfield/SKILL.md"])
+        self.assertEqual(r_explicit["recommended_command"], "mallet greenfield scan --repo .")
+        self.assertEqual(r_explicit["details"]["trigger"], "explicit_lens")
+
+        # 2. Under moonshot (allow_greenfield=True, exploration_ratio=0.35 -> cadence=2):
+        #    0 completed campaigns stays on run_autocritique
+        r_zero = compute_next_action(ambition="moonshot", repo=self.repo)
+        self.assertEqual(r_zero["action"], "run_autocritique")
+
+        # Complete 2 exploitation campaigns -> hits cadence=2 and routes to run_greenfield_discovery
+        for idx in (1, 2):
+            cid = f"camp-exploit-{idx}"
+            init_campaign(
+                cid,
+                title=f"Exploit {idx}",
+                area="Core",
+                north_star="Cut latency by 30%",
+                impact_tier="breakthrough",
+                blast_radius="repo",
+                lenses=["efficiency"],
+                repo=self.repo,
+            )
+            close_campaign(cid, status="completed", reason="Done", repo=self.repo)
+
+        r_dial = compute_next_action(ambition="moonshot", repo=self.repo)
+        self.assertEqual(r_dial["action"], "run_greenfield_discovery")
+        self.assertEqual(r_dial["targets"], ["skills/mallet-greenfield/SKILL.md"])
+        self.assertEqual(r_dial["recommended_command"], "mallet greenfield scan --repo .")
+        self.assertEqual(r_dial["details"]["trigger"], "exploration_dial")
+        self.assertEqual(r_dial["details"]["completed_exploitation_campaigns"], 2)
+        self.assertEqual(r_dial["details"]["cadence_threshold"], 2)
+
+        # 3. Completing a greenfield campaign resets the exploitation counter -> back to run_autocritique
+        init_campaign(
+            "camp-greenfield-reset",
+            title="Greenfield Spike",
+            area="New workflow",
+            north_star="Launch 1 new orthogonal workflow",
+            impact_tier="breakthrough",
+            blast_radius="repo",
+            lenses=["greenfield"],
+            repo=self.repo,
+        )
+        close_campaign("camp-greenfield-reset", status="completed", reason="Shipped", repo=self.repo)
+        # Ensure newest closed_at timestamp sorts ahead of prior campaigns (same-second test safety)
+        gf_path = self.repo / ".mallet" / "campaigns" / "camp-greenfield-reset.json"
+        gf_doc = json.loads(gf_path.read_text(encoding="utf-8"))
+        gf_doc["closed_at"] = "2099-01-01T00:00:00Z"
+        gf_path.write_text(json.dumps(gf_doc), encoding="utf-8")
+
+        r_after = compute_next_action(ambition="moonshot", repo=self.repo)
+        self.assertEqual(r_after["action"], "run_autocritique")
+
 
 if __name__ == "__main__":
     unittest.main()

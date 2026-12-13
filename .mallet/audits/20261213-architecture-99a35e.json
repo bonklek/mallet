@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "run_id": "20261213-architecture-99a35e",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T01:33:12Z",
+  "head_commit": "e06b65140fdc7664ce81b97626e2182415f9a1b7",
+  "files": {
+    "skills/mallet-greenfield/SKILL.md": "f8472dcfc859297d99687b3b5a8d8808d204b80c",
+    "tools/mallet_cli/ambition_policy.py": "3017794c0c7f2277bbc883cd82e0cd4972879945",
+    "tools/mallet_cli/greenfield.py": "31c20fac31c757d0280caf6968b16c2525619b1a",
+    "tools/mallet_cli/next_action.py": "dc52f1d11939ce8489e661d7d591301e7958200a"
+  },
+  "findings_summary": "Shipped orthogonal Greenfield Discovery engine (mallet greenfield), Control Plane Exploration Dial (allow_greenfield/exploration_ratio), and mallet-greenfield skill"
+}
