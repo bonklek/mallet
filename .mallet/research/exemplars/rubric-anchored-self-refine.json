@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "exemplars/rubric-anchored-self-refine",
+  "domain": "exemplars",
+  "slug": "rubric-anchored-self-refine",
+  "title": "Rubric-Anchored Self-Refine and Constitutional Critique Loops",
+  "status": "active",
+  "summary": "Constitutional AI and Self-Refine show that iterative agent critique converges reliably only when scored against concrete domain rubrics with explicit Pass=5 and Fail=1 anchors (draft -> score against anchors -> targeted critique -> refine).",
+  "applicability_tags": [
+    "exemplars",
+    "rubric",
+    "self-refine",
+    "constitutional-ai",
+    "critique"
+  ],
+  "aliases": [
+    "exemplars/self-refine",
+    "critique/anchored-rubrics"
+  ],
+  "sources": [
+    "Madaan et al. Self-Refine (2023); Bai et al. Constitutional AI (2022)"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-13T03:11:26Z",
+      "summary": "Replacing vague review prompts with explicit pass/fail anchor rubrics reduces style drift, catches missing constraints deterministically, and turns subjective polish into measurable iteration.",
+      "source": "Madaan et al. Self-Refine (2023); Bai et al. Constitutional AI (2022)",
+      "commit_sha": "9329658"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-13T03:11:26Z",
+      "approach": "Run open-ended 'make this better' agent refinement loops with no domain exemplars or rubric thresholds",
+      "reason": "Unanchored critique oscillates between arbitrary rewrites, Goodharts surface style, and wastes tokens without converging on domain quality.",
+      "tested_at_commit": "9329658",
+      "invalidated_when": {
+        "files_changed": [
+          "resources/catalog.json",
+          "docs/learnings/exemplar-driven-critique.md"
+        ],
+        "condition": "Automated executable domain graders replace rubric-anchored self-refinement"
+      },
+      "status": "active",
+      "watched_file_hashes": {
+        "resources/catalog.json": "missing",
+        "docs/learnings/exemplar-driven-critique.md": "missing"
+      },
+      "commit_sha": "9329658",
+      "lens": "autocritique"
+    }
+  ],
+  "supersedes": null,
+  "linked_issues": [],
+  "created_at": "2026-12-13T03:11:26Z",
+  "updated_at": "2026-12-13T03:11:26Z"
+}

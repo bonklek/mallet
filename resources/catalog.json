@@ -1,0 +1,348 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "pack_id": "readme-and-docs",
+      "title": "READMEs, Tutorials & Developer Documentation",
+      "domain": "documentation",
+      "detect_signals": {
+        "path_globs": ["README.md", "docs/**/*.md", "mkdocs.yml", "docusaurus.config.*"],
+        "keywords": ["quickstart", "tutorial", "documentation", "reference", "getting started"]
+      },
+      "exemplars": [
+        {
+          "name": "Diataxis Documentation Framework",
+          "url": "https://diataxis.fr/",
+          "why_gold_standard": "Separates Tutorials, How-To Guides, Reference, and Explanation cleanly so readers never fight mixed intents."
+        },
+        {
+          "name": "Stripe Developer Documentation",
+          "url": "https://docs.stripe.com/",
+          "why_gold_standard": "Pairs concise progressive disclosure with runnable copy-paste snippets and side-by-side request/response examples."
+        },
+        {
+          "name": "Twilio Docs Quickstarts",
+          "url": "https://www.twilio.com/docs",
+          "why_gold_standard": "Delivers a working end-to-end result in under 3 minutes above the fold before deep configuration."
+        }
+      ],
+      "pedagogy_principles": [
+        "Separate learning-oriented tutorials from task-oriented how-to guides and terse reference tables.",
+        "Put a 3-minute copy-pasteable quickstart above the fold before architectural theory.",
+        "Verify every documented command and code block in CI so docs never drift."
+      ],
+      "visual_first_guidance": "Lead with a single high-signal architecture or workflow diagram (Mermaid/SVG) before prose walls, using spatial contiguity between diagram labels and adjacent steps.",
+      "critique_rubric": [
+        {
+          "criterion": "Time-to-first-success",
+          "pass_anchor": "A new user reaches a verified working output in under 3 minutes using copy-paste commands above the fold.",
+          "fail_anchor": "Reader must scroll past conceptual essays or guess hidden prerequisites before running the first command."
+        },
+        {
+          "criterion": "Diataxis quadrant separation",
+          "pass_anchor": "Tutorials, how-to recipes, reference tables, and design explanations live in distinct, clearly linked sections.",
+          "fail_anchor": "Reference flags, philosophy, and step-by-step instructions are interleaved in one monolithic wall of text."
+        },
+        {
+          "criterion": "Prose clarity and verification",
+          "pass_anchor": "Short active sentences (<= 28 words), zero hedging, and CI-verified CLI/doc parity.",
+          "fail_anchor": "Bloated speculative prose or stale flags that fail when executed."
+        }
+      ],
+      "recommended_skills": ["mallet-prose-audit"],
+      "research_queries": ["diataxis", "visual-first pedagogy", "rubric-anchored self-refine"]
+    },
+    {
+      "pack_id": "math-and-algorithms",
+      "title": "Math, Algorithms, Compression, Numerical & ML Systems",
+      "domain": "algorithms",
+      "detect_signals": {
+        "path_globs": ["**/*.lean", "**/*.ipynb", "**/math/**", "**/algo/**", "**/compression/**", "**/codec/**", "**/crypto/**", "**/ml/**"],
+        "keywords": ["entropy", "compression", "quantization", "theorem", "matrix", "gradient", "fft", "huffman", "arithmetic coding", "eigen", "proof", "solver"]
+      },
+      "exemplars": [
+        {
+          "name": "3Blue1Brown Visual Intuition",
+          "url": "https://www.3blue1brown.com/",
+          "why_gold_standard": "Builds geometric and visual intuition before introducing symbolic formalism so every equation feels inevitable."
+        },
+        {
+          "name": "Distill.pub Interactive Articles",
+          "url": "https://distill.pub/",
+          "why_gold_standard": "Combines inline visual diagrams, concrete toy worked examples, and interactive parameter exploration alongside rigor."
+        },
+        {
+          "name": "Bret Victor Explorable Explanations",
+          "url": "https://worrydream.com/ExplorableExplanations/",
+          "why_gold_standard": "Moves smoothly up and down the Ladder of Abstraction from concrete numbers to general invariants."
+        }
+      ],
+      "pedagogy_principles": [
+        "Build geometric or concrete numeric intuition before presenting formal equations or proofs.",
+        "Apply Paivio's Dual Coding and Mayer's Spatial Contiguity: pair every core invariant with an inline diagram and concrete worked example.",
+        "State algorithmic complexity, numerical stability bounds, and failure regimes explicitly."
+      ],
+      "visual_first_guidance": "Start with a concrete toy input traced step-by-step through a compact diagram (bit layout, state transitions, or geometry), then map each visual step directly to symbols and code.",
+      "critique_rubric": [
+        {
+          "criterion": "Intuition before formalism",
+          "pass_anchor": "Every major algorithm or theorem opens with a concrete visual/toy example that motivates the formula before defining symbols.",
+          "fail_anchor": "Dense notation or raw code appears cold without visual grounding or intuitive motivation."
+        },
+        {
+          "criterion": "Invariant and edge-case rigor",
+          "pass_anchor": "Exact complexity bounds, precision/overflow limits, and property-based or formal verification tests are documented and enforced.",
+          "fail_anchor": "Hand-waved performance claims with untested boundary cases (empty, zero, NaN, overflow)."
+        }
+      ],
+      "recommended_skills": ["mallet-math-proof", "mallet-formal-verify", "mallet-metric-grind", "mallet-fuzz-pbt"],
+      "research_queries": ["visual-first pedagogy", "3blue1brown", "distill"]
+    },
+    {
+      "pack_id": "cli-tools",
+      "title": "Command-Line Interfaces & Developer Tooling",
+      "domain": "cli",
+      "detect_signals": {
+        "path_globs": ["**/cli*.py", "**/cmd/**/*.go", "**/bin/**", "pyproject.toml"],
+        "keywords": ["argparse", "click", "typer", "clap", "cobra", "subcommand", "stdin", "stdout", "--format json"]
+      },
+      "exemplars": [
+        {
+          "name": "Command Line Interface Guidelines (clig.dev)",
+          "url": "https://clig.dev/",
+          "why_gold_standard": "Codifies human-first help text, script-safe stdout/stderr separation, predictable exit codes, and composable flags."
+        },
+        {
+          "name": "ripgrep & fd UX",
+          "url": "https://github.com/BurntSushi/ripgrep",
+          "why_gold_standard": "Pairs sensible defaults and sub-second latency with clear diagnostics and machine-readable JSON output."
+        }
+      ],
+      "pedagogy_principles": [
+        "Keep stdout strictly for primary data (JSON/machine output) and send diagnostics/progress to stderr.",
+        "Design subcommands around consistent noun-verb patterns with actionable error messages suggesting the next command.",
+        "Provide --help examples and machine-readable --format json for automation."
+      ],
+      "visual_first_guidance": "Include a compact command-tree diagram or concise subcommand table mapping user intent to exact copy-paste invocations and expected exit codes.",
+      "critique_rubric": [
+        {
+          "criterion": "Stdout/stderr and exit-code hygiene",
+          "pass_anchor": "Machine output goes strictly to stdout, errors go to stderr, and non-zero exit codes distinguish usage vs runtime failures.",
+          "fail_anchor": "Logs pollute JSON stdout or failing commands exit 0."
+        },
+        {
+          "criterion": "Discoverability and ergonomic defaults",
+          "pass_anchor": "Zero-flag or minimal-flag defaults work safely, --help shows concrete examples, and errors explain how to fix the invocation.",
+          "fail_anchor": "Cryptic tracebacks or undocumented mandatory flags."
+        }
+      ],
+      "recommended_skills": ["mallet-architecture", "mallet-reliability", "mallet-prose-audit"],
+      "research_queries": ["clig.dev", "cross-domain engineering exemplars"]
+    },
+    {
+      "pack_id": "api-and-sdk",
+      "title": "HTTP/RPC APIs, Schemas & Client SDKs",
+      "domain": "api",
+      "detect_signals": {
+        "path_globs": ["**/openapi*.yaml", "**/openapi*.json", "**/*.proto", "**/routes/**", "**/endpoints/**", "**/sdk/**", "schemas/*.json"],
+        "keywords": ["openapi", "rest", "graphql", "grpc", "json-rpc", "webhook", "pagination", "idempotency", "endpoint"]
+      },
+      "exemplars": [
+        {
+          "name": "Google API Design Guide",
+          "url": "https://cloud.google.com/apis/design",
+          "why_gold_standard": "Establishes resource-oriented naming, standard methods, deterministic error models, and backward-compatible evolution."
+        },
+        {
+          "name": "Stripe API Design",
+          "url": "https://docs.stripe.com/api",
+          "why_gold_standard": "Sets the bar for idempotency keys, cursor pagination, structured errors, and versioned compatibility."
+        }
+      ],
+      "pedagogy_principles": [
+        "Define contracts schema-first (JSON Schema / OpenAPI / Protobuf) and validate live outputs against schemas in tests.",
+        "Document error codes, retry/idempotency semantics, and backward-compatibility guarantees explicitly.",
+        "Show complete request and response payloads alongside minimal client calls."
+      ],
+      "visual_first_guidance": "Present a sequence diagram of the core request/response and retry lifecycle before detailing individual endpoint fields.",
+      "critique_rubric": [
+        {
+          "criterion": "Schema and compatibility discipline",
+          "pass_anchor": "All payloads validate against versioned schemas with zero breaking field removals or silent type changes.",
+          "fail_anchor": "Ad-hoc undocumented response shapes or unversioned breaking changes."
+        },
+        {
+          "criterion": "Actionable error contracts",
+          "pass_anchor": "Every error carries a stable machine-readable code, human explanation, and safe retry guidance.",
+          "fail_anchor": "Generic 500 or raw exception strings leaked to callers."
+        }
+      ],
+      "recommended_skills": ["mallet-compat-audit", "mallet-security", "mallet-fuzz-pbt"],
+      "research_queries": ["google api design", "cross-domain engineering exemplars"]
+    },
+    {
+      "pack_id": "web-ui-and-dashboards",
+      "title": "Web UIs, Interactive Dashboards & Accessibility",
+      "domain": "frontend",
+      "detect_signals": {
+        "path_globs": ["**/*.tsx", "**/*.jsx", "**/*.svelte", "**/*.vue", "**/*.css", "**/*.html", "**/ui/**", "**/frontend/**", "**/dashboard/**"],
+        "keywords": ["wcag", "aria-", "prefers-color-scheme", "dashboard", "html", "css", "react", "tailwind", "accessibility"]
+      },
+      "exemplars": [
+        {
+          "name": "Refactoring UI",
+          "url": "https://www.refactoringui.com/",
+          "why_gold_standard": "Teaches concrete visual hierarchy, spacing scales, contrast, and reducing chrome so data stands out."
+        },
+        {
+          "name": "W3C WCAG 2.2 AA & WAI-ARIA APG",
+          "url": "https://www.w3.org/WAI/ARIA/apg/",
+          "why_gold_standard": "Defines testable keyboard navigation, focus visibility, semantic landmarks, and color contrast invariants."
+        }
+      ],
+      "pedagogy_principles": [
+        "Establish clear visual hierarchy through size, weight, spacing, and contrast rather than decorative borders.",
+        "Ensure full keyboard operability, visible focus rings, semantic HTML landmarks, and WCAG AA contrast in both light and dark modes.",
+        "Keep interactive state transitions immediate and legible without external bloat."
+      ],
+      "visual_first_guidance": "Sketch the primary layout grid and information hierarchy (KPI strip -> filter bar -> primary table/canvas) so the most critical signal is readable in 2 seconds.",
+      "critique_rubric": [
+        {
+          "criterion": "Visual hierarchy and signal density",
+          "pass_anchor": "Primary KPIs and actions are immediately scannable with consistent spacing, readable typography, and clean light/dark themes.",
+          "fail_anchor": "Cluttered unaligned elements, weak contrast, or cramped walls of undifferentiated text."
+        },
+        {
+          "criterion": "Accessibility and security hygiene",
+          "pass_anchor": "Semantic controls with ARIA labels, keyboard focus states, and strict HTML escaping against XSS.",
+          "fail_anchor": "Clickable divs without keyboard support or unescaped user strings in innerHTML."
+        }
+      ],
+      "recommended_skills": ["mallet-a11y-ux", "mallet-security", "mallet-size-mem-grind"],
+      "research_queries": ["refactoring ui", "wcag", "visual-first pedagogy"]
+    },
+    {
+      "pack_id": "architecture-and-services",
+      "title": "Software Architecture, Services & Operational Reliability",
+      "domain": "architecture",
+      "detect_signals": {
+        "path_globs": ["Dockerfile*", "docker-compose*.yml", "k8s/**", "terraform/**", "**/services/**", "docs/architecture.md", "docs/adr/**"],
+        "keywords": ["architecture", "microservice", "kubernetes", "telemetry", "circuit breaker", "idempotent", "queue", "worker", "state machine"]
+      },
+      "exemplars": [
+        {
+          "name": "C4 Model for Visualising Software Architecture",
+          "url": "https://c4model.com/",
+          "why_gold_standard": "Zooms cleanly from System Context -> Containers -> Components without mixing abstraction levels in one diagram."
+        },
+        {
+          "name": "The Twelve-Factor App & Architecture Decision Records (ADRs)",
+          "url": "https://12factor.net/",
+          "why_gold_standard": "Codifies stateless processes, explicit config/dependencies, graceful shutdown, and lightweight decision provenance."
+        }
+      ],
+      "pedagogy_principles": [
+        "Separate system context, container boundaries, and component internals into distinct C4 zoom levels.",
+        "Record irreversible architectural trade-offs as short ADRs alongside code so future agents do not reverse-engineer intent.",
+        "Make failure modes, timeouts, locks, and crash-recovery invariants explicit."
+      ],
+      "visual_first_guidance": "Draw a single C4 Context or Container Mermaid diagram showing trust boundaries, data stores, and control loops before detailing module internals.",
+      "critique_rubric": [
+        {
+          "criterion": "Module cohesion and explicit contracts",
+          "pass_anchor": "Clean acyclic module boundaries with explicit contracts and bounded file sizes (< 800 LOC).",
+          "fail_anchor": "Tangled circular imports, god modules, or hidden cross-file coupling."
+        },
+        {
+          "criterion": "Operational resilience",
+          "pass_anchor": "Atomic writes, advisory locks, explicit timeouts, and deterministic crash recovery verified by tests.",
+          "fail_anchor": "Partial non-atomic state writes, unbounded hangs, or silent swallowed exceptions."
+        }
+      ],
+      "recommended_skills": ["mallet-architecture", "mallet-reliability", "mallet-loc-reduction"],
+      "research_queries": ["c4 model", "cross-domain engineering exemplars"]
+    },
+    {
+      "pack_id": "security-and-auth",
+      "title": "Security, Auth, Sandboxing & Trust Boundaries",
+      "domain": "security",
+      "detect_signals": {
+        "path_globs": ["**/auth/**", "**/security/**", "**/crypto/**", "**/redact*.py", "**/guard*.py", "SECURITY.md"],
+        "keywords": ["oauth", "jwt", "hmac", "sha256", "traversal", "sanitize", "redact", "injection", "sandbox", "csrf", "xss"]
+      },
+      "exemplars": [
+        {
+          "name": "OWASP ASVS (Application Security Verification Standard)",
+          "url": "https://owasp.org/www-project-application-security-verification-standard/",
+          "why_gold_standard": "Provides concrete, testable security verification controls across authentication, input validation, and data protection."
+        },
+        {
+          "name": "STRIDE Threat Modeling",
+          "url": "https://learn.microsoft.com/en-us/azure/security/develop/threat-modeling-tool-threats",
+          "why_gold_standard": "Systematically enumerates Spoofing, Tampering, Repudiation, Information Disclosure, DoS, and Elevation of Privilege."
+        }
+      ],
+      "pedagogy_principles": [
+        "Map every untrusted input and trust boundary explicitly before auditing implementation details.",
+        "Fail closed on missing credentials, invalid paths, tampered locks, or malformed inputs.",
+        "Pair every security invariant with a negative regression test proving the attack is rejected."
+      ],
+      "visual_first_guidance": "Highlight trust boundaries (untrusted input -> parser/validator -> privileged execution/storage) in a short data-flow diagram.",
+      "critique_rubric": [
+        {
+          "criterion": "Fail-closed boundary enforcement",
+          "pass_anchor": "All path containment, option-injection, redaction, and integrity checks fail closed with explicit error codes and negative tests.",
+          "fail_anchor": "Permissive fallback behavior, raw shell interpolation of untrusted strings, or unverified symlinks."
+        },
+        {
+          "criterion": "Zero secret or PII leakage",
+          "pass_anchor": "Logs, reports, and serialized artifacts redact credentials, tokens, and local home paths deterministically.",
+          "fail_anchor": "Tokens, emails, or local absolute user paths leak into committed state or telemetry."
+        }
+      ],
+      "recommended_skills": ["mallet-security", "mallet-privacy-audit", "mallet-fuzz-pbt"],
+      "research_queries": ["owasp asvs", "verifier-lock-confinement"]
+    },
+    {
+      "pack_id": "compilers-and-parsers",
+      "title": "Compilers, Parsers, DSLs & Static Analyzers",
+      "domain": "compilers",
+      "detect_signals": {
+        "path_globs": ["**/*parser*.py", "**/*lexer*.py", "**/*ast*.py", "**/grammar/**", "**/*.g4", "**/*.y", "**/compiler/**"],
+        "keywords": ["lexer", "tokenizer", "parser", "ast", "grammar", "bytecode", "typecheck", "diagnostic", "fuzz"]
+      },
+      "exemplars": [
+        {
+          "name": "Crafting Interpreters (Robert Nystrom)",
+          "url": "https://craftinginterpreters.com/",
+          "why_gold_standard": "Combines crystal-clear diagrams of ASTs/stacks/scopes with clean, self-contained, deeply readable parser implementations."
+        },
+        {
+          "name": "Rust & Elm Compiler Diagnostics",
+          "url": "https://elm-lang.org/news/compiler-errors-for-humans",
+          "why_gold_standard": "Turns syntax and type errors into humane, span-highlighted messages that point directly to the fix."
+        }
+      ],
+      "pedagogy_principles": [
+        "Separate lexing, parsing, AST validation, and codegen/evaluation into cleanly testable phases.",
+        "Fuzz every parser with adversarial, truncated, deeply nested, and non-UTF-8 inputs to guarantee crash-freedom.",
+        "Emit span-accurate diagnostics stating what was expected, what was found, and how to recover."
+      ],
+      "visual_first_guidance": "Illustrate the compilation pipeline (source -> tokens -> AST -> IR -> output) alongside one concrete syntax-tree example.",
+      "critique_rubric": [
+        {
+          "criterion": "Adversarial crash-freedom",
+          "pass_anchor": "Deterministic property-based fuzzing covers malformed, deeply nested, and binary inputs with zero unhandled exceptions.",
+          "fail_anchor": "RecursionError, IndexError, or UnicodeDecodeError crashes on untrusted input."
+        },
+        {
+          "criterion": "Actionable diagnostics",
+          "pass_anchor": "Parse errors report exact location, unexpected token, and valid syntax guidance.",
+          "fail_anchor": "Opaque 'syntax error' with no line/column context."
+        }
+      ],
+      "recommended_skills": ["mallet-fuzz-pbt", "mallet-formal-verify", "mallet-bug-audit"],
+      "research_queries": ["crafting interpreters", "cross-domain engineering exemplars"]
+    }
+  ]
+}

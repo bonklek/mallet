@@ -569,6 +569,24 @@ def main(argv: list[str] | None = None) -> int:
                 _emit(res, args.format, _render_evolve_text)
                 return 0
 
+        if args.command == "resources":
+            from .cli_renderers import _render_resources_text
+            from .resources import get_resource_pack, list_resource_packs, match_repo_resources
+
+            if args.resources_cmd == "list":
+                packs = list_resource_packs(domain=args.domain)
+                res = {"count": len(packs), "domain": args.domain, "packs": packs}
+                _emit(res, args.format, _render_resources_text)
+                return 0
+            if args.resources_cmd == "match":
+                res = match_repo_resources(repo=args.repo, state_dir=state_dir)
+                _emit(res, args.format, _render_resources_text)
+                return 0
+            if args.resources_cmd == "show":
+                res = get_resource_pack(pack_id=args.pack_id)
+                _emit(res, args.format, _render_resources_text)
+                return 0
+
         if args.command == "audit-compact":
             res = compact_audits(
                 repo=args.repo,

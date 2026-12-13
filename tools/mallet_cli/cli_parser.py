@@ -866,4 +866,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_ev_prom.add_argument("--no-check-lock", action="store_true", default=False, help="Skip evaluator_lock check.")
     _add_common_state_args(p_ev_prom)
 
+    # mallet resources
+    p_rsc = subparsers.add_parser(
+        "resources",
+        help="Browse, inspect, and match cross-domain exemplar resource packs and critique rubrics.",
+    )
+    rsc_sub = p_rsc.add_subparsers(dest="resources_cmd", required=True)
+
+    p_rsc_list = rsc_sub.add_parser("list", help="List curated cross-domain exemplar resource packs.")
+    p_rsc_list.add_argument("--domain", default=None, help="Optional domain filter.")
+    _add_common_state_args(p_rsc_list, include_repo=False, include_state_dir=False)
+
+    p_rsc_match = rsc_sub.add_parser("match", help="Detect repository features and rank matching exemplar resource packs.")
+    _add_common_state_args(p_rsc_match)
+
+    p_rsc_show = rsc_sub.add_parser("show", help="Show full exemplars, visual-first guidance, and critique rubric for a pack.")
+    p_rsc_show.add_argument("--pack-id", "--id", dest="pack_id", required=True, help="Resource pack ID (e.g. readme-and-docs).")
+    _add_common_state_args(p_rsc_show, include_repo=False, include_state_dir=False)
+
     return parser

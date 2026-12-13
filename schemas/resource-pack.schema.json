@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mallet.local/schemas/resource-pack.schema.json",
+  "title": "Mallet Cross-Domain Resource Pack",
+  "description": "Curated domain exemplar pack pairing gold-standard references, visual-first pedagogy, and anchored critique rubrics.",
+  "type": "object",
+  "required": [
+    "pack_id",
+    "title",
+    "domain",
+    "detect_signals",
+    "exemplars",
+    "pedagogy_principles",
+    "visual_first_guidance",
+    "critique_rubric",
+    "recommended_skills",
+    "research_queries"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "pack_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "domain": {
+      "type": "string",
+      "minLength": 1
+    },
+    "detect_signals": {
+      "type": "object",
+      "required": ["path_globs", "keywords"],
+      "additionalProperties": false,
+      "properties": {
+        "path_globs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "exemplars": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "required": ["name", "url", "why_gold_standard"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1
+          },
+          "why_gold_standard": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "pedagogy_principles": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "visual_first_guidance": {
+      "type": "string",
+      "minLength": 1
+    },
+    "critique_rubric": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "required": ["criterion", "pass_anchor", "fail_anchor"],
+        "additionalProperties": false,
+        "properties": {
+          "criterion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "pass_anchor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fail_anchor": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "recommended_skills": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "research_queries": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  }
+}

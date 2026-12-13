@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "exemplars/diataxis-and-devex-docs",
+  "domain": "exemplars",
+  "slug": "diataxis-and-devex-docs",
+  "title": "Diataxis 4-Quadrant Documentation Taxonomy and Progressive Disclosure",
+  "status": "active",
+  "summary": "Diataxis separates documentation into Tutorials, How-To Guides, Reference, and Explanation; pairing a 3-minute quickstart above the fold, Stripe/Twilio progressive disclosure, and docs-as-code CI verification keeps developer documentation scannable and accurate.",
+  "applicability_tags": [
+    "exemplars",
+    "documentation",
+    "diataxis",
+    "devex",
+    "progressive-disclosure"
+  ],
+  "aliases": [
+    "exemplars/diataxis",
+    "docs/four-quadrant-taxonomy"
+  ],
+  "sources": [
+    "Procida, Diataxis Documentation Framework; Stripe & Twilio Developer Documentation Patterns"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-13T03:11:26Z",
+      "summary": "Separating quickstart tutorials from CLI reference tables and architectural explanations eliminates README bloat and lets CI enforce link, parity, and prose clarity gates automatically.",
+      "source": "Procida, Diataxis Documentation Framework; Stripe & Twilio Developer Documentation Patterns",
+      "commit_sha": "9329658"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-13T03:11:26Z",
+      "approach": "Mix exhaustive reference tables, conceptual essays, and onboarding steps inside one monolithic README wall of text",
+      "reason": "Monolithic READMEs bury the 3-minute quickstart, force readers to scroll past irrelevant detail, and silently rot when CLI flags or APIs evolve.",
+      "tested_at_commit": "9329658",
+      "invalidated_when": {
+        "files_changed": [
+          "README.md",
+          "docs/learnings/exemplar-driven-critique.md"
+        ],
+        "condition": "Documentation portal transitions to auto-generated interactive API reference outside Markdown"
+      },
+      "status": "active",
+      "watched_file_hashes": {
+        "README.md": "d1797208db04629401e45094d0e31a68242847237fdca9afdf6f3670e0413de3",
+        "docs/learnings/exemplar-driven-critique.md": "missing"
+      },
+      "commit_sha": "9329658",
+      "lens": "prose-audit"
+    }
+  ],
+  "supersedes": null,
+  "linked_issues": [],
+  "created_at": "2026-12-13T03:11:26Z",
+  "updated_at": "2026-12-13T03:11:26Z"
+}
