@@ -648,6 +648,104 @@ Passing discount=150 produces a negative invoice total (-50).
         # Zero *.lock files inside .mallet/
         self.assertEqual(list((self.repo / ".mallet").rglob("*.lock")), [])
 
+    def test_scope_path_traversal_and_invalid_max_open_issues_rejected(self) -> None:
+        import sys
+        sys.path.insert(0, str(REPO_ROOT / "tools"))
+        from mallet_cli.issue_validator import check_issue_budget, create_issue, validate_issue
+
+        # 1. create_issue rejects path traversal and absolute paths in scope
+        for bad_scope in ("../../etc/passwd", "/etc/passwd", "src/../../escape.py"):
+            with self.assertRaises(ValueError):
+                create_issue(
+                    lens="security",
+                    title="Traversal test",
+                    scope=[bad_scope],
+                    evidence="Repro",
+                    acceptance_criteria="Blocked",
+                    verification_command="pytest",
+                    repo=self.repo,
+                )
+
+        # 2. validate_issue flags traversal and absolute scope paths as INVALID_SCOPE_PATH
+        bad_issue = self.repo / "bad-scope.json"
+        bad_issue.write_text(
+            json.dumps(
+                {
+                    "lens": "security",
+                    "scope": ["../../etc/passwd", "/etc/shadow"],
+                    "evidence": "Repro",
+                    "acceptance_criteria": ["Fix it"],
+                    "verification_command": "pytest",
+                    "fingerprint": "security:bad-scope:12345678",
+                }
+            ),
+            encoding="utf-8",
+        )
+        val = validate_issue(bad_issue, repo=self.repo)
+        self.assertFalse(val["valid"])
+        self.assertTrue(any("INVALID_SCOPE_PATH" in err for err in val["errors"]))
+
+        # 3. bool or <= 0 max_open_issues in config.json fails loudly
+        cfg_path = self.repo / ".mallet" / "config.json"
+        for bad_max in (True, False, 0, -5):
+            cfg_path.write_text(json.dumps({"max_open_issues": bad_max}, indent=2), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                check_issue_budget(repo=self.repo)
+            with self.assertRaises(ValueError):
+                create_issue(
+                    lens="bug-audit",
+                    title="Budget check",
+                    scope=["src/app.py"],
+                    evidence="Repro",
+                    acceptance_criteria="Fixed",
+                    verification_command="pytest",
+                    repo=self.repo,
+                )
+
+    def test_malformed_claim_comment_non_utf8_and_non_dict_json_issues(self) -> None:
+        import sys
+        sys.path.insert(0, str(REPO_ROOT / "tools"))
+        from mallet_cli.issue_parser import _read_claim_and_scope, parse_issue_file
+        from mallet_cli.issue_validator import validate_issue
+
+        # 1. Malformed Markdown claim comment does not crash _read_claim_and_scope or validate_issue
+        broken_claim_md = self.repo / "broken-claim.md"
+        broken_claim_md.write_text(
+            "# Broken claim\n\n"
+            "## Lens\nbug-audit\n\n"
+            "## Scope\n`src/app.py`\n\n"
+            "## Evidence\nTrace.\n\n"
+            "## Acceptance Criteria\n- Fixed.\n\n"
+            "## Verification Command\n`pytest`\n\n"
+            "## Fingerprint\n`bug-audit:app:brokenclaim1`\n\n"
+            "<!-- mallet-claim: {broken json -->\n",
+            encoding="utf-8",
+        )
+        fmt, _container, claim, scopes = _read_claim_and_scope(broken_claim_md)
+        self.assertEqual(fmt, "markdown")
+        self.assertIsNone(claim)
+        self.assertEqual(scopes, {"src/app.py"})
+        val_md = validate_issue(broken_claim_md, repo=self.repo)
+        self.assertTrue(val_md["valid"])
+
+        # 2. Non-UTF-8 bytes in issue file raise clean ValueError in parsers and return valid=False in validate_issue
+        bin_issue = self.repo / "binary-issue.md"
+        bin_issue.write_bytes(b"\xff\xfe\x00\x80invalid utf8")
+        with self.assertRaises(ValueError):
+            parse_issue_file(bin_issue)
+        with self.assertRaises(ValueError):
+            _read_claim_and_scope(bin_issue)
+        val_bin = validate_issue(bin_issue, repo=self.repo)
+        self.assertFalse(val_bin["valid"])
+        self.assertTrue(any("UTF-8" in err for err in val_bin["errors"]))
+
+        # 3. Non-dict JSON issue file ([1, 2, 3]) returns valid=False cleanly
+        list_issue = self.repo / "list-issue.json"
+        list_issue.write_text("[1, 2, 3]", encoding="utf-8")
+        val_list = validate_issue(list_issue, repo=self.repo)
+        self.assertFalse(val_list["valid"])
+        self.assertTrue(any("top-level object" in err for err in val_list["errors"]))
+
 
 if __name__ == "__main__":
     unittest.main()

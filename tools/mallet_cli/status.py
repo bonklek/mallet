@@ -9,6 +9,7 @@ from typing import Any
 from .campaign import list_campaigns
 from .experiment_ledger import list_experiments
 from .git_audit import (
+    GitError,
     _extract_manifest_files,
     _parse_lens_version,
     batch_read_git_blobs,
@@ -34,9 +35,9 @@ def _load_all_manifests(repo: Path, state_dir: Path) -> list[dict[str, Any]]:
         for mf in sorted(audits_dir.glob("*.json")):
             try:
                 data = json.loads(mf.read_text(encoding="utf-8"))
-            except (json.JSONDecodeError, OSError):
+            except (json.JSONDecodeError, OSError, UnicodeDecodeError):
                 continue
-            if isinstance(data, dict):
+            if isinstance(data, dict) and isinstance(data.get("lens"), str) and data["lens"].strip():
                 key = str(data.get("run_id") or mf.stem)
                 found[key] = data
 
@@ -60,7 +61,7 @@ def _load_all_manifests(repo: Path, state_dir: Path) -> list[dict[str, Any]]:
                     data = json.loads(raw_bytes.decode("utf-8", errors="replace"))
                 except json.JSONDecodeError:
                     continue
-                if isinstance(data, dict):
+                if isinstance(data, dict) and isinstance(data.get("lens"), str) and data["lens"].strip():
                     key = str(data.get("run_id") or Path(rel).stem)
                     found.setdefault(key, data)
 
@@ -94,9 +95,12 @@ def collect_status(
         else _parse_lens_version(cfg.get("min_lens_version", 1))
     )
 
-    # Current snapshot blobs (non-ignored)
+    # Current snapshot blobs (non-ignored); handle unborn HEAD (0 commits) gracefully
     ignore_patterns = load_ignore_patterns(root, state_dir=resolved_state)
-    raw_blobs = list_snapshot_blobs(root, snapshot=resolved_snapshot, ignore_patterns=ignore_patterns)
+    try:
+        raw_blobs = list_snapshot_blobs(root, snapshot=resolved_snapshot, ignore_patterns=ignore_patterns)
+    except GitError:
+        raw_blobs = {}
     live_blobs = {p: sha for p, sha in raw_blobs.items() if not is_ignored(p, ignore_patterns)}
     total_tracked_files = len(live_blobs)
 
@@ -158,12 +162,17 @@ def collect_status(
 
     # 2. Research entries & dead ends
     entries = load_all_entries(root, state_dir=resolved_state)
-    total_evidence = sum(len(e.get("evidence", [])) for _, e in entries)
-    total_dead_ends = sum(len(e.get("dead_ends", [])) for _, e in entries)
+    total_evidence = sum(
+        len(e["evidence"]) for _, e in entries if isinstance(e.get("evidence"), list)
+    )
+    total_dead_ends = sum(
+        len(e["dead_ends"]) for _, e in entries if isinstance(e.get("dead_ends"), list)
+    )
     active_dead_ends = sum(
         1
         for _, e in entries
-        for de in e.get("dead_ends", [])
+        if isinstance(e.get("dead_ends"), list)
+        for de in e["dead_ends"]
         if isinstance(de, dict) and de.get("status", "active") == "active"
     )
     stale_report = (
@@ -179,8 +188,8 @@ def collect_status(
         for lf in sorted(locks_dir.glob("*.json")):
             try:
                 ldata = json.loads(lf.read_text(encoding="utf-8"))
-                lock_runs.append(str(ldata.get("run_id") or lf.stem))
-            except (json.JSONDecodeError, OSError):
+                lock_runs.append(str(ldata.get("run_id") or lf.stem) if isinstance(ldata, dict) else lf.stem)
+            except (json.JSONDecodeError, OSError, UnicodeDecodeError):
                 lock_runs.append(lf.stem)
 
     # 4. Issue budget (supports live --forge-json snapshot)

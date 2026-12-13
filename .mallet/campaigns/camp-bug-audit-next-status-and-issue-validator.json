@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "campaign_id": "camp-bug-audit-next-status-and-issue-validator",
+  "title": "Deep bug & reliability audit of next_action, status, and issue_validator/issue_parser",
+  "area": "Final 3 core routing/validation modules (next_action.py, status.py, issue_validator.py/issue_parser.py) have not been audited for unborn HEAD, corrupted config/manifests, path-traversal scopes, and auto-ratchet edge cases.",
+  "north_star": "Audit and harden next_action.py, status.py, issue_validator.py, and issue_parser.py with >=6 new repro regression tests and 35/35 modules green.",
+  "impact_tier": "major",
+  "blast_radius": "subsystem",
+  "status": "completed",
+  "lenses": [
+    "bug-audit",
+    "reliability",
+    "security"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/next_action.py",
+    "tools/mallet_cli/status.py",
+    "tools/mallet_cli/issue_validator.py",
+    "tools/mallet_cli/issue_parser.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Audit & harden next_action.py (corrupted config, empty lenses, path+owner intersection, ratchet=0) + repro tests",
+      "lens": "bug-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Fixed auto-ratchet max_consecutive_incremental=0/bool bug, corrupted config/ledger/whitespace-lens edge cases in next_action.py + 3 regression tests (10/10 OK).",
+      "created_at": "2026-12-13T01:06:57Z",
+      "updated_at": "2026-12-13T01:10:31Z"
+    },
+    {
+      "index": 1,
+      "title": "Audit & harden status.py (unborn HEAD, corrupted manifests, scan/status contract-dep parity) + repro tests",
+      "lens": "bug-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Fixed unborn HEAD crash and corrupt/non-manifest phantom-lens pollution in status.py + verified scan/status contract-dep parity + 2 regression tests (8/8 OK).",
+      "created_at": "2026-12-13T01:06:57Z",
+      "updated_at": "2026-12-13T01:10:32Z"
+    },
+    {
+      "index": 2,
+      "title": "Audit & harden issue_validator.py & issue_parser.py (traversal scopes, malformed MD/JSON, bool budget) + repro tests",
+      "lens": "bug-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Rejected path-traversal/absolute scope paths (INVALID_SCOPE_PATH), bool/<=0 max_open_issues, and non-UTF-8/malformed issue files in issue_validator.py & issue_parser.py + 2 regression tests (23/23 OK).",
+      "created_at": "2026-12-13T01:06:57Z",
+      "updated_at": "2026-12-13T01:10:32Z"
+    }
+  ],
+  "closed_at": "2026-12-13T01:10:32Z",
+  "close_reason": "All 3 milestones verified: next_action, status, and issue_validator/issue_parser hardened with 7 new regression tests and 35/35 modules green.",
+  "created_at": "2026-12-13T01:06:57Z",
+  "updated_at": "2026-12-13T01:10:32Z"
+}
