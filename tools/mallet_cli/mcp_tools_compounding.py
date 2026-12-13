@@ -370,6 +370,99 @@ COMPOUNDING_TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "mallet_pulse",
+        "description": "Compute a compact thin-orchestrator goal-loop pulse with portfolio allocation, worker hysteresis, and spawn/retire recommendations.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "repo": _REPO_PROP,
+                "state_dir": _STATE_DIR_PROP,
+                "ambition": _AMBITION_PROP,
+                "strategy": _STRATEGY_ENUM_PROP,
+                "max_active_workers": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Maximum concurrent active workers before hysteresis caps spawning (default 4).",
+                },
+            },
+        },
+    },
+    {
+        "name": "mallet_roster_manage",
+        "description": "Manage the elastic worker roster: list, register, heartbeat, or retire workers.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["action"],
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["list", "register", "heartbeat", "retire"],
+                    "description": "Roster operation to perform.",
+                },
+                "repo": _REPO_PROP,
+                "state_dir": _STATE_DIR_PROP,
+                "worker_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Unique worker identifier (required for register, heartbeat, retire).",
+                },
+                "role": {
+                    "type": "string",
+                    "enum": [
+                        "implementer",
+                        "verifier-reviewer",
+                        "autocritique-scout",
+                        "researcher",
+                        "compounding-eng",
+                    ],
+                    "description": "Worker role (required for register).",
+                },
+                "objective_area": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Bounded objective area owned by this worker (required for register).",
+                },
+                "assigned_paths": {
+                    "type": "array",
+                    "items": {"type": "string", "minLength": 1},
+                    "description": "Optional disjoint file/directory paths assigned to the worker.",
+                },
+                "metric_watch": {
+                    "type": "string",
+                    "description": "Metric name tracked for marginal-utility hysteresis (register).",
+                },
+                "retirement_threshold": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Consecutive stalled heartbeats before recommending retirement (register, default 3).",
+                },
+                "made_progress": {
+                    "type": "boolean",
+                    "description": "Whether the worker made verified progress on this heartbeat (default true).",
+                },
+                "metric_delta": {
+                    "type": "number",
+                    "description": "Optional signed metric delta observed during this heartbeat.",
+                },
+                "summary": {
+                    "type": "string",
+                    "description": "Short summary envelope for this heartbeat.",
+                },
+                "reason": {
+                    "type": "string",
+                    "description": "Retirement rationale (retire).",
+                },
+                "status": {
+                    "type": "string",
+                    "enum": ["active", "retired"],
+                    "description": "Optional status filter for list.",
+                },
+            },
+        },
+    },
 ]
 
 
@@ -525,6 +618,76 @@ def _dispatch_mallet_kickoff(args: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def _dispatch_mallet_pulse(args: dict[str, Any]) -> dict[str, Any]:
+    from .orchestrator import compute_pulse
+
+    kwargs: dict[str, Any] = {
+        "repo": _opt_path(args, "repo"),
+        "ambition": _opt_str(args, "ambition"),
+        "strategy": _opt_str(args, "strategy"),
+        "state_dir": _opt_path(args, "state_dir"),
+    }
+    max_active_workers = _opt_int(args, "max_active_workers")
+    if max_active_workers is not None:
+        kwargs["max_active_workers"] = max_active_workers
+    return compute_pulse(**kwargs)
+
+
+def _dispatch_mallet_roster_manage(args: dict[str, Any]) -> dict[str, Any]:
+    from .orchestrator import (
+        heartbeat_worker,
+        list_workers,
+        register_worker,
+        retire_worker,
+    )
+
+    action = _req_str(args, "action")
+    repo = _opt_path(args, "repo")
+    state_dir = _opt_path(args, "state_dir")
+
+    if action == "list":
+        status = _opt_str(args, "status")
+        workers = list_workers(
+            repo=repo,
+            status=status,
+            state_dir=state_dir,
+        )
+        return {"count": len(workers), "status": status, "workers": workers}
+    if action == "register":
+        kwargs: dict[str, Any] = {
+            "repo": repo,
+            "worker_id": _req_str(args, "worker_id"),
+            "role": _req_str(args, "role"),
+            "objective_area": _req_str(args, "objective_area"),
+            "assigned_paths": _opt_str_list(args, "assigned_paths"),
+            "state_dir": state_dir,
+        }
+        metric_watch = _opt_str(args, "metric_watch")
+        if metric_watch is not None:
+            kwargs["metric_watch"] = metric_watch
+        retirement_threshold = _opt_int(args, "retirement_threshold")
+        if retirement_threshold is not None:
+            kwargs["retirement_threshold"] = retirement_threshold
+        return register_worker(**kwargs)
+    if action == "heartbeat":
+        return heartbeat_worker(
+            repo=repo,
+            worker_id=_req_str(args, "worker_id"),
+            made_progress=_opt_bool(args, "made_progress", True),
+            metric_delta=_opt_number(args, "metric_delta"),
+            summary=_opt_str(args, "summary", "") or "",
+            state_dir=state_dir,
+        )
+    if action == "retire":
+        return retire_worker(
+            repo=repo,
+            worker_id=_req_str(args, "worker_id"),
+            reason=_opt_str(args, "reason", "") or "",
+            state_dir=state_dir,
+        )
+    raise ValueError(f"Unsupported roster action '{action}'. Must be one of: list, register, heartbeat, retire.")
+
+
 COMPOUNDING_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_greenfield_scan": _dispatch_mallet_greenfield_scan,
     "mallet_greenfield_propose": _dispatch_mallet_greenfield_propose,
@@ -538,6 +701,8 @@ COMPOUNDING_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_meta_allocate": _dispatch_mallet_meta_allocate,
     "mallet_resources_match": _dispatch_mallet_resources_match,
     "mallet_kickoff": _dispatch_mallet_kickoff,
+    "mallet_pulse": _dispatch_mallet_pulse,
+    "mallet_roster_manage": _dispatch_mallet_roster_manage,
 }
 
 

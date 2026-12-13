@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "orchestration/thin-orchestrator-context-hygiene",
+  "domain": "orchestration",
+  "slug": "thin-orchestrator-context-hygiene",
+  "title": "Thin Orchestrator Context Hygiene & Subagent Compression Funnels",
+  "status": "active",
+  "summary": "Following the Anthropic Multi-Agent Research System architecture, the orchestrator stays thin by externalizing state to disk and treating subagents as information compression funnels (90%+ gain on complex tasks vs ~15x token overhead) with observation masking so parent context never rots.",
+  "applicability_tags": [
+    "orchestration",
+    "thin-orchestrator",
+    "context-hygiene",
+    "compression-funnel",
+    "subagents"
+  ],
+  "aliases": [
+    "orchestration/context-hygiene",
+    "orchestration/orchestrator-worker-isolation"
+  ],
+  "sources": [
+    "Anthropic Multi-Agent Research System (2025); Observation masking & externalized-state Ralph patterns"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-13T04:55:38Z",
+      "summary": "Isolating raw file reads, diffs, and verbose test logs inside worker subagents while the coordinator consumes a bounded <2,500-char mallet pulse snapshot prevents context rot across multi-campaign runs.",
+      "source": "Anthropic Multi-Agent Research System (2025); Observation masking & externalized-state Ralph patterns",
+      "commit_sha": "3c36da5"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-13T04:55:38Z",
+      "approach": "Run a fat supervisor agent that reads raw source files, full diffs, and multi-thousand-line test logs into its own context window",
+      "reason": "Supervisor context saturates rapidly with stale tool output, degrading routing decisions and triggering premature compaction or contradictory edits.",
+      "tested_at_commit": "3c36da5",
+      "invalidated_when": {
+        "files_changed": [
+          "tools/mallet_cli/orchestrator.py",
+          "docs/learnings/orchestrator-goal-loop.md"
+        ],
+        "condition": "Long-context attention eliminates lost-in-the-middle degradation across 1M+ token multi-turn logs"
+      },
+      "status": "active",
+      "watched_file_hashes": {
+        "tools/mallet_cli/orchestrator.py": "missing",
+        "docs/learnings/orchestrator-goal-loop.md": "missing"
+      },
+      "commit_sha": "3c36da5",
+      "lens": "architecture"
+    }
+  ],
+  "supersedes": null,
+  "linked_issues": [],
+  "created_at": "2026-12-13T04:55:38Z",
+  "updated_at": "2026-12-13T04:55:38Z"
+}

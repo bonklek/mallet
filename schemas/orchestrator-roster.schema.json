@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mallet.local/schemas/orchestrator-roster.schema.json",
+  "title": "Mallet Elastic Orchestrator Worker Roster",
+  "description": "Persisted worker lifecycle, progress telemetry, and hysteresis retirement roster under <state_dir>/orchestrator/roster.json.",
+  "type": "object",
+  "required": [
+    "version",
+    "repo",
+    "updated_at",
+    "workers"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "repo": {
+      "type": "string",
+      "minLength": 1
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "workers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "worker_id",
+          "role",
+          "objective_area",
+          "assigned_paths",
+          "metric_watch",
+          "retirement_threshold",
+          "status",
+          "cycles_without_progress",
+          "progress_events",
+          "retirement_recommended",
+          "last_metric_delta",
+          "last_summary",
+          "last_heartbeat_at",
+          "retired_at",
+          "retire_reason",
+          "registered_at",
+          "updated_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "worker_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "implementer",
+              "verifier-reviewer",
+              "autocritique-scout",
+              "researcher",
+              "compounding-eng"
+            ]
+          },
+          "objective_area": {
+            "type": "string",
+            "minLength": 1
+          },
+          "assigned_paths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "metric_watch": {
+            "type": "string",
+            "minLength": 1
+          },
+          "retirement_threshold": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": ["active", "retired"]
+          },
+          "cycles_without_progress": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "progress_events": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "retirement_recommended": {
+            "type": "boolean"
+          },
+          "last_metric_delta": {
+            "type": ["number", "null"]
+          },
+          "last_summary": {
+            "type": "string"
+          },
+          "last_heartbeat_at": {
+            "type": ["string", "null"]
+          },
+          "retired_at": {
+            "type": ["string", "null"]
+          },
+          "retire_reason": {
+            "type": ["string", "null"]
+          },
+          "registered_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  }
+}
