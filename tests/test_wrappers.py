@@ -14,13 +14,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 MALLET_BIN = REPO_ROOT / "tools" / "mallet.py"
 GENERIC_LOOP = REPO_ROOT / "integrations" / "generic" / "run-mallet-loop.py"
 RALPH_LOOP_SH = REPO_ROOT / "templates" / "loops" / "ralph-loop.sh"
+PRE_PUSH_HOOK = REPO_ROOT / "templates" / "ci" / "pre-push-mallet.sh"
 SHELL_ADAPTERS = (
     REPO_ROOT / "integrations" / "claude-code" / "run-mallet-ralph.sh",
     REPO_ROOT / "integrations" / "gemini-cli" / "run-mallet-ralph.sh",
     REPO_ROOT / "integrations" / "codex" / "run-mallet-astra.sh",
     REPO_ROOT / "integrations" / "swarm" / "dispatch-workers.sh",
 )
-ALL_SHELL_SCRIPTS = (RALPH_LOOP_SH, *SHELL_ADAPTERS)
+ALL_SHELL_SCRIPTS = (RALPH_LOOP_SH, PRE_PUSH_HOOK, *SHELL_ADAPTERS)
 
 _CLEAN_ENV_KEYS = (
     "LENS",
@@ -31,6 +32,7 @@ _CLEAN_ENV_KEYS = (
     "MALLET_STRATEGY",
     "MALLET_OWNER",
     "MALLET_STATE_DIR",
+    "MALLET_REQUIRED_LOCKS",
     "TARGET_REPO",
     "AGENT_CMD",
     "MODE",
@@ -306,6 +308,107 @@ class WrapperParityTests(unittest.TestCase):
                 self.assertEqual(res.returncode, 0, msg=f"{rel} stderr:\n{res.stderr}")
                 self.assertIn("lens=security", res.stdout, msg=f"{rel} stdout:\n{res.stdout}")
                 self.assertNotIn("gamma/c.py", res.stdout, msg=f"{rel} stdout:\n{res.stdout}")
+
+    def test_pre_push_hook_privacy_guard_and_required_locks(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="mallet-prepush-test-") as tmp:
+            base = Path(tmp)
+            repo = base / "repo"
+            state = base / "state"
+            repo.mkdir()
+            state.mkdir()
+            _init_synthetic_repo(repo)
+
+            subprocess.run(
+                [sys.executable, str(MALLET_BIN), "init", "--repo", str(repo), "--state-dir", str(state)],
+                check=True,
+                capture_output=True,
+                text=True,
+                env=_base_env(),
+            )
+            # Create a valid verifier lock on alpha/a.py
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(MALLET_BIN),
+                    "verify-lock",
+                    "create",
+                    "--run-id",
+                    "eval-lock",
+                    "alpha/a.py",
+                    "--repo",
+                    str(repo),
+                    "--state-dir",
+                    str(state),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                env=_base_env(),
+            )
+
+            # Commit with portable state:// trailer -> hook passes with MALLET_REQUIRED_LOCKS=eval-lock
+            (repo / "beta" / "b.py").write_text("def run_beta():\n    return 'beta-v2'\n", encoding="utf-8")
+            subprocess.run(["git", "add", "beta/b.py"], cwd=repo, check=True)
+            subprocess.run(
+                [
+                    "git",
+                    "commit",
+                    "-q",
+                    "-m",
+                    "audit beta\n\nMallet-Audited-Manifest: state://audits/bug-audit-1.json",
+                ],
+                cwd=repo,
+                check=True,
+            )
+
+            ok_env = _base_env({"MALLET_STATE_DIR": str(state), "MALLET_REQUIRED_LOCKS": "eval-lock"})
+            res_ok = subprocess.run(
+                ["bash", str(PRE_PUSH_HOOK)],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                env=ok_env,
+            )
+            self.assertEqual(res_ok.returncode, 0, msg=f"stderr:\n{res_ok.stderr}\nstdout:\n{res_ok.stdout}")
+
+            # Missing required lock in MALLET_REQUIRED_LOCKS -> fail-closed
+            missing_env = _base_env(
+                {"MALLET_STATE_DIR": str(state), "MALLET_REQUIRED_LOCKS": "eval-lock, missing-lock"}
+            )
+            res_missing = subprocess.run(
+                ["bash", str(PRE_PUSH_HOOK)],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                env=missing_env,
+            )
+            self.assertNotEqual(res_missing.returncode, 0)
+
+            # Commit with leaked /Users/alice/... trailer -> blocked by privacy guard
+            (repo / "gamma" / "c.py").write_text("def run_gamma():\n    return 'gamma-v2'\n", encoding="utf-8")
+            subprocess.run(["git", "add", "gamma/c.py"], cwd=repo, check=True)
+            subprocess.run(
+                [
+                    "git",
+                    "commit",
+                    "-q",
+                    "-m",
+                    "leaked path\n\nMallet-Audited-Manifest: /Users/alice/work/state/audits/bug-audit-2.json",
+                ],
+                cwd=repo,
+                check=True,
+            )
+
+            res_leak = subprocess.run(
+                ["bash", str(PRE_PUSH_HOOK)],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                env=ok_env,
+            )
+            self.assertNotEqual(res_leak.returncode, 0)
+            self.assertIn("state://", res_leak.stderr)
+            self.assertIn("/Users/alice/", res_leak.stderr)
 
 
 if __name__ == "__main__":
