@@ -19,13 +19,16 @@ description: Measure second-order velocity and rework acceleration via mallet me
 
 ## 2. Pre-flight
 
-1. **Measure baseline compounding velocity, rework rate, and substrate density**:
+1. **Measure baseline compounding velocity, learning curves, and substrate density**:
    ```bash
    python3 <mallet>/tools/mallet.py meta measure --repo <target> --format json
+   python3 <mallet>/tools/mallet.py meta compare --before <base-ref> --after HEAD --repo <target> --format json
    ```
-   Inspect `recent` vs. `prior` windows (`verified_wins`, `rework_rate_pct`, `repeat_churn_files`), `knowledge_substrate`, `acceleration.trajectory`, and ranked `meta_leverage_opportunities`.
-2. **Check active policy and shared research** before selecting a substrate upgrade:
+   Inspect `recent` vs. `prior` windows (`verified_wins`, `rework_rate_pct`, `repeat_churn_files`), `wrights_law`, `s_curve.phase`, `knowledge_substrate`, and ranked `meta_leverage_opportunities`.
+2. **Profile inner-loop latency and build/refresh the codebase knowledge graph**:
    ```bash
+   python3 <mallet>/tools/mallet.py loop profile --repo <target> --format json
+   python3 <mallet>/tools/mallet.py graph build --repo <target>
    python3 <mallet>/tools/mallet.py ambition explain --repo <target>
    python3 <mallet>/tools/mallet.py research lookup "" --dead-ends-only --repo <target>
    ```
@@ -34,18 +37,21 @@ description: Measure second-order velocity and rework acceleration via mallet me
 ## 3. Execution Loop
 
 1. **Select the #1 `meta_leverage_opportunities` item** in a fresh context (Ralph hygiene; see [`docs/learnings/ralph-mode.md`](../../docs/learnings/ralph-mode.md)).
-   - High `repeat_churn_files` or rising `rework_rate_pct`? Prioritize `evaluator-hardening` or `knowledge-compression`.
-   - Slow edit-test cycles blocking throughput? Prioritize `feedback-loop-latency`.
-   - Repeated manual multi-step patterns across PRs? Prioritize `procedural-skill-library`.
-2. **Define a falsifiable acceleration hypothesis** before editing. For example: *"A contract-dependency rule plus fast local smoke runner cuts edit-verify time 4x and stops repeat churn in `src/api/`."*
+   - **`knowledge-compression`**: Run `mallet meta distill-failures --repo <target>` to extract CoALA episodic rules, and pack minimal context with `mallet graph impact` / `mallet graph context`.
+   - **`feedback-loop-latency`**: Use `mallet loop profile` to isolate the slowest check, then shift verification left with `mallet verify --changed --repo <target>`.
+   - **`procedural-skill-library`**: Crystallize repeated fixes via `mallet playbook add|verify|scaffold-oracle` and retire stale or high-failure entries with `mallet playbook prune`.
+   - **`evaluator-hardening` & Harness Evolution**: Evolve prompts, policies, or workflows on a locked 3D Pareto frontier (`quality`, `efficiency`, `safety`) via `mallet evolve init|record|frontier|reflect|promote`.
+2. **Define a falsifiable acceleration hypothesis** before editing. For example: *"A contract-dependency rule plus `mallet verify --changed` cuts edit-verify time 4x and stops repeat churn in `src/api/`."*
 3. **Implement the bounded substrate upgrade**:
    - Keep the change cohesive, zero-bloat, and immediately usable by both humans and fresh-context agents.
-   - Add automated tests or oracle checks proving the new substrate works deterministically.
-4. **Re-run `mallet meta measure` and verify downstream metrics**:
+   - For harness/process evolution, lock the evaluator first (`mallet verify-lock create`), reflect on failure traces (`mallet evolve reflect`), and promote only non-dominated frontier winners (`mallet evolve promote`).
+4. **Record telemetry and verify downstream acceleration**:
    ```bash
+   python3 <mallet>/tools/mallet.py verify --changed --repo <target>
+   python3 <mallet>/tools/mallet.py meta record --campaign-id <id> --lens compounding --verified-win --first-pass --repo <target>
    python3 <mallet>/tools/mallet.py meta measure --repo <target> --format json
    ```
-   Confirm `knowledge_substrate` density improved, local feedback latency dropped (if targeted), and rework rate did not rise.
+   Confirm `knowledge_substrate` density improved, local feedback latency dropped (if targeted), and `rework_rate_pct` did not rise.
 5. **3-Tier Plateau Escalation** (if `acceleration.trajectory` stays in `diminishing_returns`):
    - **Tier 1 (Prior-Art Research)**: Run [`mallet-prior-art`](../mallet-prior-art/SKILL.md) to survey build-graph caching, test-selection, or formal-oracle patterns.
    - **Tier 2 (Island Branch)**: Prototype a deeper tooling or architecture seam on an isolated branch and benchmark before/after turn latency.

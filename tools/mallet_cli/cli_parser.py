@@ -812,4 +812,47 @@ def build_parser() -> argparse.ArgumentParser:
     p_ver.add_argument("--timeout", type=int, default=120, help="Per-step timeout in seconds (default: 120).")
     _add_common_state_args(p_ver)
 
+    # mallet evolve
+    p_ev = subparsers.add_parser(
+        "evolve",
+        help="Run GEPA/DGM verifier-locked 3D Pareto evolution over harness prompts, configs, or skills.",
+    )
+    ev_sub = p_ev.add_subparsers(dest="evolve_cmd", required=True)
+
+    p_ev_init = ev_sub.add_parser("init", help="Initialize a new Pareto evolution archive.")
+    p_ev_init.add_argument("--run-id", required=True, help="Evolution archive run ID.")
+    p_ev_init.add_argument("--target", "--target-artifact", dest="target_artifact", required=True, help="Target artifact path or identifier.")
+    p_ev_init.add_argument("--evaluator-lock", default=None, help="Optional verifier lock ID/path enforced before recording/promoting.")
+    p_ev_init.add_argument("--description", default="", help="Optional archive description.")
+    _add_common_state_args(p_ev_init)
+
+    p_ev_rec = ev_sub.add_parser("record", help="Record an evaluated candidate and recompute the 3D Pareto frontier.")
+    p_ev_rec.add_argument("--run-id", required=True, help="Evolution archive run ID.")
+    p_ev_rec.add_argument("--candidate-id", required=True, help="Unique candidate ID.")
+    p_ev_rec.add_argument("--parent-id", default=None, help="Optional parent candidate ID.")
+    p_ev_rec.add_argument("--quality", type=float, required=True, help="Quality objective score (higher is better).")
+    p_ev_rec.add_argument("--efficiency", type=float, required=True, help="Efficiency objective score (higher is better).")
+    p_ev_rec.add_argument("--safety", type=float, required=True, help="Safety objective score (higher is better).")
+    p_ev_rec.add_argument("--hypothesis", "--mutation-hypothesis", dest="mutation_hypothesis", default="", help="Mutation hypothesis tested.")
+    p_ev_rec.add_argument("--failure-trace", default="", help="Optional failure trace for GEPA reflection.")
+    p_ev_rec.add_argument("--artifact-ref", default="", help="Optional commit/branch/file ref for this candidate.")
+    p_ev_rec.add_argument("--no-check-lock", action="store_true", default=False, help="Skip evaluator_lock check.")
+    _add_common_state_args(p_ev_rec)
+
+    p_ev_fr = ev_sub.add_parser("frontier", help="Inspect the current 3D Pareto frontier and headroom hint.")
+    p_ev_fr.add_argument("--run-id", required=True, help="Evolution archive run ID.")
+    _add_common_state_args(p_ev_fr)
+
+    p_ev_ref = ev_sub.add_parser("reflect", help="Run GEPA trace reflection over dominated/weak candidates.")
+    p_ev_ref.add_argument("--run-id", required=True, help="Evolution archive run ID.")
+    _add_common_state_args(p_ev_ref)
+
+    p_ev_prom = ev_sub.add_parser("promote", help="Promote a Pareto-frontier candidate (fails on dominated unless --force).")
+    p_ev_prom.add_argument("--run-id", required=True, help="Evolution archive run ID.")
+    p_ev_prom.add_argument("--candidate-id", required=True, help="Candidate ID to promote.")
+    p_ev_prom.add_argument("--reason", default="", help="Promotion rationale.")
+    p_ev_prom.add_argument("--force", action="store_true", default=False, help="Allow promoting a dominated candidate.")
+    p_ev_prom.add_argument("--no-check-lock", action="store_true", default=False, help="Skip evaluator_lock check.")
+    _add_common_state_args(p_ev_prom)
+
     return parser

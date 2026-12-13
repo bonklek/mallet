@@ -451,6 +451,24 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "mallet_evolve_frontier",
+        "description": "Inspect the 3D Pareto frontier, promoted candidate, and headroom hint for an evolve archive.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["run_id"],
+            "properties": {
+                "repo": _REPO_PROP,
+                "state_dir": _STATE_DIR_PROP,
+                "run_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Evolution archive run ID.",
+                },
+            },
+        },
+    },
 ]
 
 
@@ -743,6 +761,16 @@ def _dispatch_mallet_verify_changed(args: dict[str, Any]) -> dict[str, Any]:
     return verify_changed(**kwargs)
 
 
+def _dispatch_mallet_evolve_frontier(args: dict[str, Any]) -> dict[str, Any]:
+    from .evolve import get_pareto_frontier
+
+    return get_pareto_frontier(
+        repo=_opt_path(args, "repo"),
+        run_id=_req_str(args, "run_id"),
+        state_dir=_opt_path(args, "state_dir"),
+    )
+
+
 _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_next": _dispatch_mallet_next,
     "mallet_autocritique": _dispatch_mallet_autocritique,
@@ -762,6 +790,7 @@ _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_graph_context": _dispatch_mallet_graph_context,
     "mallet_playbook_verify": _dispatch_mallet_playbook_verify,
     "mallet_verify_changed": _dispatch_mallet_verify_changed,
+    "mallet_evolve_frontier": _dispatch_mallet_evolve_frontier,
 }
 
 _TOOL_ALLOWED_KEYS: dict[str, frozenset[str]] = {

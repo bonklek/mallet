@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "campaign_id": "camp-39-pareto-harness-and-process-evolution",
+  "title": "Verifier-Locked Pareto Harness & Process Evolution \u2014 GEPA / DGM Loop (Campaign 39)",
+  "area": "Mallet has no multi-objective Pareto archive or trace-reflective mutation loop to evolve its own skills, context-packing heuristics, and control-plane policies against locked evaluators.",
+  "north_star": "Ship tools/mallet_cli/evolve.py (3D Pareto archive + verifier-lock guard + GEPA trace reflection + promote) + schemas/evolve-archive.schema.json + mallet evolve CLI + 19th MCP tool mallet_evolve_frontier + updated compounding skill.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "eval-grind",
+    "observability-feedback",
+    "prose-audit"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/evolve.py",
+    "schemas/evolve-archive.schema.json",
+    "tools/mallet_cli/mcp_server.py",
+    "skills/mallet-compounding/SKILL.md"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Build tools/mallet_cli/evolve.py (3D Pareto archive, locked evaluator guard, GEPA trace reflection, promote) + schema + tests",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Built tools/mallet_cli/evolve.py (3D Pareto archive, evaluator_lock guard, GEPA trace reflection, promote) + schemas/evolve-archive.schema.json + 6/6 tests",
+      "created_at": "2026-12-13T02:39:31Z",
+      "updated_at": "2026-12-13T02:42:02Z"
+    },
+    {
+      "index": 1,
+      "title": "Wire mallet evolve init|record|frontier|reflect|promote CLI + 19th MCP tool mallet_evolve_frontier + README, demo & tests",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Wired mallet evolve init|record|frontier|reflect|promote CLI + 19th MCP tool mallet_evolve_frontier + README, demo & 7/7 tests",
+      "created_at": "2026-12-13T02:39:31Z",
+      "updated_at": "2026-12-13T02:42:02Z"
+    },
+    {
+      "index": 2,
+      "title": "Update skills/mallet-compounding/SKILL.md & docs/architecture.md with full C35-C39 compounding stack (0 prose issues)",
+      "lens": "prose-audit",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Updated skills/mallet-compounding/SKILL.md & docs/architecture.md with full C35-C39 compounding stack (0 prose issues across 105 sentences)",
+      "created_at": "2026-12-13T02:39:31Z",
+      "updated_at": "2026-12-13T02:42:02Z"
+    }
+  ],
+  "closed_at": "2026-12-13T02:42:02Z",
+  "close_reason": "All 3 milestones verified (45/45 test modules in 16.82s, 3/3 playbooks, strict locks, 55-doc prose gate, 19-tool MCP demo)",
+  "created_at": "2026-12-13T02:39:31Z",
+  "updated_at": "2026-12-13T02:42:02Z"
+}

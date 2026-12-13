@@ -110,6 +110,9 @@ When `compounding_ratio > 0` and no active campaign exists, `mallet next` checks
 ### Inner-Loop Latency & Impact-Scoped Verification
 `mallet loop profile` measures p50 and p95 durations across verification commands to expose inner-loop bottlenecks. `mallet verify --changed` uses the codebase knowledge graph to run only impacted tests, matching playbooks, and active locks for fast shift-left feedback.
 
+### Pareto Harness & Process Evolution
+`mallet evolve init|record|frontier|reflect|promote` tracks harness and workflow candidates on a 3D Pareto frontier (`quality`, `efficiency`, `safety`) guarded fail-closed by `mallet verify-lock`. GEPA-style trace reflection (`reflect`) clusters recurring failure tokens on the weakest axis before promoting non-dominated frontier winners.
+
 ### Native MCP Server (`mallet-mcp`)
 Agents supporting the Model Context Protocol can invoke Mallet directly over JSON-RPC 2.0 stdio via `mallet-mcp` (or `python3 <mallet>/tools/mallet_mcp.py`) without shell-wrapping CLI output. The zero-dependency server exposes structured tools for `mallet_status`, `mallet_next`, `mallet_scan`, `mallet_autocritique`, `mallet_greenfield_scan`, `mallet_campaign`, `mallet_research`, and `mallet_verify_lock`.
 

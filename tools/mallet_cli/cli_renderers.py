@@ -700,3 +700,51 @@ def _render_verify_changed_text(data: dict[str, Any]) -> str:
             f"({step.get('duration_sec', 0.0)}s)"
         )
     return "\n".join(lines)
+
+
+def _render_evolve_text(data: dict[str, Any]) -> str:
+    if "reflection_hypotheses" in data:
+        lines = [
+            (
+                f"Mallet Evolve Reflect ({data.get('run_id')}): "
+                f"analyzed={data.get('analyzed_candidates', 0)}, "
+                f"weakest_axis={data.get('weakest_axis')}"
+            )
+        ]
+        tokens = data.get("recurring_failure_tokens", [])
+        if tokens:
+            lines.append(f"  Recurring failure tokens: {', '.join(str(t) for t in tokens[:8])}")
+        for idx, hyp in enumerate(data.get("reflection_hypotheses", []), 1):
+            lines.append(f"  {idx}. {hyp}")
+        return "\n".join(lines)
+    if "frontier" in data and isinstance(data["frontier"], list):
+        lines = [
+            (
+                f"Mallet Evolve Frontier ({data.get('run_id')}): "
+                f"{data.get('frontier_count', len(data['frontier']))}/{data.get('total_candidates', 0)} on frontier, "
+                f"promoted={data.get('promoted_candidate_id') or 'none'}"
+            )
+        ]
+        for c in data["frontier"]:
+            lines.append(
+                f"  - {c.get('candidate_id')}: quality={c.get('quality')}, "
+                f"efficiency={c.get('efficiency')}, safety={c.get('safety')}"
+            )
+        if data.get("headroom_hint"):
+            lines.append(f"  Headroom hint: {data['headroom_hint']}")
+        return "\n".join(lines)
+    if "promoted_candidate_id" in data and "candidate_id" in data:
+        return (
+            f"Promoted candidate {data.get('promoted_candidate_id')} in archive {data.get('run_id')}"
+        )
+    if "candidate" in data and isinstance(data["candidate"], dict):
+        c = data["candidate"]
+        return (
+            f"Recorded candidate {c.get('candidate_id')} in {data.get('run_id')} "
+            f"(frontier={c.get('is_frontier')}, quality={c.get('quality')}, "
+            f"efficiency={c.get('efficiency')}, safety={c.get('safety')})"
+        )
+    return (
+        f"Initialized evolve archive {data.get('run_id')} "
+        f"(target={data.get('target_artifact')}, lock={data.get('evaluator_lock') or 'none'})"
+    )
