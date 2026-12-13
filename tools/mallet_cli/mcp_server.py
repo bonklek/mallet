@@ -9,9 +9,10 @@ from typing import Any, Callable, TextIO
 
 from . import __version__
 from .autocritique import generate_autocritique_dossier
+from .campaign import VALID_MILESTONE_STATUSES, get_campaign_status, update_milestone
 from .doctor import run_doctor
-from .git_audit import scan_repo
-from .greenfield import scan_greenfield
+from .git_audit import record_audit, scan_repo
+from .greenfield import GREENFIELD_ARCHETYPES, propose_greenfield, scan_greenfield
 from .next_action import compute_next_action
 from .research_dedup import lookup_research
 from .status import collect_status
@@ -189,6 +190,108 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "mallet_record_audit",
+        "description": "Record audited file blob SHAs into an audit manifest and emit Mallet-* provenance trailers.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["lens", "files"],
+            "properties": {
+                "repo": _REPO_PROP,
+                "state_dir": _STATE_DIR_PROP,
+                "lens": {"type": "string", "minLength": 1, "description": "Audit lens name (e.g. bug-audit)."},
+                "files": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {"type": "string"},
+                    "description": "Repo-relative file paths audited in this run.",
+                },
+                "snapshot": _SNAPSHOT_PROP,
+                "summary": {"type": "string", "description": "Optional findings summary."},
+                "mode": {
+                    "type": "string",
+                    "enum": ["pr", "issue", "hybrid", "note"],
+                    "description": "Audit mode (default: 'pr').",
+                },
+            },
+        },
+    },
+    {
+        "name": "mallet_campaign_status",
+        "description": "Return progress summary, milestones, and next pending milestone for a campaign.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["campaign_id"],
+            "properties": {
+                "repo": _REPO_PROP,
+                "state_dir": _STATE_DIR_PROP,
+                "campaign_id": {"type": "string", "minLength": 1, "description": "Target campaign ID."},
+            },
+        },
+    },
+    {
+        "name": "mallet_campaign_update_milestone",
+        "description": "Update a campaign milestone's status, outcome summary, and optional PR URL.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["campaign_id", "index", "status"],
+            "properties": {
+                "repo": _REPO_PROP,
+                "state_dir": _STATE_DIR_PROP,
+                "campaign_id": {"type": "string", "minLength": 1, "description": "Target campaign ID."},
+                "index": {"type": "integer", "minimum": 0, "description": "Zero-based milestone index."},
+                "status": {
+                    "type": "string",
+                    "enum": list(VALID_MILESTONE_STATUSES),
+                    "description": "New milestone status.",
+                },
+                "outcome": {"type": "string", "description": "Optional outcome summary."},
+                "pr_url": {"type": "string", "description": "Optional pull request URL."},
+            },
+        },
+    },
+    {
+        "name": "mallet_greenfield_propose",
+        "description": "Create an anti-vibes greenfield negative-space proposal with falsifiable spike and kill criteria.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": [
+                "opportunity_id",
+                "title",
+                "archetype",
+                "why_absent",
+                "orthogonal_to",
+                "user_value_hypothesis",
+                "validation_spike",
+                "kill_criteria",
+            ],
+            "properties": {
+                "repo": _REPO_PROP,
+                "state_dir": _STATE_DIR_PROP,
+                "opportunity_id": {"type": "string", "minLength": 1, "description": "Unique slug ID."},
+                "title": {"type": "string", "minLength": 1, "description": "Concise proposal title."},
+                "archetype": {
+                    "type": "string",
+                    "enum": list(GREENFIELD_ARCHETYPES),
+                    "description": "Orthogonal greenfield archetype.",
+                },
+                "why_absent": {"type": "string", "minLength": 1, "description": "Evidence explaining the gap."},
+                "orthogonal_to": {"type": "string", "minLength": 1, "description": "Contrast with existing lenses."},
+                "user_value_hypothesis": {"type": "string", "minLength": 1, "description": "Quantified user value."},
+                "validation_spike": {"type": "string", "minLength": 1, "description": "1-PR falsifiable spike."},
+                "kill_criteria": {"type": "string", "minLength": 1, "description": "Explicit stop condition."},
+                "target_lenses": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional target lenses for promotion.",
+                },
+            },
+        },
+    },
 ]
 
 
@@ -241,6 +344,20 @@ def _opt_str_list(args: dict[str, Any], key: str) -> list[str] | None:
         return None
     if not isinstance(val, list) or not all(isinstance(x, str) for x in val):
         raise ValueError(f"Parameter '{key}' must be a list of strings.")
+    return val
+
+
+def _req_str_list(args: dict[str, Any], key: str) -> list[str]:
+    val = _opt_str_list(args, key)
+    if not val:
+        raise ValueError(f"Parameter '{key}' is required and must be a non-empty list of strings.")
+    return val
+
+
+def _req_nonneg_int(args: dict[str, Any], key: str) -> int:
+    val = args.get(key)
+    if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+        raise ValueError(f"Parameter '{key}' is required and must be an integer >= 0.")
     return val
 
 
@@ -323,6 +440,54 @@ def _dispatch_mallet_verify_lock_check_all(args: dict[str, Any]) -> dict[str, An
     )
 
 
+def _dispatch_mallet_record_audit(args: dict[str, Any]) -> dict[str, Any]:
+    return record_audit(
+        repo=_opt_path(args, "repo"),
+        state_dir=_opt_path(args, "state_dir"),
+        lens=_req_str(args, "lens"),
+        files=_req_str_list(args, "files"),
+        snapshot=_opt_str(args, "snapshot"),
+        findings_summary=_opt_str(args, "summary"),
+        mode=_opt_str(args, "mode", "pr") or "pr",
+    )
+
+
+def _dispatch_mallet_campaign_status(args: dict[str, Any]) -> dict[str, Any]:
+    return get_campaign_status(
+        campaign_id=_req_str(args, "campaign_id"),
+        repo=_opt_path(args, "repo"),
+        state_dir=_opt_path(args, "state_dir"),
+    )
+
+
+def _dispatch_mallet_campaign_update_milestone(args: dict[str, Any]) -> dict[str, Any]:
+    return update_milestone(
+        campaign_id=_req_str(args, "campaign_id"),
+        index=_req_nonneg_int(args, "index"),
+        status=_req_str(args, "status"),
+        outcome=_opt_str(args, "outcome"),
+        pr_url=_opt_str(args, "pr_url"),
+        repo=_opt_path(args, "repo"),
+        state_dir=_opt_path(args, "state_dir"),
+    )
+
+
+def _dispatch_mallet_greenfield_propose(args: dict[str, Any]) -> dict[str, Any]:
+    return propose_greenfield(
+        opportunity_id=_req_str(args, "opportunity_id"),
+        title=_req_str(args, "title"),
+        archetype=_req_str(args, "archetype"),
+        why_absent=_req_str(args, "why_absent"),
+        orthogonal_to=_req_str(args, "orthogonal_to"),
+        user_value_hypothesis=_req_str(args, "user_value_hypothesis"),
+        validation_spike=_req_str(args, "validation_spike"),
+        kill_criteria=_req_str(args, "kill_criteria"),
+        target_lenses=_opt_str_list(args, "target_lenses"),
+        repo=_opt_path(args, "repo"),
+        state_dir=_opt_path(args, "state_dir"),
+    )
+
+
 _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_next": _dispatch_mallet_next,
     "mallet_autocritique": _dispatch_mallet_autocritique,
@@ -332,6 +497,10 @@ _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_scan": _dispatch_mallet_scan,
     "mallet_research_lookup": _dispatch_mallet_research_lookup,
     "mallet_verify_lock_check_all": _dispatch_mallet_verify_lock_check_all,
+    "mallet_record_audit": _dispatch_mallet_record_audit,
+    "mallet_campaign_status": _dispatch_mallet_campaign_status,
+    "mallet_campaign_update_milestone": _dispatch_mallet_campaign_update_milestone,
+    "mallet_greenfield_propose": _dispatch_mallet_greenfield_propose,
 }
 
 _TOOL_ALLOWED_KEYS: dict[str, frozenset[str]] = {
@@ -434,6 +603,9 @@ def handle_jsonrpc_message(msg: Any) -> dict[str, Any] | None:
     if not has_id:
         return None
     return _jsonrpc_error(req_id, -32601, f"Method not found: {method}")
+
+
+handle_message = handle_jsonrpc_message
 
 
 def handle_raw_line(line: str) -> dict[str, Any] | None:

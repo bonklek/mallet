@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "campaign_id": "camp-mcp-full-loop-and-greenfield-hardening",
+  "title": "Expand mallet-mcp to full 12-tool agent loop, harden greenfield.py state transitions/concurrency, and fuzz MCP JSON-RPC",
+  "area": "mallet-mcp currently covers read/plan only (agents still shell out to record audits, update milestones, or propose greenfield spikes), greenfield.py needs state-transition/corruption/concurrency hardening, and MCP JSON-RPC framing lacks fuzz coverage.",
+  "north_star": "Add 4 atomic state-mutation MCP tools (8->12 tools) with tests, harden greenfield.py against corrupted JSON/invalid transitions/concurrent writes, and add 120-case JSON-RPC fuzz test to test_fuzz_parsers.py.",
+  "impact_tier": "breakthrough",
+  "blast_radius": "repo",
+  "status": "completed",
+  "lenses": [
+    "architecture",
+    "reliability",
+    "fuzz-pbt"
+  ],
+  "target_paths": [
+    "tools/mallet_cli/mcp_server.py",
+    "tools/mallet_cli/greenfield.py",
+    "tests/test_fuzz_parsers.py"
+  ],
+  "milestones": [
+    {
+      "index": 0,
+      "title": "Add 4 atomic state-mutation MCP tools (record_audit, campaign_status, campaign_update_milestone, greenfield_propose) + tests & docs",
+      "lens": "architecture",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Expanded mallet-mcp from 8->12 tools (added mallet_record_audit, mallet_campaign_status, mallet_campaign_update_milestone, mallet_greenfield_propose) + stdio tests (3/3 OK), demo, and docs.",
+      "created_at": "2026-12-13T01:52:21Z",
+      "updated_at": "2026-12-13T01:55:48Z"
+    },
+    {
+      "index": 1,
+      "title": "Harden greenfield.py against corrupted JSON, invalid promote/reject state transitions, and concurrent propose races + tests",
+      "lens": "reliability",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Hardened greenfield.py against corrupted/non-UTF-8/non-dict JSON, illegal lifecycle transitions (INVALID_TRANSITION), and 8-thread concurrent propose races (8/8 OK).",
+      "created_at": "2026-12-13T01:52:21Z",
+      "updated_at": "2026-12-13T01:55:48Z"
+    },
+    {
+      "index": 2,
+      "title": "Add 120-case deterministic JSON-RPC 2.0 fuzz test for mcp_server in tests/test_fuzz_parsers.py",
+      "lens": "fuzz-pbt",
+      "status": "done",
+      "verify_cmd": null,
+      "issue_ref": null,
+      "pr_url": null,
+      "outcome": "Added 120-case deterministic JSON-RPC 2.0 fuzz test for mcp_server in tests/test_fuzz_parsers.py (6/6 OK, 720+ cases in 0.39s).",
+      "created_at": "2026-12-13T01:52:21Z",
+      "updated_at": "2026-12-13T01:55:49Z"
+    }
+  ],
+  "closed_at": "2026-12-13T01:55:49Z",
+  "close_reason": "All 3 milestones verified: 12-tool native MCP agent loop, hardened greenfield.py, and 720-case parser/JSON-RPC fuzz suite; 38/38 modules green.",
+  "created_at": "2026-12-13T01:52:21Z",
+  "updated_at": "2026-12-13T01:55:49Z"
+}
