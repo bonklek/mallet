@@ -200,7 +200,60 @@ assert isinstance(pulse_data.get("orchestrator_actions"), list), f"Missing orche
 print(f"OK: MCP tools/call mallet_pulse -> isError=False, actions={len(pulse_data['orchestrator_actions'])}")
 PYEOF
 
-echo "==> 9. Verifying zero-pollution: target repo working tree must be clean"
+echo "==> 9. Machine-checked Goal Contract lifecycle (mallet goal set -> check active -> satisfy -> check satisfied -> pulse stop_goal_loop)"
+python3 "$MALLET_CLI" goal set \
+  --goal-id goal-demo-marker \
+  --objective "Produce verified goal marker artifact in external state" \
+  --criterion "marker-exists::Goal marker file exists::test -f \"$STATE_DIR/goal_marker.txt\"" \
+  --max-cycles 5 \
+  --max-stalled-cycles 2 \
+  --repo "$REPO_DIR" \
+  --state-dir "$STATE_DIR"
+
+GOAL_ACTIVE_JSON="$(python3 "$MALLET_CLI" goal check \
+  --repo "$REPO_DIR" \
+  --state-dir "$STATE_DIR" \
+  --format json)"
+
+python3 - "$GOAL_ACTIVE_JSON" <<'PYEOF'
+import json, sys
+data = json.loads(sys.argv[1])
+assert data.get("status") == "active", f"Expected status='active', got {data}"
+assert data.get("continue_loop") is True, f"Expected continue_loop=True, got {data}"
+print("OK: initial goal check -> status=active, continue_loop=True")
+PYEOF
+
+touch "$STATE_DIR/goal_marker.txt"
+
+GOAL_SAT_JSON="$(python3 "$MALLET_CLI" goal check \
+  --advance-cycle \
+  --progress \
+  --repo "$REPO_DIR" \
+  --state-dir "$STATE_DIR" \
+  --format json)"
+
+python3 - "$GOAL_SAT_JSON" <<'PYEOF'
+import json, sys
+data = json.loads(sys.argv[1])
+assert data.get("status") == "satisfied", f"Expected status='satisfied', got {data}"
+assert data.get("continue_loop") is False, f"Expected continue_loop=False, got {data}"
+print("OK: satisfied goal check -> status=satisfied, continue_loop=False")
+PYEOF
+
+PULSE_STOP="$(python3 "$MALLET_CLI" pulse \
+  --repo "$REPO_DIR" \
+  --state-dir "$STATE_DIR" \
+  --format json)"
+
+python3 - "$PULSE_STOP" <<'PYEOF'
+import json, sys
+data = json.loads(sys.argv[1])
+actions = data.get("orchestrator_actions", [])
+assert actions and actions[0].get("action") == "stop_goal_loop", f"Expected stop_goal_loop as #1 action, got {actions}"
+print(f"OK: mallet pulse emitted #1 action stop_goal_loop: {actions[0]}")
+PYEOF
+
+echo "==> 10. Verifying zero-pollution: target repo working tree must be clean"
 DIRTY="$(git -C "$REPO_DIR" status --porcelain)"
 if [ -n "$DIRTY" ]; then
   echo "ERROR: target repo was dirtied:" >&2

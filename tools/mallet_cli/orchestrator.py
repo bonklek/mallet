@@ -18,6 +18,7 @@ from .git_audit import (
     utc_now_iso,
 )
 from .meta_compounding import measure_compounding
+from .playbooks import _exec_shell_cmd
 from .portfolio import allocate_portfolio
 
 VALID_WORKER_ROLES: tuple[str, ...] = (
@@ -28,18 +29,33 @@ VALID_WORKER_ROLES: tuple[str, ...] = (
     "compounding-eng",
 )
 VALID_WORKER_STATUSES: tuple[str, ...] = ("active", "retired")
+VALID_GOAL_STATUSES: tuple[str, ...] = (
+    "active",
+    "satisfied",
+    "plateau_stopped",
+    "budget_exhausted",
+    "closed",
+)
 _WORKER_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
 
 
-def _validate_worker_id(worker_id: str) -> str:
-    if not isinstance(worker_id, str) or not worker_id.strip():
-        raise ValueError("worker_id must be a non-empty string.")
-    clean = worker_id.strip()
+def _validate_slug_id(raw_id: str, field_name: str = "worker_id") -> str:
+    if not isinstance(raw_id, str) or not raw_id.strip():
+        raise ValueError(f"{field_name} must be a non-empty string.")
+    clean = raw_id.strip()
     if ".." in clean or "/" in clean or "\\" in clean or "\x00" in clean or not _WORKER_ID_RE.match(clean):
         raise ValueError(
-            f"Invalid worker_id {worker_id!r}: must match ^[a-z0-9][a-z0-9_-]{{1,63}}$."
+            f"Invalid {field_name} {raw_id!r}: must match ^[a-z0-9][a-z0-9_-]{{1,63}}$."
         )
     return clean
+
+
+def _validate_worker_id(worker_id: str) -> str:
+    return _validate_slug_id(worker_id, "worker_id")
+
+
+def _goal_path(resolved_state: Path) -> Path:
+    return resolved_state / "orchestrator" / "goal.json"
 
 
 def _roster_path(resolved_state: Path) -> Path:
@@ -262,6 +278,213 @@ def list_workers(
     return items
 
 
+def set_goal(
+    repo: Path | None = None,
+    *,
+    goal_id: str,
+    objective: str,
+    criteria: list[dict[str, str]],
+    max_cycles: int = 20,
+    max_stalled_cycles: int = 3,
+    state_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Persist a machine-checked Goal Contract under <state_dir>/orchestrator/goal.json."""
+    clean_id = _validate_slug_id(goal_id, "goal_id")
+    if not isinstance(objective, str) or not objective.strip():
+        raise ValueError("objective must be a non-empty string.")
+    if isinstance(max_cycles, bool) or not isinstance(max_cycles, int) or max_cycles < 1:
+        raise ValueError(f"max_cycles must be an integer >= 1, got {max_cycles!r}")
+    if (
+        isinstance(max_stalled_cycles, bool)
+        or not isinstance(max_stalled_cycles, int)
+        or max_stalled_cycles < 1
+    ):
+        raise ValueError(f"max_stalled_cycles must be an integer >= 1, got {max_stalled_cycles!r}")
+    if not isinstance(criteria, list) or not criteria:
+        raise ValueError("criteria must be a non-empty list of criterion dicts.")
+
+    normalized_criteria: list[dict[str, Any]] = []
+    seen_cids: set[str] = set()
+    for item in criteria:
+        if not isinstance(item, dict):
+            raise ValueError("Each criterion must be a dict with 'id', 'description', and 'check_cmd'.")
+        cid = str(item.get("id", "")).strip()
+        desc = str(item.get("description", "")).strip()
+        cmd = str(item.get("check_cmd", "")).strip()
+        if not cid or not desc or not cmd:
+            raise ValueError("Each criterion requires non-empty 'id', 'description', and 'check_cmd'.")
+        if cid in seen_cids:
+            raise ValueError(f"Duplicate criterion id: {cid!r}")
+        seen_cids.add(cid)
+        normalized_criteria.append(
+            {
+                "id": cid,
+                "description": desc,
+                "check_cmd": cmd,
+                "passed": False,
+                "last_checked_at": None,
+                "last_output": "",
+            }
+        )
+
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    now = utc_now_iso()
+    doc: dict[str, Any] = {
+        "version": MALLET_VERSION,
+        "repo": ".",
+        "goal_id": clean_id,
+        "objective": objective.strip(),
+        "status": "active",
+        "max_cycles": max_cycles,
+        "max_stalled_cycles": max_stalled_cycles,
+        "cycles_completed": 0,
+        "stalled_cycles": 0,
+        "continue_loop": True,
+        "stop_reason": None,
+        "success_criteria": normalized_criteria,
+        "created_at": now,
+        "updated_at": now,
+        "closed_at": None,
+        "close_reason": None,
+    }
+    with state_lock(resolved_state, "orchestrator-goal"):
+        atomic_write_json(_goal_path(resolved_state), doc)
+    return doc
+
+
+def get_goal_status(
+    repo: Path | None = None,
+    *,
+    state_dir: Path | None = None,
+) -> dict[str, Any] | None:
+    """Return the persisted Goal Contract dict, or None if no goal is set."""
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    path = _goal_path(resolved_state)
+    if not path.is_file():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError, OSError):
+        return None
+    if not isinstance(raw, dict) or not isinstance(raw.get("goal_id"), str):
+        return None
+    return raw
+
+
+def check_goal(
+    repo: Path | None = None,
+    *,
+    advance_cycle: bool = False,
+    made_progress: bool | None = None,
+    timeout: int = 60,
+    state_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Execute all goal success_criteria predicates and evaluate deterministic termination."""
+    if not isinstance(advance_cycle, bool):
+        raise ValueError(f"advance_cycle must be a boolean, got {advance_cycle!r}")
+    if made_progress is not None and not isinstance(made_progress, bool):
+        raise ValueError(f"made_progress must be a boolean or None, got {made_progress!r}")
+    if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout < 1:
+        raise ValueError(f"timeout must be an integer >= 1, got {timeout!r}")
+
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    path = _goal_path(resolved_state)
+    current = get_goal_status(root, state_dir=resolved_state)
+    if current is None:
+        raise FileNotFoundError(f"No active goal contract found at {path}")
+
+    checked_criteria: list[dict[str, Any]] = []
+    now = utc_now_iso()
+    for crit in current.get("success_criteria") or []:
+        ok, _rc, _dur, out, err = _exec_shell_cmd(str(crit["check_cmd"]), root, timeout)
+        combined = (out + ("\n" + err if err else "")).strip()
+        checked_criteria.append(
+            {
+                "id": str(crit["id"]),
+                "description": str(crit["description"]),
+                "check_cmd": str(crit["check_cmd"]),
+                "passed": bool(ok),
+                "last_checked_at": now,
+                "last_output": combined[:300],
+            }
+        )
+
+    with state_lock(resolved_state, "orchestrator-goal"):
+        doc = get_goal_status(root, state_dir=resolved_state)
+        if doc is None:
+            raise FileNotFoundError(f"No active goal contract found at {path}")
+        doc = dict(doc)
+        doc["success_criteria"] = checked_criteria
+
+        cycles = int(doc.get("cycles_completed", 0))
+        stalled = int(doc.get("stalled_cycles", 0))
+        if advance_cycle:
+            cycles += 1
+            stalled = 0 if made_progress is True else stalled + 1
+        doc["cycles_completed"] = cycles
+        doc["stalled_cycles"] = stalled
+
+        all_passed = bool(checked_criteria) and all(c["passed"] for c in checked_criteria)
+        max_cycles = max(1, int(doc.get("max_cycles", 20)))
+        max_stalled = max(1, int(doc.get("max_stalled_cycles", 3)))
+
+        if all_passed:
+            doc["status"] = "satisfied"
+            doc["continue_loop"] = False
+            doc["stop_reason"] = "goal_satisfied"
+        elif stalled >= max_stalled:
+            doc["status"] = "plateau_stopped"
+            doc["continue_loop"] = False
+            doc["stop_reason"] = "plateau_reached"
+        elif cycles >= max_cycles:
+            doc["status"] = "budget_exhausted"
+            doc["continue_loop"] = False
+            doc["stop_reason"] = "max_cycles_reached"
+        else:
+            doc["status"] = "active"
+            doc["continue_loop"] = True
+            doc["stop_reason"] = None
+
+        doc["repo"] = "."
+        doc["updated_at"] = now
+        atomic_write_json(path, doc)
+
+    return doc
+
+
+def close_goal(
+    repo: Path | None = None,
+    *,
+    reason: str = "",
+    state_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Close the current Goal Contract and halt the goal loop."""
+    if not isinstance(reason, str):
+        raise ValueError("reason must be a string.")
+    root = resolve_repo_root(repo, require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    path = _goal_path(resolved_state)
+
+    with state_lock(resolved_state, "orchestrator-goal"):
+        doc = get_goal_status(root, state_dir=resolved_state)
+        if doc is None:
+            raise FileNotFoundError(f"No active goal contract found at {path}")
+        doc = dict(doc)
+        now = utc_now_iso()
+        doc["status"] = "closed"
+        doc["continue_loop"] = False
+        doc["stop_reason"] = "closed"
+        doc["closed_at"] = now
+        doc["close_reason"] = reason.strip() or None
+        doc["repo"] = "."
+        doc["updated_at"] = now
+        atomic_write_json(path, doc)
+    return doc
+
+
 def compute_pulse(
     repo: Path | None = None,
     *,
@@ -285,6 +508,21 @@ def compute_pulse(
     alloc = allocate_portfolio(root, ambition=ambition, strategy=strategy, state_dir=resolved_state)
     active_campaigns_raw = list_campaigns(repo=root, state_dir=resolved_state, status_filter="active")
     active_workers = list_workers(root, status="active", state_dir=resolved_state)
+    goal_doc = get_goal_status(root, state_dir=resolved_state)
+
+    goal_summary: dict[str, Any] | None = None
+    if goal_doc is not None:
+        crit_list = goal_doc.get("success_criteria") or []
+        goal_summary = {
+            "goal_id": str(goal_doc.get("goal_id", "")),
+            "status": str(goal_doc.get("status", "active")),
+            "criteria_passed": sum(1 for c in crit_list if isinstance(c, dict) and c.get("passed")),
+            "criteria_total": len(crit_list),
+            "cycles_completed": int(goal_doc.get("cycles_completed", 0)),
+            "max_cycles": int(goal_doc.get("max_cycles", 20)),
+            "continue_loop": bool(goal_doc.get("continue_loop", True)),
+            "stop_reason": goal_doc.get("stop_reason"),
+        }
 
     compact_campaigns = [
         {
@@ -315,6 +553,17 @@ def compute_pulse(
     phase = str(alloc.get("s_curve_phase", "insufficient_history"))
 
     actions: list[dict[str, str]] = []
+    # 0. Goal termination takes #1 priority when continue_loop is False
+    if goal_summary is not None and not goal_summary["continue_loop"]:
+        actions.append(
+            {
+                "action": "stop_goal_loop",
+                "target": goal_summary["goal_id"],
+                "role": "orchestrator",
+                "reason": str(goal_summary["stop_reason"] or goal_summary["status"]),
+            }
+        )
+
     # 1. Retire stalled workers hitting hysteresis threshold
     for w in active_workers:
         if w.get("retirement_recommended"):
@@ -396,6 +645,7 @@ def compute_pulse(
             "s_curve_jump_needed": jump_needed,
         },
         "active_campaigns": compact_campaigns,
+        "goal": goal_summary,
         "roster_summary": {
             "active_count": len(active_workers),
             "max_active_workers": max_active_workers,

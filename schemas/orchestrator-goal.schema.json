@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mallet.local/schemas/orchestrator-goal.schema.json",
+  "title": "Mallet Machine-Checked Orchestrator Goal Contract",
+  "description": "Persisted goal contract with machine-checked success predicates and deterministic termination bounds under <state_dir>/orchestrator/goal.json.",
+  "type": "object",
+  "required": [
+    "version",
+    "repo",
+    "goal_id",
+    "objective",
+    "status",
+    "max_cycles",
+    "max_stalled_cycles",
+    "cycles_completed",
+    "stalled_cycles",
+    "continue_loop",
+    "stop_reason",
+    "success_criteria",
+    "created_at",
+    "updated_at",
+    "closed_at",
+    "close_reason"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "repo": {
+      "type": "string",
+      "minLength": 1
+    },
+    "goal_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$"
+    },
+    "objective": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "active",
+        "satisfied",
+        "plateau_stopped",
+        "budget_exhausted",
+        "closed"
+      ]
+    },
+    "max_cycles": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "max_stalled_cycles": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "cycles_completed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "stalled_cycles": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "continue_loop": {
+      "type": "boolean"
+    },
+    "stop_reason": {
+      "type": ["string", "null"]
+    },
+    "success_criteria": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "description",
+          "check_cmd",
+          "passed",
+          "last_checked_at",
+          "last_output"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "check_cmd": {
+            "type": "string",
+            "minLength": 1
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "last_checked_at": {
+            "type": ["string", "null"]
+          },
+          "last_output": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "closed_at": {
+      "type": ["string", "null"]
+    },
+    "close_reason": {
+      "type": ["string", "null"]
+    }
+  }
+}

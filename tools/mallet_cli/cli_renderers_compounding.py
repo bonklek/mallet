@@ -441,6 +441,16 @@ def _render_pulse_text(data: dict[str, Any]) -> str:
         f"compound={port.get('compound_pct', 0.0)}% "
         f"(s_curve_jump={port.get('s_curve_jump_needed', False)})",
     ]
+    goal = data.get("goal")
+    if isinstance(goal, dict) and goal.get("goal_id"):
+        stop = goal.get("stop_reason")
+        stop_suffix = f" stop={stop}" if stop else ""
+        lines.append(
+            f"  Goal: {goal.get('goal_id')} [{goal.get('status', 'active')}] "
+            f"criteria={goal.get('criteria_passed', 0)}/{goal.get('criteria_total', 0)} "
+            f"cycles={goal.get('cycles_completed', 0)}/{goal.get('max_cycles', 0)} "
+            f"continue={goal.get('continue_loop', True)}{stop_suffix}"
+        )
     campaigns = data.get("active_campaigns") or []
     if campaigns:
         camp_str = ", ".join(
@@ -505,4 +515,33 @@ def _render_roster_text(data: dict[str, Any]) -> str:
         lines.append("  Hysteresis: retirement_recommended=True")
     if data.get("retire_reason"):
         lines.append(f"  Reason: {data['retire_reason']}")
+    return "\n".join(lines)
+
+
+def _render_goal_text(data: dict[str, Any]) -> str:
+    """Render a machine-checked Goal Contract status or check result."""
+    if data.get("status") == "none" and data.get("goal") is None:
+        return "Mallet Goal: (no active goal contract)"
+    gid = data.get("goal_id", "unknown")
+    st = data.get("status", "active")
+    cycles = data.get("cycles_completed", 0)
+    max_c = data.get("max_cycles", 20)
+    stalled = data.get("stalled_cycles", 0)
+    max_s = data.get("max_stalled_cycles", 3)
+    cont = data.get("continue_loop", True)
+    lines = [
+        f"Mallet Goal: {gid} [{st}] continue_loop={cont} "
+        f"(cycles={cycles}/{max_c}, stalled={stalled}/{max_s})",
+    ]
+    if data.get("objective"):
+        lines.append(f"  Objective: {data['objective']}")
+    if data.get("stop_reason"):
+        lines.append(f"  Stop Reason: {data['stop_reason']}")
+    criteria = data.get("success_criteria") or []
+    if criteria:
+        passed = sum(1 for c in criteria if c.get("passed"))
+        lines.append(f"  Criteria ({passed}/{len(criteria)} passed):")
+        for c in criteria:
+            mark = "PASS" if c.get("passed") else "FAIL"
+            lines.append(f"    - [{mark}] {c.get('id', '?')}: {c.get('description', '')}")
     return "\n".join(lines)
