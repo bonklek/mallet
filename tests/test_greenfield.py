@@ -6,7 +6,9 @@ import json
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -301,10 +303,115 @@ class TestGreenfieldEngine(unittest.TestCase):
             self.assertIn("zero HTTP client", scan["avoid_dead_ends"][0]["reason"])
 
             # Cannot promote or re-reject a rejected proposal
-            with self.assertRaises(ValueError):
+            with self.assertRaises(ValueError) as ctx_p:
                 promote_greenfield_proposal(opportunity_id="gf.chaos_proxy", repo=repo)
-            with self.assertRaises(ValueError):
+            self.assertIn("INVALID_TRANSITION", str(ctx_p.exception))
+            with self.assertRaises(ValueError) as ctx_r:
                 reject_greenfield_proposal(opportunity_id="gf.chaos_proxy", reason="again", repo=repo)
+            self.assertIn("INVALID_TRANSITION", str(ctx_r.exception))
+
+    def test_corrupted_non_utf8_and_non_dict_proposals_skipped_gracefully(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = _make_git_repo(Path(td))
+            state_dir = Path(td) / "state"
+            init_repo(repo, state_dir=state_dir)
+
+            propose_greenfield(
+                opportunity_id="gf-valid-1",
+                title="Valid proposal",
+                archetype="new-workflow",
+                why_absent="gap",
+                orthogonal_to="core",
+                user_value_hypothesis="2x faster",
+                validation_spike="1-PR spike",
+                kill_criteria="stop if unused",
+                repo=repo,
+                state_dir=state_dir,
+            )
+
+            gdir = state_dir / "greenfield"
+            (gdir / "bad-utf8.json").write_bytes(b"\xff\xfe\x00\x80not-utf8")
+            (gdir / "truncated.json").write_text("{broken json", encoding="utf-8")
+            (gdir / "not-a-dict.json").write_text('["list", "payload"]', encoding="utf-8")
+            (gdir / "bad-id-type.json").write_text(json.dumps({"opportunity_id": 12345}), encoding="utf-8")
+
+            listed = list_greenfield_proposals(repo=repo, state_dir=state_dir)
+            self.assertEqual(listed["count"], 1)
+            self.assertEqual(listed["proposals"][0]["opportunity_id"], "gf-valid-1")
+
+            scanned = scan_greenfield(repo=repo, state_dir=state_dir)
+            self.assertEqual(scanned["existing_proposals_count"], 1)
+
+            # Direct load of corrupted proposal raises ValueError cleanly
+            with self.assertRaises(ValueError):
+                promote_greenfield_proposal(opportunity_id="bad-utf8", repo=repo, state_dir=state_dir)
+            with self.assertRaises(ValueError):
+                promote_greenfield_proposal(opportunity_id="not-a-dict", repo=repo, state_dir=state_dir)
+
+    def test_invalid_lifecycle_transitions_raise_invalid_transition(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = _make_git_repo(Path(td))
+            init_repo(repo)
+
+            propose_greenfield(
+                opportunity_id="gf-promoted",
+                title="Promoted proposal",
+                archetype="compounding-primitive",
+                why_absent="gap",
+                orthogonal_to="core",
+                user_value_hypothesis="Cut boilerplate by 50%",
+                validation_spike="1-PR schema primitive",
+                kill_criteria="stop if unused",
+                repo=repo,
+            )
+            promote_greenfield_proposal(opportunity_id="gf-promoted", repo=repo)
+
+            # Promoted proposal cannot be promoted again or rejected
+            with self.assertRaises(ValueError) as ctx_pp:
+                promote_greenfield_proposal(opportunity_id="gf-promoted", repo=repo)
+            self.assertIn("INVALID_TRANSITION", str(ctx_pp.exception))
+            with self.assertRaises(ValueError) as ctx_pr:
+                reject_greenfield_proposal(opportunity_id="gf-promoted", reason="too late", repo=repo)
+            self.assertIn("INVALID_TRANSITION", str(ctx_pr.exception))
+
+    def test_concurrent_propose_greenfield_race_with_barrier(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = _make_git_repo(Path(td))
+            state_dir = Path(td) / "state"
+            init_repo(repo, state_dir=state_dir)
+
+            workers = 8
+            barrier = threading.Barrier(workers)
+
+            def _racer(idx: int) -> str:
+                barrier.wait(timeout=5.0)
+                try:
+                    propose_greenfield(
+                        opportunity_id="gf-race-same-id",
+                        title=f"Worker {idx} proposal",
+                        archetype="ecosystem-bridge",
+                        why_absent="gap",
+                        orthogonal_to="core",
+                        user_value_hypothesis="2x faster",
+                        validation_spike="1-PR spike",
+                        kill_criteria="stop if slow",
+                        repo=repo,
+                        state_dir=state_dir,
+                    )
+                    return "ok"
+                except ValueError as exc:
+                    if "already exists" in str(exc):
+                        return "duplicate"
+                    raise
+
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                outcomes = list(pool.map(_racer, range(workers)))
+
+            self.assertEqual(outcomes.count("ok"), 1, f"Expected exactly 1 winner, got {outcomes}")
+            self.assertEqual(outcomes.count("duplicate"), workers - 1, f"Expected 7 duplicates, got {outcomes}")
+            listed = list_greenfield_proposals(repo=repo, state_dir=state_dir)
+            self.assertEqual(listed["count"], 1)
+            self.assertEqual(list(state_dir.rglob("*.lock")), [])
 
 
 if __name__ == "__main__":

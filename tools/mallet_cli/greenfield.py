@@ -329,7 +329,10 @@ def scan_greenfield(
 def _load_existing_proposal(path: Path, clean_id: str) -> dict[str, Any]:
     if not path.is_file():
         raise FileNotFoundError(f"Greenfield proposal not found: {clean_id}")
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError, OSError) as exc:
+        raise ValueError(f"Corrupted greenfield proposal '{clean_id}': {exc}") from exc
     if not isinstance(raw, dict):
         raise ValueError(f"Corrupted greenfield proposal '{clean_id}': expected JSON object.")
     return raw
@@ -419,9 +422,13 @@ def list_greenfield_proposals(
         for path in sorted(gdir.glob("*.json")):
             try:
                 doc = json.loads(path.read_text(encoding="utf-8"))
-            except (json.JSONDecodeError, OSError):
+            except (UnicodeDecodeError, json.JSONDecodeError, OSError):
                 continue
-            if not isinstance(doc, dict) or not doc.get("opportunity_id"):
+            if (
+                not isinstance(doc, dict)
+                or not isinstance(doc.get("opportunity_id"), str)
+                or not doc["opportunity_id"].strip()
+            ):
                 continue
             if status is not None and doc.get("status", "proposed") != status:
                 continue
@@ -462,10 +469,12 @@ def promote_greenfield_proposal(
 
     with state_lock(resolved_state, "greenfield"):
         doc = _load_existing_proposal(path, clean_id)
-        current_status = doc.get("status", "proposed")
+        raw_status = doc.get("status", "proposed")
+        current_status = raw_status.strip() if isinstance(raw_status, str) else repr(raw_status)
         if current_status != "proposed":
             raise ValueError(
-                f"Cannot promote greenfield proposal '{clean_id}' with status '{current_status}'."
+                f"INVALID_TRANSITION: cannot promote greenfield proposal '{clean_id}' "
+                f"from status '{current_status}' (expected 'proposed')."
             )
 
         lenses = [x for x in doc.get("target_lenses", []) if isinstance(x, str) and x.strip()]
@@ -527,10 +536,12 @@ def reject_greenfield_proposal(
 
     with state_lock(resolved_state, "greenfield"):
         doc = _load_existing_proposal(path, clean_id)
-        current_status = doc.get("status", "proposed")
+        raw_status = doc.get("status", "proposed")
+        current_status = raw_status.strip() if isinstance(raw_status, str) else repr(raw_status)
         if current_status != "proposed":
             raise ValueError(
-                f"Cannot reject greenfield proposal '{clean_id}' with status '{current_status}'."
+                f"INVALID_TRANSITION: cannot reject greenfield proposal '{clean_id}' "
+                f"from status '{current_status}' (expected 'proposed')."
             )
 
         research_id = f"greenfield/{_to_research_slug(clean_id)}"

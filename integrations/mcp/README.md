@@ -31,7 +31,7 @@ If you have not installed `mallet` with `pip install -e <mallet>`, point directl
 
 For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE_DIR` under `"env"`.
 
-## Exposed Tools (8 Read / Plan / Verify Tools)
+## Exposed Tools (12 Tools: Read, Plan, Verify, and State Mutation)
 
 | Tool | Purpose | Key Parameters |
 |---|---|---|
@@ -43,6 +43,10 @@ For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE
 | `mallet_scan` | List unaudited, modified, or stale files for a lens. | `repo`, `state_dir`, `lens`, `snapshot`, `paths`, `limit` |
 | `mallet_research_lookup` | Query shared `evidence[]` and active `dead_ends[]` entries. | `repo`, `state_dir`, `query`, `dead_ends_only` |
 | `mallet_verify_lock_check_all` | Check every active SHA-256 verifier lockfile (fail-closed). | `repo`, `state_dir`, `strict`, `required_locks` |
+| `mallet_record_audit` | Record audited file SHAs and emit `Mallet-*` commit trailers. | `repo`, `state_dir`, `lens`, `files`, `snapshot`, `summary`, `mode` |
+| `mallet_campaign_status` | Return campaign progress summary and next pending milestone. | `repo`, `state_dir`, `campaign_id` |
+| `mallet_campaign_update_milestone` | Update a campaign milestone status, outcome, and PR URL. | `repo`, `state_dir`, `campaign_id`, `index`, `status`, `outcome`, `pr_url` |
+| `mallet_greenfield_propose` | Record a falsifiable greenfield proposal with spike and kill criteria. | `repo`, `state_dir`, `opportunity_id`, `title`, `archetype`, `why_absent`, `orthogonal_to`, `user_value_hypothesis`, `validation_spike`, `kill_criteria`, `target_lenses` |
 
 ## Transport Notes
 

@@ -16,12 +16,14 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 from mallet_cli import __version__
+from mallet_cli.campaign import add_milestone, init_campaign
 from mallet_cli.git_audit import init_repo
 from mallet_cli.mcp_server import (
     MCP_PROTOCOL_VERSION,
     TOOL_DEFINITIONS,
     call_tool,
     handle_jsonrpc_message,
+    handle_message,
     handle_raw_line,
 )
 from mallet_cli.research_dedup import add_research_entry
@@ -35,6 +37,10 @@ EXPECTED_TOOL_NAMES = {
     "mallet_scan",
     "mallet_research_lookup",
     "mallet_verify_lock_check_all",
+    "mallet_record_audit",
+    "mallet_campaign_status",
+    "mallet_campaign_update_milestone",
+    "mallet_greenfield_propose",
 }
 
 
@@ -75,11 +81,12 @@ class TestMcpServerUnit(unittest.TestCase):
         ping_res = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "ping"})
         self.assertEqual(ping_res, {"jsonrpc": "2.0", "id": 2, "result": {}})
 
-        # tools/list exposes all 8 tools with valid object schemas
+        # tools/list exposes all 12 tools with valid object schemas
+        self.assertIs(handle_message, handle_jsonrpc_message)
         list_res = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
         assert list_res is not None
         tools = list_res["result"]["tools"]
-        self.assertEqual(len(tools), 8)
+        self.assertEqual(len(tools), 12)
         self.assertEqual({t["name"] for t in tools}, EXPECTED_TOOL_NAMES)
         for td in tools:
             self.assertEqual(td["inputSchema"]["type"], "object")
@@ -98,7 +105,7 @@ class TestMcpServerUnit(unittest.TestCase):
         # blank line ignored
         self.assertIsNone(handle_raw_line("   \n"))
 
-    def test_all_eight_tools_dispatch_and_validation_errors(self) -> None:
+    def test_all_twelve_tools_dispatch_and_validation_errors(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             repo = _make_git_repo(Path(td))
             init_repo(repo)
@@ -110,6 +117,22 @@ class TestMcpServerUnit(unittest.TestCase):
                 dead_end="LRU cache on tiny inputs",
                 dead_end_reason="Overhead exceeded savings",
             )
+            init_campaign(
+                campaign_id="camp-mcp-unit",
+                title="MCP unit campaign",
+                area="architecture/mcp",
+                north_star="Cover 100% of MCP tools",
+                impact_tier="major",
+                blast_radius="subsystem",
+                lenses=["architecture"],
+                repo=repo,
+            )
+            add_milestone(
+                campaign_id="camp-mcp-unit",
+                title="Wire full-loop MCP tools",
+                lens="architecture",
+                repo=repo,
+            )
 
             cases = [
                 ("mallet_next", {"repo": str(repo), "ambition": "standard"}),
@@ -120,9 +143,48 @@ class TestMcpServerUnit(unittest.TestCase):
                 ("mallet_scan", {"repo": str(repo), "lens": "bug-audit", "limit": 5}),
                 ("mallet_research_lookup", {"repo": str(repo), "query": "cache", "dead_ends_only": True}),
                 ("mallet_verify_lock_check_all", {"repo": str(repo), "strict": False}),
+                (
+                    "mallet_record_audit",
+                    {
+                        "repo": str(repo),
+                        "lens": "bug-audit",
+                        "files": ["src/app.py"],
+                        "snapshot": "head",
+                        "summary": "Clean unit audit",
+                        "mode": "pr",
+                    },
+                ),
+                ("mallet_campaign_status", {"repo": str(repo), "campaign_id": "camp-mcp-unit"}),
+                (
+                    "mallet_campaign_update_milestone",
+                    {
+                        "repo": str(repo),
+                        "campaign_id": "camp-mcp-unit",
+                        "index": 0,
+                        "status": "done",
+                        "outcome": "All 12 tools verified",
+                        "pr_url": "https://example.local/pr/1",
+                    },
+                ),
+                (
+                    "mallet_greenfield_propose",
+                    {
+                        "repo": str(repo),
+                        "opportunity_id": "gf-mcp-unit-prop",
+                        "title": "Add replay harness",
+                        "archetype": "adversarial-simulation",
+                        "why_absent": "No adversarial harness exists.",
+                        "orthogonal_to": "Static file-level bug scans.",
+                        "user_value_hypothesis": "Catch >= 80% of crash regressions pre-merge.",
+                        "validation_spike": "1-PR seeded replay runner.",
+                        "kill_criteria": "Discard if runtime > 10s.",
+                        "target_lenses": ["fuzz-pbt"],
+                    },
+                ),
             ]
             self.assertEqual({name for name, _ in cases}, EXPECTED_TOOL_NAMES)
 
+            parsed_by_tool: dict[str, dict] = {}
             for name, args in cases:
                 res = call_tool(name, args)
                 self.assertFalse(res["isError"], f"Tool {name} unexpectedly errored: {res}")
@@ -130,6 +192,12 @@ class TestMcpServerUnit(unittest.TestCase):
                 self.assertEqual(res["content"][0]["type"], "text")
                 parsed = json.loads(res["content"][0]["text"])
                 self.assertIsInstance(parsed, dict)
+                parsed_by_tool[name] = parsed
+
+            self.assertEqual(parsed_by_tool["mallet_record_audit"]["trailers"]["Mallet-Lens"], "bug-audit")
+            self.assertEqual(parsed_by_tool["mallet_campaign_status"]["campaign_id"], "camp-mcp-unit")
+            self.assertEqual(parsed_by_tool["mallet_campaign_update_milestone"]["milestone"]["status"], "done")
+            self.assertEqual(parsed_by_tool["mallet_greenfield_propose"]["opportunity_id"], "gf-mcp-unit-prop")
 
             # Unknown tool returns structured isError=True
             unk = call_tool("mallet_does_not_exist", {})
@@ -186,11 +254,48 @@ class TestMcpServerSubprocessStdio(unittest.TestCase):
                         "jsonrpc": "2.0",
                         "id": 6,
                         "method": "tools/call",
+                        "params": {
+                            "name": "mallet_record_audit",
+                            "arguments": {
+                                "repo": str(repo),
+                                "lens": "bug-audit",
+                                "files": ["src/app.py"],
+                                "summary": "Stdio round-trip audit",
+                            },
+                        },
+                    }
+                ),
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 7,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "mallet_greenfield_propose",
+                            "arguments": {
+                                "repo": str(repo),
+                                "opportunity_id": "gf-stdio-bridge",
+                                "title": "Stdio round-trip greenfield proposal",
+                                "archetype": "ecosystem-bridge",
+                                "why_absent": "No bridge exists yet.",
+                                "orthogonal_to": "Core app module.",
+                                "user_value_hypothesis": "Cut integration setup time by 50%.",
+                                "validation_spike": "1-PR bridge adapter.",
+                                "kill_criteria": "Stop if latency > 100ms.",
+                            },
+                        },
+                    }
+                ),
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 8,
+                        "method": "tools/call",
                         "params": {"name": "mallet_unknown_tool", "arguments": {}},
                     }
                 ),
                 "{malformed json line",
-                json.dumps({"jsonrpc": "2.0", "id": 7, "method": "ping"}),
+                json.dumps({"jsonrpc": "2.0", "id": 9, "method": "ping"}),
             ]
 
             proc = subprocess.run(
@@ -202,9 +307,9 @@ class TestMcpServerSubprocessStdio(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, f"stderr: {proc.stderr}")
 
-            # notifications/initialized emits no line -> 8 responses total
+            # notifications/initialized emits no line -> 10 responses total
             lines = [line for line in proc.stdout.splitlines() if line.strip()]
-            self.assertEqual(len(lines), 8, f"Unexpected stdout lines: {lines}")
+            self.assertEqual(len(lines), 10, f"Unexpected stdout lines: {lines}")
             responses = [json.loads(line) for line in lines]
 
             # 1: initialize
@@ -214,6 +319,7 @@ class TestMcpServerSubprocessStdio(unittest.TestCase):
             # 2: tools/list
             self.assertEqual(responses[1]["id"], 2)
             self.assertEqual(len(responses[1]["result"]["tools"]), len(TOOL_DEFINITIONS))
+            self.assertEqual(len(responses[1]["result"]["tools"]), 12)
 
             # 3: mallet_status
             self.assertEqual(responses[2]["id"], 3)
@@ -234,15 +340,29 @@ class TestMcpServerSubprocessStdio(unittest.TestCase):
             doc_payload = json.loads(responses[4]["result"]["content"][0]["text"])
             self.assertTrue(doc_payload["ok"])
 
-            # 6: unknown tool -> structured isError=True (no crash)
+            # 6: mallet_record_audit round-trip over stdio
             self.assertEqual(responses[5]["id"], 6)
-            self.assertTrue(responses[5]["result"]["isError"])
+            self.assertFalse(responses[5]["result"]["isError"])
+            rec_payload = json.loads(responses[5]["result"]["content"][0]["text"])
+            self.assertEqual(rec_payload["trailers"]["Mallet-Lens"], "bug-audit")
+            self.assertTrue((repo / rec_payload["manifest_path"]).is_file())
 
-            # 7: malformed JSON -> -32700 parse error (server keeps running)
-            self.assertEqual(responses[6]["error"]["code"], -32700)
+            # 7: mallet_greenfield_propose round-trip over stdio
+            self.assertEqual(responses[6]["id"], 7)
+            self.assertFalse(responses[6]["result"]["isError"])
+            prop_payload = json.loads(responses[6]["result"]["content"][0]["text"])
+            self.assertEqual(prop_payload["opportunity_id"], "gf-stdio-bridge")
+            self.assertTrue((repo / ".mallet" / "greenfield" / "gf-stdio-bridge.json").is_file())
 
-            # 8: server recovered and answered ping!
-            self.assertEqual(responses[7], {"jsonrpc": "2.0", "id": 7, "result": {}})
+            # 8: unknown tool -> structured isError=True (no crash)
+            self.assertEqual(responses[7]["id"], 8)
+            self.assertTrue(responses[7]["result"]["isError"])
+
+            # 9: malformed JSON -> -32700 parse error (server keeps running)
+            self.assertEqual(responses[8]["error"]["code"], -32700)
+
+            # 10: server recovered and answered ping!
+            self.assertEqual(responses[9], {"jsonrpc": "2.0", "id": 9, "result": {}})
 
 
 if __name__ == "__main__":
