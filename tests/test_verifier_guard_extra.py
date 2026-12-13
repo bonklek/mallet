@@ -790,6 +790,38 @@ class TestVerifierGuardExtra(unittest.TestCase):
         self.assertEqual(flip_res["verdict"], "INCONCLUSIVE_NOISE")
         self.assertEqual(flip_res["method"], "paired_median_mad")
 
+    def test_create_lock_emits_portable_repo_root_and_verifies_strictly(self) -> None:
+        res = create_lock(
+            run_id="portable-root-1",
+            files=["bench/verifier.sh"],
+            repo=self.repo,
+            command="sh bench/verifier.sh",
+        )
+        lock_path = Path(res["lockfile_abs"])
+        raw_text = lock_path.read_text(encoding="utf-8")
+        payload = json.loads(raw_text)
+
+        self.assertEqual(payload["repo_root"], ".")
+        self.assertNotIn("/Users/", raw_text)
+        self.assertNotIn("/home/", raw_text)
+        self.assertNotIn(str(self.repo.resolve()), raw_text)
+
+        # Schema conformance
+        schema = json.loads((SCHEMAS_DIR / "verifier-contract.schema.json").read_text(encoding="utf-8"))
+        self.assertEqual(validate_against_schema(payload, schema), [])
+
+        # Verifies cleanly with explicit repo, implicit repo=None, and check_all_locks --strict
+        self.assertTrue(check_lock(lock_path, repo=self.repo)["ok"])
+        self.assertTrue(check_lock(lock_path)["ok"])
+        all_res = check_all_locks(repo=self.repo, strict=True, required_locks=["portable-root-1"])
+        self.assertTrue(all_res["ok"], f"Unexpected strict check_all_locks failure: {all_res}")
+
+        # Legacy lockfiles with absolute repo_root remain backward compatible
+        payload["repo_root"] = str(self.repo.resolve())
+        lock_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        self.assertTrue(check_lock(lock_path, repo=self.repo)["ok"])
+        self.assertTrue(check_lock(lock_path)["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()
