@@ -614,4 +614,58 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_common_state_args(p_meta_meas)
 
+    p_meta_rec = meta_sub.add_parser(
+        "record",
+        help="Append an empirical campaign/milestone telemetry event to meta/telemetry.jsonl.",
+    )
+    p_meta_rec.add_argument("--campaign-id", required=True, help="Campaign ID for this telemetry event.")
+    p_meta_rec.add_argument("--lens", required=True, help="Mallet lens executed.")
+    p_meta_rec.add_argument(
+        "--verified-win",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Whether the iteration produced a verified win (default: true).",
+    )
+    p_meta_rec.add_argument(
+        "--first-pass",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Whether the iteration passed verification on the first attempt (default: true).",
+    )
+    p_meta_rec.add_argument("--wall-clock-sec", type=float, default=None, help="Wall-clock duration in seconds.")
+    p_meta_rec.add_argument("--verify-sec", type=float, default=None, help="Verification command duration in seconds.")
+    p_meta_rec.add_argument("--attempts", type=int, default=1, help="Number of attempts required (default: 1).")
+    p_meta_rec.add_argument("--rework", action="store_true", default=False, help="Mark as rework within 48h.")
+    p_meta_rec.add_argument("--tokens-used", type=int, default=None, help="Optional token count used.")
+    p_meta_rec.add_argument(
+        "--substrate-hit",
+        dest="substrate_hits",
+        action="append",
+        default=None,
+        help="Reusable substrate artifact hit (research/lock/oracle/skill, repeatable).",
+    )
+    p_meta_rec.add_argument("--milestone-index", type=int, default=None, help="Optional zero-based milestone index.")
+    p_meta_rec.add_argument("--notes", default="", help="Optional short notes.")
+    _add_common_state_args(p_meta_rec)
+
+    p_meta_cmp = meta_sub.add_parser(
+        "compare",
+        help="Compare rolling compounding windows anchored at before_ref vs. after_ref.",
+    )
+    p_meta_cmp.add_argument("--before", dest="before_ref", required=True, help="Baseline git ref (commit/tag/branch).")
+    p_meta_cmp.add_argument("--after", dest="after_ref", default="HEAD", help="Comparison git ref (default: HEAD).")
+    p_meta_cmp.add_argument(
+        "--window-commits",
+        type=int,
+        default=20,
+        help="Commits per comparison window (default: 20).",
+    )
+    p_meta_cmp.add_argument(
+        "--rework-window-hours",
+        type=float,
+        default=48.0,
+        help="Hours within which same-file fix/revert commits count as rework (default: 48).",
+    )
+    _add_common_state_args(p_meta_cmp)
+
     return parser

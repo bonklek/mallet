@@ -10,6 +10,7 @@ description: Survey external algorithms, RFCs, papers, and production patterns t
 - **Trigger**: Tier 1 Plateau Escalation from any other lens, evaluating an unfamiliar domain/algorithm, or auditing a subsystem against state-of-the-art designs and standards.
 - **Archetype**: Exhaustible / Discovery (research per canonical `domain/slug` topic).
 - **Scope**: External literature, RFCs, upstream library idioms, open-source reference implementations, and internal `.mallet/research/` deduplication. Every finding must be grounded in verifiable sources and mapped to concrete repo actions.
+- **Reusable Research Principle**: Every Mallet project treats research as a **reusable compounding asset**. Always run `mallet research lookup` first, persist findings with `evidence[]`, `dead_ends[]`, `aliases[]`, `watch_files`, and `invalidated_when`, and cross-link campaigns to canonical research IDs. Later rounds build on persisted findings instead of re-searching.
 - **Reference**: [`docs/remispec-research-format.md`](../../docs/remispec-research-format.md), [`docs/learnings/astra-persistent-mode.md`](../../docs/learnings/astra-persistent-mode.md).
 
 ## 2. Pre-flight
@@ -33,9 +34,9 @@ description: Survey external algorithms, RFCs, papers, and production patterns t
    - Inspect RFCs, papers, official docs, benchmark suites, and mature open-source implementations.
    - Compare constraints against the target repo's actual workload, language, and dependency budget.
 3. **Synthesize concrete options & trade-offs**: Extract actionable patterns, expected gains, risks, and explicit disqualifiers.
-4. **Persist via CLI** (enforces canonical ID and keyword/tag deduplication; close the loop on any revisited stale dead ends via `research update-dead-end`):
+4. **Persist via CLI** (enforces canonical ID, `aliases[]`, `watch_files`, and `invalidated_when` triggers; close revisited stale dead ends via `research update-dead-end`):
    ```bash
-   python3 <mallet>/tools/mallet.py research add --repo <target> ...
+   python3 <mallet>/tools/mallet.py research add --id <domain/slug> --title "<title>" --aliases "<alias1,alias2>" --watch-files "<path-or-glob>" --invalidated-when "<condition>" --repo <target> ...
    # When revisiting a dead end flagged by `research check-stale`:
    python3 <mallet>/tools/mallet.py research update-dead-end <domain/slug> --index 0 --status revisited --note "<outcome>" --repo <target>
    ```
@@ -49,7 +50,7 @@ description: Survey external algorithms, RFCs, papers, and production patterns t
 A `prior-art` output is **ONLY** accepted when ALL of the following hold:
 - **Zero Duplication**: `mallet research lookup` confirms no duplicate topic file was created; updates append to `evidence[]` / `dead_ends[]` or set `supersedes`.
 - **Schema Compliance**: The `.mallet/research/` entry conforms to [`schemas/research-claim.schema.json`](../../schemas/research-claim.schema.json) and [`docs/remispec-research-format.md`](../../docs/remispec-research-format.md).
-- **Primary Sources & Actionability**: Every claim includes verifiable citations/links and maps to concrete next steps (or explicit `dead_ends[]`) for the target repository.
+- **Reusable Compounding Asset**: Entry includes `aliases[]` for cross-vocabulary lookup, `watch_files` / `invalidated_when` triggers for dead ends, and canonical IDs cross-linked from any resulting campaign or issue.
 
 ## 5. Provenance & Multiplayer Exit
 
@@ -58,4 +59,4 @@ A `prior-art` output is **ONLY** accepted when ALL of the following hold:
    python3 <mallet>/tools/mallet.py record-audit --lens prior-art --files <paths...> --mode <pr|issue> --repo <target>
    ```
 2. **Commit `.mallet/research/` updates with `Mallet-*` trailers** so every swarm worker immediately inherits the new `evidence[]` and `dead_ends[]`.
-3. **Exit**: Hand off the concrete winning hypothesis back to the calling lens (e.g., `metric-grind`, `efficiency`, `architecture`) or publish a validated implementation issue via `mallet issue validate`.
+3. **Exit**: Cross-link the canonical `domain/slug` research ID into the resulting campaign or issue. Hand off the winning hypothesis to the calling lens or publish a validated issue via `mallet issue validate`.

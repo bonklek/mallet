@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "run_id": "20261213-architecture-beec00",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-13T02:18:40Z",
+  "head_commit": "9aa68d92687cf55b5dabc800e3c851e1b3688412",
+  "files": {
+    "docs/learnings/compounding-and-meta-hillclimbing.md": "f2026673a79d113eaa9c3c11e24892bdb28f82db",
+    "docs/remispec-research-format.md": "722ca23b87da254a8c25a8af4812ef8fd269a924",
+    "schemas/meta-telemetry.schema.json": "99684e985fcc4b593b172f9eb430276d05e3c5f9",
+    "skills/mallet-prior-art/SKILL.md": "c1b16e16ab111952e7c2d329fb85f993cb4b8f92",
+    "tools/mallet_cli/cli.py": "2a86c6ead3b2efbba9336cc104f56fa28d26b260",
+    "tools/mallet_cli/cli_parser.py": "6e82b7090b131f1f2a6ff23657c41224bdabbba6",
+    "tools/mallet_cli/cli_renderers.py": "5631ae6cc2ec45ad77302b38743fee651960ecd3",
+    "tools/mallet_cli/mcp_server.py": "7f02d65fc5a19b336db305b37e30c70e9e376d8c",
+    "tools/mallet_cli/meta_compounding.py": "312a118fe97a8ace6267a516853c8b1e8ab38b4e"
+  }
+}

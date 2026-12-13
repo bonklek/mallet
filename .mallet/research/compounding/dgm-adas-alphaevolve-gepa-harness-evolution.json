@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "id": "compounding/dgm-adas-alphaevolve-gepa-harness-evolution",
+  "domain": "compounding",
+  "slug": "dgm-adas-alphaevolve-gepa-harness-evolution",
+  "title": "DGM, ADAS, AlphaEvolve, GEPA & MIPROv2 Empirical Harness Evolution",
+  "status": "active",
+  "summary": "Darwin Godel Machine (DGM), ADAS Meta Agent Search, AlphaEvolve, GEPA (Genetic-Pareto Reflective Evolution using natural-language trace reflection + Pareto frontiers, ~35x more sample-efficient than RL), and MIPROv2 evolve harnesses safely only via empirical archives and immutable locked verifiers.",
+  "applicability_tags": [
+    "compounding",
+    "dgm",
+    "adas",
+    "alphaevolve",
+    "gepa",
+    "miprov2",
+    "pareto",
+    "harness-evolution"
+  ],
+  "aliases": [
+    "compounding/harness-evolution",
+    "compounding/gepa-pareto"
+  ],
+  "sources": [
+    "Sakana AI Darwin Godel Machine (2025); Hu et al. ADAS (2024); DeepMind AlphaEvolve (2025); Agrawal et al. GEPA (2025); Opsahl-Ong et al. MIPROv2 (2024)"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-13T02:14:25Z",
+      "summary": "Maintaining a multi-objective Pareto frontier (quality, cost, latency, safety) with trace-driven reflection and locked held-out evaluators prevents harness self-modification from reward-hacking.",
+      "source": "Sakana AI Darwin Godel Machine (2025); Hu et al. ADAS (2024); DeepMind AlphaEvolve (2025); Agrawal et al. GEPA (2025); Opsahl-Ong et al. MIPROv2 (2024)",
+      "commit_sha": "9aa68d9"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-13T02:14:25Z",
+      "approach": "Collapse multi-objective harness quality, token cost, and safety into a single fragile scalar or allow self-edits to locked verifiers",
+      "reason": "Single-scalar optimization invites Goodharting (e.g., trading away safety or test coverage for speed), and mutating the evaluator invalidates all evolutionary signal.",
+      "tested_at_commit": "9aa68d9",
+      "invalidated_when": {
+        "files_changed": [
+          "tools/mallet_cli/verifier_guard.py",
+          "tools/mallet_cli/experiment_ledger.py"
+        ],
+        "condition": "Evolutionary harness evaluation is replaced by formally verified end-to-end proof-carrying harnesses"
+      },
+      "status": "active",
+      "watched_file_hashes": {
+        "tools/mallet_cli/verifier_guard.py": "9ba3197b3ace7328358941649786e9993793d97f499b1f94b15f05f2a6786a9c",
+        "tools/mallet_cli/experiment_ledger.py": "2b2de41b002ccdaebe097de7cb9d2af01306d85464ee76b4203e338bb6c87fb3"
+      },
+      "commit_sha": "9aa68d9",
+      "lens": "compounding"
+    }
+  ],
+  "supersedes": null,
+  "linked_issues": [],
+  "created_at": "2026-12-13T02:14:25Z",
+  "updated_at": "2026-12-13T02:14:25Z"
+}

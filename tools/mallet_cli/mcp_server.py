@@ -323,6 +323,39 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "mallet_meta_compare",
+        "description": "Compare counterfactual compounding windows anchored at before_ref vs. after_ref.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["before_ref"],
+            "properties": {
+                "repo": _REPO_PROP,
+                "state_dir": _STATE_DIR_PROP,
+                "before_ref": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Baseline git ref (commit, tag, or branch).",
+                },
+                "after_ref": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Comparison git ref (default HEAD).",
+                },
+                "window_commits": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "description": "Commits per comparison window (default 20).",
+                },
+                "rework_window_hours": {
+                    "type": "number",
+                    "minimum": 1,
+                    "description": "Rework detection lookback window in hours (default 48).",
+                },
+            },
+        },
+    },
 ]
 
 
@@ -543,6 +576,24 @@ def _dispatch_mallet_meta_measure(args: dict[str, Any]) -> dict[str, Any]:
     return measure_compounding(**kwargs)
 
 
+def _dispatch_mallet_meta_compare(args: dict[str, Any]) -> dict[str, Any]:
+    from .meta_compounding import compare_compounding
+
+    kwargs: dict[str, Any] = {
+        "repo": _opt_path(args, "repo"),
+        "before_ref": _req_str(args, "before_ref"),
+        "after_ref": _opt_str(args, "after_ref", "HEAD") or "HEAD",
+        "state_dir": _opt_path(args, "state_dir"),
+    }
+    window_commits = _opt_int(args, "window_commits")
+    if window_commits is not None:
+        kwargs["window_commits"] = window_commits
+    rework_window_hours = _opt_number(args, "rework_window_hours")
+    if rework_window_hours is not None:
+        kwargs["rework_window_hours"] = rework_window_hours
+    return compare_compounding(**kwargs)
+
+
 _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_next": _dispatch_mallet_next,
     "mallet_autocritique": _dispatch_mallet_autocritique,
@@ -557,6 +608,7 @@ _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_campaign_update_milestone": _dispatch_mallet_campaign_update_milestone,
     "mallet_greenfield_propose": _dispatch_mallet_greenfield_propose,
     "mallet_meta_measure": _dispatch_mallet_meta_measure,
+    "mallet_meta_compare": _dispatch_mallet_meta_compare,
 }
 
 _TOOL_ALLOWED_KEYS: dict[str, frozenset[str]] = {

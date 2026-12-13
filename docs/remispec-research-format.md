@@ -1,6 +1,6 @@
 # Mallet Research Findings Format (Remispec-Inspired)
 
-`mallet` persists research findings, prior-art discoveries, and failed experiments under `.mallet/research/` inside the target repository. The format adapts remispec-style single-source-of-truth specs to hillclimbing swarms. Agents **never duplicate research, never contradict an active finding without explicit supersession, and never retry a proven dead end**.
+`mallet` persists research findings, prior-art discoveries, and failed experiments under `.mallet/research/` inside the target repository. Every Mallet project treats research as a **reusable compounding asset**, never an ephemeral chat artifact. Agents **always run `research lookup` first, never duplicate active findings, and never retry a proven dead end**. Cross-link campaigns and issues to canonical `domain/slug` research IDs so later rounds build directly on prior findings.
 
 See also: [research-claim.schema.json](../schemas/research-claim.schema.json), [mallet-prior-art](../skills/mallet-prior-art/SKILL.md), and [mallet.py](../tools/mallet.py).
 
@@ -164,10 +164,15 @@ Generate a deterministic `.mallet/research/INDEX.json` on demand with `python3 <
 python3 <mallet>/tools/mallet.py research add \
   --id "perf/zero-copy-frame-decode" \
   --title "Zero-copy frame decoding for WebSocket ingress" \
+  --aliases "network/ws-zero-copy,websocket/in-place-unmask" \
   --tags "websocket,parsing,allocations" \
+  --watch-files "src/ws/frame.rs" \
+  --invalidated-when "Typical frame payload exceeds 128B or portable SIMD stabilizes" \
   --summary "Borrow slices from the 64 KiB read buffer instead of allocating per frame." \
   --repo .
 ```
+
+Reference the resulting canonical `domain/slug` ID inside any campaign (`mallet campaign init`) or issue (`mallet issue create`) derived from the finding. Future rounds then inherit the full `evidence[]` and `dead_ends[]` chain without re-searching.
 
 ### Step 3: Commit With Provenance
 

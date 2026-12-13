@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "compounding/wrights-law-and-s-curve-dynamics",
+  "domain": "compounding",
+  "slug": "wrights-law-and-s-curve-dynamics",
+  "title": "Wright's Law Experience Curves and Foster S-Curve Dynamics in Autonomous Codebases",
+  "status": "active",
+  "summary": "Wright's Law (C_n = C_1 * n^-b) models unit effort falling as a power law of cumulative verified experience, while Foster S-curves trace foothill -> superlinear ascent -> linear cruise -> plateau saturation; compounding only persists when learning is institutionalized in repo artifacts and saturated curves trigger deliberate regime jumps.",
+  "applicability_tags": [
+    "compounding",
+    "wrights-law",
+    "s-curve",
+    "learning-curves",
+    "acceleration"
+  ],
+  "aliases": [
+    "compounding/experience-curve",
+    "compounding/foster-s-curve"
+  ],
+  "sources": [
+    "Wright (1936) Factors Affecting the Cost of Airplanes; Foster (1986) Innovation: The Attacker's Advantage"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-13T02:14:24Z",
+      "summary": "OLS log-log regression of effort per verified win against cumulative wins quantifies learning slope b and R^2, while S-curve phase classification separates early foothill noise from superlinear ascent and plateau saturation.",
+      "source": "Wright (1936) Factors Affecting the Cost of Airplanes; Foster (1986) Innovation: The Attacker's Advantage",
+      "commit_sha": "9aa68d9"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-13T02:14:24Z",
+      "approach": "Compare only two short commit windows without longitudinal experience-curve fitting",
+      "reason": "Two-window snapshots conflate single-PR variance with structural acceleration and cannot distinguish early foothill setup from true plateau saturation.",
+      "tested_at_commit": "9aa68d9",
+      "invalidated_when": {
+        "files_changed": [
+          "tools/mallet_cli/meta_compounding.py",
+          "docs/learnings/compounding-and-meta-hillclimbing.md"
+        ],
+        "condition": "Telemetry volume is insufficient (<3 data points) or replaced by Bayesian state-space curve modeling"
+      },
+      "status": "active",
+      "watched_file_hashes": {
+        "tools/mallet_cli/meta_compounding.py": "0006c083b5368618da9e1b07992d6b30af354dd9c2dd03824d9ee2c3648e6c17",
+        "docs/learnings/compounding-and-meta-hillclimbing.md": "b91f992c83127a9bf421eedf2abaf274e0e989b28181cbf4ec89a18fa4048ee1"
+      },
+      "commit_sha": "9aa68d9",
+      "lens": "compounding"
+    }
+  ],
+  "supersedes": null,
+  "linked_issues": [],
+  "created_at": "2026-12-13T02:14:24Z",
+  "updated_at": "2026-12-13T02:14:24Z"
+}
