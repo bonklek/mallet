@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "repo": ".",
+  "updated_at": "2026-12-13T05:13:06Z",
+  "workers": {
+    "scout-1": {
+      "worker_id": "scout-1",
+      "role": "autocritique-scout",
+      "objective_area": "Identify top exploit target via autocritique + scan",
+      "assigned_paths": [],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": 1.0,
+      "last_summary": "Identified autocritique.py 784-LOC monolith",
+      "last_heartbeat_at": "2026-12-13T05:09:46Z",
+      "retired_at": "2026-12-13T05:09:47Z",
+      "retire_reason": "Objective completed: target selected",
+      "registered_at": "2026-12-13T05:08:27Z",
+      "updated_at": "2026-12-13T05:09:47Z"
+    },
+    "impl-1": {
+      "worker_id": "impl-1",
+      "role": "implementer",
+      "objective_area": "Decompose autocritique.py into autocritique_helpers.py (<450 LOC)",
+      "assigned_paths": [
+        "tools/mallet_cli/autocritique.py",
+        "tools/mallet_cli/autocritique_helpers.py"
+      ],
+      "metric_watch": "loc_reduction",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": 515.0,
+      "last_summary": "autocritique.py 784 -> 269 LOC (10/10 tests)",
+      "last_heartbeat_at": "2026-12-13T05:11:48Z",
+      "retired_at": "2026-12-13T05:11:48Z",
+      "retire_reason": "Implementation complete; handing off to verifier-reviewer",
+      "registered_at": "2026-12-13T05:09:47Z",
+      "updated_at": "2026-12-13T05:11:48Z"
+    },
+    "rev-1": {
+      "worker_id": "rev-1",
+      "role": "verifier-reviewer",
+      "objective_area": "Independent diff review, lock check, playbooks & full 52-module verification",
+      "assigned_paths": [
+        "tools/mallet_cli/autocritique.py",
+        "tools/mallet_cli/autocritique_helpers.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": 1.0,
+      "last_summary": "Independent review approved (52/52 modules, 4/4 playbooks, 2/2 locks)",
+      "last_heartbeat_at": "2026-12-13T05:13:06Z",
+      "retired_at": "2026-12-13T05:13:06Z",
+      "retire_reason": "Independent verification approved; ready for PR",
+      "registered_at": "2026-12-13T05:11:48Z",
+      "updated_at": "2026-12-13T05:13:06Z"
+    }
+  }
+}
