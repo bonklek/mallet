@@ -436,6 +436,7 @@ def register_compounding_subparsers(
     )
     p_ros_hb.add_argument("--metric-delta", type=float, default=None, help="Optional signed metric delta.")
     p_ros_hb.add_argument("--summary", default="", help="Compact summary envelope for this heartbeat.")
+    p_ros_hb.add_argument("--artifact-digest", default="", help="Optional artifact SHA-256 digest for auto-enqueued review.")
     add_common_state_args(p_ros_hb)
 
     p_ros_list = roster_sub.add_parser("list", help="List registered workers in the elastic roster.")
@@ -458,6 +459,12 @@ def register_compounding_subparsers(
         choices=("pending", "in_review", "approved", "changes_requested"),
         default=None,
         help="Optional review status filter.",
+    )
+    p_ros_rq.add_argument(
+        "--current-only",
+        action="store_true",
+        default=False,
+        help="Return only the latest non-superseded review per (worker_id, assigned_paths).",
     )
     add_common_state_args(p_ros_rq)
 

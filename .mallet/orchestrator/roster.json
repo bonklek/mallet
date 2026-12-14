@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repo": ".",
-  "updated_at": "2026-12-14T20:49:08Z",
+  "updated_at": "2026-12-14T22:19:38Z",
   "workers": {
     "scout-1": {
       "worker_id": "scout-1",
@@ -1413,6 +1413,90 @@
       "retire_reason": "completed",
       "registered_at": "2026-12-14T20:47:50Z",
       "updated_at": "2026-12-14T20:49:08Z"
+    },
+    "fix-sidecar-run-compare": {
+      "worker_id": "fix-sidecar-run-compare",
+      "role": "compounding-eng",
+      "objective_area": "exploit",
+      "assigned_paths": [
+        "tools/mallet_cli/verifier_lock_check.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-14T22:17:48Z",
+      "retired_at": "2026-12-14T22:17:48Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-14T22:16:10Z",
+      "updated_at": "2026-12-14T22:17:48Z"
+    },
+    "fix-review-campaign-digest": {
+      "worker_id": "fix-review-campaign-digest",
+      "role": "implementer",
+      "objective_area": "exploit",
+      "assigned_paths": [
+        "tools/mallet_cli/orchestrator_reviews.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-14T22:18:00Z",
+      "retired_at": "2026-12-14T22:18:00Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-14T22:16:10Z",
+      "updated_at": "2026-12-14T22:18:00Z"
+    },
+    "fix-readme-flag-parity": {
+      "worker_id": "fix-readme-flag-parity",
+      "role": "implementer",
+      "objective_area": "exploit",
+      "assigned_paths": [
+        "README.md"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-14T22:18:01Z",
+      "retired_at": "2026-12-14T22:18:01Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-14T22:16:10Z",
+      "updated_at": "2026-12-14T22:18:01Z"
+    },
+    "rev-track-b": {
+      "worker_id": "rev-track-b",
+      "role": "verifier-reviewer",
+      "objective_area": "verify",
+      "assigned_paths": [
+        "tools/mallet_cli"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-14T22:19:38Z",
+      "retired_at": "2026-12-14T22:19:38Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-14T22:18:26Z",
+      "updated_at": "2026-12-14T22:19:38Z"
     }
   }
 }

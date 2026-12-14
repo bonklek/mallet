@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "generated_at": "2026-12-14T20:49:08Z",
+  "generated_at": "2026-12-14T22:19:39Z",
   "repo": ".",
-  "file_count": 158,
-  "edge_count": 344,
-  "total_lines": 50723,
+  "file_count": 160,
+  "edge_count": 348,
+  "total_lines": 51790,
   "nodes": {
     "examples/audit-demo/src/__init__.py": {
       "path": "examples/audit-demo/src/__init__.py",
@@ -870,6 +870,31 @@
       ],
       "imports": [
         "tools/mallet_cli/code_golf.py"
+      ],
+      "imported_by": [],
+      "related_tests": []
+    },
+    "tests/test_code_golf_v2.py": {
+      "path": "tests/test_code_golf_v2.py",
+      "language": "python",
+      "is_test": true,
+      "line_count": 215,
+      "classes": [
+        "TestCodeGolfV2"
+      ],
+      "functions": [],
+      "raw_imports": [
+        "__future__",
+        "json",
+        "sys",
+        "tempfile",
+        "unittest",
+        "pathlib",
+        "mallet_cli.code_golf_advanced",
+        "subprocess"
+      ],
+      "imports": [
+        "tools/mallet_cli/code_golf_advanced.py"
       ],
       "imported_by": [],
       "related_tests": []
@@ -1808,7 +1833,7 @@
       "path": "tests/test_orchestrator_reviews.py",
       "language": "python",
       "is_test": true,
-      "line_count": 285,
+      "line_count": 405,
       "classes": [
         "TestOrchestratorReviews"
       ],
@@ -2420,7 +2445,7 @@
       "path": "tests/test_verifier_and_issues.py",
       "language": "python",
       "is_test": true,
-      "line_count": 903,
+      "line_count": 1009,
       "classes": [
         "TestVerifierLock",
         "TestIssueValidator"
@@ -2984,7 +3009,7 @@
       "path": "tools/mallet_cli/cli_compounding.py",
       "language": "python",
       "is_test": false,
-      "line_count": 685,
+      "line_count": 688,
       "classes": [],
       "functions": [
         "_emit",
@@ -3056,7 +3081,7 @@
       "path": "tools/mallet_cli/cli_ops.py",
       "language": "python",
       "is_test": false,
-      "line_count": 420,
+      "line_count": 424,
       "classes": [],
       "functions": [
         "_emit",
@@ -3096,7 +3121,7 @@
       "path": "tools/mallet_cli/cli_parser.py",
       "language": "python",
       "is_test": false,
-      "line_count": 581,
+      "line_count": 588,
       "classes": [],
       "functions": [
         "_add_common_state_args",
@@ -3142,7 +3167,7 @@
       "path": "tools/mallet_cli/cli_parser_compounding.py",
       "language": "python",
       "is_test": false,
-      "line_count": 660,
+      "line_count": 667,
       "classes": [],
       "functions": [
         "register_compounding_subparsers"
@@ -3302,15 +3327,75 @@
         ".code_golf_advanced"
       ],
       "imports": [
+        "tools/mallet_cli/code_golf_advanced.py",
         "tools/mallet_cli/git_audit.py"
       ],
       "imported_by": [
         "tests/test_code_golf.py",
         "tools/mallet_cli/cli_compounding.py",
-        "tools/mallet_cli/cli_parser_compounding.py"
+        "tools/mallet_cli/cli_parser_compounding.py",
+        "tools/mallet_cli/code_golf_advanced.py"
       ],
       "related_tests": [
-        "tests/test_code_golf.py"
+        "tests/test_code_golf.py",
+        "tests/test_code_golf_v2.py"
+      ]
+    },
+    "tools/mallet_cli/code_golf_advanced.py": {
+      "path": "tools/mallet_cli/code_golf_advanced.py",
+      "language": "python",
+      "is_test": false,
+      "line_count": 543,
+      "classes": [
+        "_StructuralGolfTransformer"
+      ],
+      "functions": [
+        "_escape_latin1_literal",
+        "_build_stub",
+        "compress_best_python_wrapper",
+        "_tree_references_doc",
+        "apply_structural_golf_transforms",
+        "_has_dynamic_lookup",
+        "_collect_mangleable_scopes",
+        "_apply_scope_mapping",
+        "optimize_identifiers_for_zlib",
+        "analyze_golf_breakdown",
+        "_archive_path",
+        "_load_archive",
+        "add_golf_archive_entry",
+        "list_golf_archive",
+        "search_golf_archive"
+      ],
+      "raw_imports": [
+        "__future__",
+        "ast",
+        "builtins",
+        "bz2",
+        "io",
+        "json",
+        "keyword",
+        "lzma",
+        "tokenize",
+        "zlib",
+        "collections",
+        "pathlib",
+        "typing",
+        ".",
+        ".git_audit",
+        ".code_golf",
+        "zopfli.zlib"
+      ],
+      "imports": [
+        "tools/mallet_cli/code_golf.py",
+        "tools/mallet_cli/git_audit.py"
+      ],
+      "imported_by": [
+        "tests/test_code_golf_v2.py",
+        "tools/mallet_cli/code_golf.py"
+      ],
+      "related_tests": [
+        "tests/test_code_golf.py",
+        "tests/test_code_golf_v2.py"
       ]
     },
     "tools/mallet_cli/codeowners.py": {
@@ -3726,6 +3811,7 @@
         "tools/mallet_cli/cli_compounding.py",
         "tools/mallet_cli/cli_parser.py",
         "tools/mallet_cli/code_golf.py",
+        "tools/mallet_cli/code_golf_advanced.py",
         "tools/mallet_cli/dashboard.py",
         "tools/mallet_cli/doctor.py",
         "tools/mallet_cli/episodic_memory.py",
@@ -3768,6 +3854,7 @@
         "tests/test_campaign.py",
         "tests/test_cli_readme_parity.py",
         "tests/test_code_golf.py",
+        "tests/test_code_golf_v2.py",
         "tests/test_dashboard.py",
         "tests/test_e2e_lifecycle.py",
         "tests/test_episodic_memory.py",
@@ -4688,7 +4775,7 @@
       "path": "tools/mallet_cli/orchestrator.py",
       "language": "python",
       "is_test": false,
-      "line_count": 683,
+      "line_count": 694,
       "classes": [],
       "functions": [
         "_validate_slug_id",
@@ -4832,7 +4919,7 @@
       "path": "tools/mallet_cli/orchestrator_reviews.py",
       "language": "python",
       "is_test": false,
-      "line_count": 355,
+      "line_count": 384,
       "classes": [],
       "functions": [
         "_reviews_path",
@@ -5465,7 +5552,7 @@
       "path": "tools/mallet_cli/stats_compare.py",
       "language": "python",
       "is_test": false,
-      "line_count": 282,
+      "line_count": 301,
       "classes": [],
       "functions": [
         "_load_samples",
@@ -5638,7 +5725,7 @@
       "path": "tools/mallet_cli/verifier_guard.py",
       "language": "python",
       "is_test": false,
-      "line_count": 397,
+      "line_count": 400,
       "classes": [],
       "functions": [
         "parse_sidecar_specs",

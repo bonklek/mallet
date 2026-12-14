@@ -118,6 +118,7 @@ def dispatch_ops_command(args: argparse.Namespace, state_dir: Path | None = None
                 min_runs=args.min_runs,
                 min_effect_pct=args.min_effect_pct,
                 direction=args.direction,
+                sample_kind=getattr(args, "sample_kind", "repeated_runs"),
             )
             _emit(res, args.format, _render_lock_compare_text)
             return 0 if res["ok"] else 2
@@ -132,6 +133,9 @@ def dispatch_ops_command(args: argparse.Namespace, state_dir: Path | None = None
             }
             if args.verifier_args:
                 run_kwargs["extra_args"] = args.verifier_args
+            raw_sidecars = getattr(args, "sidecars", None)
+            if raw_sidecars:
+                run_kwargs["sidecars"] = parse_sidecar_specs(raw_sidecars)
             res = run_locked_verifier(**run_kwargs)
             _emit(res, args.format, _render_lock_run_text)
             return 0 if res.get("ok") else 2

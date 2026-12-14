@@ -168,6 +168,7 @@ def heartbeat_worker(
     made_progress: bool,
     metric_delta: float | None = None,
     summary: str = "",
+    artifact_digest: str = "",
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Record a worker progress heartbeat and evaluate hysteresis retirement recommendation."""
@@ -182,6 +183,8 @@ def heartbeat_worker(
         clean_delta = None
     if not isinstance(summary, str):
         raise ValueError("summary must be a string.")
+    if not isinstance(artifact_digest, str):
+        raise ValueError("artifact_digest must be a string.")
 
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
@@ -217,7 +220,15 @@ def heartbeat_worker(
         atomic_write_json(_roster_path(resolved_state), roster)
 
     if made_progress and entry.get("role") != "verifier-reviewer":
-        enqueue_review(root, worker_id=clean_id, assigned_paths=list(entry.get("assigned_paths") or []), state_dir=resolved_state)
+        enqueue_review(
+            root,
+            worker_id=clean_id,
+            assigned_paths=list(entry.get("assigned_paths") or []),
+            artifact_digest=artifact_digest.strip(),
+            campaign_id=str(entry.get("campaign_id") or ""),
+            milestone_index=entry["milestone_index"] if "milestone_index" in entry else None,
+            state_dir=resolved_state,
+        )
 
     return entry
 

@@ -280,6 +280,126 @@ class TestOrchestratorReviews(unittest.TestCase):
         self.assertEqual(reloaded["static_verdict"], "safe")
         self.assertEqual(reloaded["execution_receipt"]["row_count"], 42)
 
+    def test_heartbeat_preserves_campaign_milestone_zero_and_digest_across_lifecycle(self) -> None:
+        import subprocess
+
+        mallet_cli = ROOT / "tools" / "mallet.py"
+
+        def _cli(*args: str) -> dict:
+            proc = subprocess.run(
+                [sys.executable, str(mallet_cli), *args, "--repo", str(self.repo), "--state-dir", str(self.state), "--format", "json"],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            return json.loads(proc.stdout)
+
+        for ms_idx, wid, digest in ((0, "impl-m0", "sha256:ms0"), (1, "impl-m1", "sha256:ms1")):
+            _cli(
+                "roster", "register",
+                "--worker-id", wid,
+                "--role", "implementer",
+                "--objective-area", f"Milestone {ms_idx}",
+                "--assigned-path", f"src/m{ms_idx}.py",
+                "--campaign-id", "camp-track-b",
+                "--milestone-index", str(ms_idx),
+            )
+            _cli(
+                "roster", "heartbeat",
+                "--worker-id", wid,
+                "--progress",
+                "--artifact-digest", digest,
+                "--summary", f"Completed milestone {ms_idx}",
+            )
+            _cli("roster", "retire", "--worker-id", wid, "--reason", "done")
+
+            q_doc = _cli("roster", "review-queue", "--status", "pending")
+            matching = [r for r in q_doc["reviews"] if r["worker_id"] == wid]
+            self.assertEqual(len(matching), 1)
+            rev = matching[0]
+            self.assertEqual(rev["campaign_id"], "camp-track-b")
+            self.assertEqual(rev["milestone_index"], ms_idx)
+            self.assertEqual(rev["artifact_digest"], digest)
+
+            claimed = _cli("roster", "review-claim", "--review-id", rev["review_id"], "--reviewer-id", "rev-1")
+            self.assertEqual(claimed["campaign_id"], "camp-track-b")
+            self.assertEqual(claimed["milestone_index"], ms_idx)
+            self.assertEqual(claimed["artifact_digest"], digest)
+
+            approved = _cli(
+                "roster", "review-verdict",
+                "--review-id", rev["review_id"],
+                "--reviewer-id", "rev-1",
+                "--verdict", "approved",
+                "--artifact-digest", digest,
+            )
+            self.assertEqual(approved["campaign_id"], "camp-track-b")
+            self.assertEqual(approved["milestone_index"], ms_idx)
+            self.assertEqual(approved["artifact_digest"], digest)
+
+    def test_supersedes_review_id_and_current_only_filtering_and_pulse_hint(self) -> None:
+        import subprocess
+
+        rev1 = enqueue_review(
+            self.repo,
+            worker_id="alpha",
+            assigned_paths=["src/alpha.py"],
+            artifact_digest="sha256:draft1",
+            campaign_id="camp-sup",
+            milestone_index=0,
+            state_dir=self.state,
+        )
+        self.assertIsNone(rev1["supersedes_review_id"])
+        record_review_verdict(
+            self.repo,
+            rev1["review_id"],
+            "rev-1",
+            "changes_requested",
+            artifact_digest="sha256:draft1",
+            notes="Fix edge case",
+            state_dir=self.state,
+        )
+
+        # Revised draft with new digest supersedes rev1
+        rev2 = enqueue_review(
+            self.repo,
+            worker_id="alpha",
+            assigned_paths=["src/alpha.py"],
+            artifact_digest="sha256:draft2",
+            campaign_id="camp-sup",
+            milestone_index=0,
+            state_dir=self.state,
+        )
+        self.assertEqual(rev2["supersedes_review_id"], rev1["review_id"])
+
+        all_q = list_reviews(self.repo, state_dir=self.state)
+        self.assertEqual(len(all_q["reviews"]), 2)
+
+        cur_q = list_reviews(self.repo, current_only=True, state_dir=self.state)
+        self.assertTrue(cur_q["current_only"])
+        self.assertEqual(len(cur_q["reviews"]), 1)
+        self.assertEqual(cur_q["reviews"][0]["review_id"], rev2["review_id"])
+
+        # CLI --current-only and pulse text hint when pending_reviews > 0
+        mallet_cli = ROOT / "tools" / "mallet.py"
+        cli_q = subprocess.run(
+            [sys.executable, str(mallet_cli), "roster", "review-queue", "--current-only", "--repo", str(self.repo), "--state-dir", str(self.state), "--format", "json"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        cli_doc = json.loads(cli_q.stdout)
+        self.assertEqual(len(cli_doc["reviews"]), 1)
+        self.assertEqual(cli_doc["reviews"][0]["review_id"], rev2["review_id"])
+
+        pulse_txt = subprocess.run(
+            [sys.executable, str(mallet_cli), "pulse", "--repo", str(self.repo), "--state-dir", str(self.state), "--format", "text"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        self.assertIn("mallet roster review-queue", pulse_txt)
+
 
 if __name__ == "__main__":
     unittest.main()
