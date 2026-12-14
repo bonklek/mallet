@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "code-golf/entropy-renaming-and-deflate-sweep",
+  "domain": "code-golf",
+  "slug": "entropy-renaming-and-deflate-sweep",
+  "title": "Entropy-Guided Identifier Renaming and Exhaustive DEFLATE/Wrapper Sweeps",
+  "status": "active",
+  "summary": "After algorithmic compression, optimize compressed byte length directly by assigning local identifiers to high-frequency characters already present in surrounding Python syntax (Huffman/LZ77 clustering), running greedy pairwise swaps against the actual wrapper size, and sweeping zlib strategies, wbits (-9, -15), memLevel (8, 9), quote delimiters, optional Zopfli, and bz2/lzma on large payloads.",
+  "applicability_tags": [
+    "code-golf",
+    "deflate",
+    "zlib",
+    "zopfli",
+    "entropy-renaming",
+    "python"
+  ],
+  "aliases": [
+    "entropy-identifier-renaming",
+    "deflate-strategy-sweep",
+    "zopfli-code-golf"
+  ],
+  "sources": [
+    "NeurIPS 2025 Google Code Golf Championship top-5 team writeups",
+    "Python zlib, bz2, and lzma standard library compression parameters",
+    "Zopfli optimal DEFLATE encoder benchmarks (3-8% denser than zlib level 9)"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-14T12:45:00Z",
+      "summary": "Prioritizing local single-letter names that already cluster with Python syntax characters (i, r, n, e, f, t, o, a, s) and running greedy pairwise swaps against compressed wrapper length reduces Huffman tree overhead and increases LZ77 match length.",
+      "source": "NeurIPS 2025 Google Code Golf Championship"
+    },
+    {
+      "added_at": "2026-12-14T12:45:00Z",
+      "summary": "Sweeping zlib strategies (Z_DEFAULT_STRATEGY, Z_FILTERED, Z_HUFFMAN_ONLY, Z_RLE, Z_FIXED) across wbits (-9, -15), memLevel (8, 9), and quote delimiters (', \", ''', \"\"\") consistently shaves 2-15 additional bytes off raw-DEFLATE wrappers.",
+      "source": "Mallet Code Golf v2 wrapper sweep"
+    },
+    {
+      "added_at": "2026-12-14T12:45:00Z",
+      "summary": "Optional Zopfli yields 3-8% denser DEFLATE streams when installed, while bz2 and lzma can beat zlib on repetitive payloads above ~400 bytes despite slightly larger decompressor stubs.",
+      "source": "Compression crossover benchmarks"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-14T12:45:00Z",
+      "approach": "Assigning arbitrary alphabetical variable names (a, b, c, d, ...) before DEFLATE compression.",
+      "reason": "Alphabetical mangling introduces low-frequency symbols into the Huffman alphabet and breaks LZ77 n-gram matches, worsening compressed byte size compared to frequency-clustered naming.",
+      "tested_at_commit": "HEAD",
+      "invalidated_when": "Only when targeting uncompressed raw bytes where single-letter identity does not affect byte count.",
+      "status": "active",
+      "lens": "code-golf"
+    }
+  ],
+  "created_at": "2026-12-14T12:45:00Z",
+  "updated_at": "2026-12-14T12:45:00Z"
+}
