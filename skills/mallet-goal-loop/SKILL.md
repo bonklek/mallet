@@ -58,17 +58,18 @@ Run an event-driven, continuous loop until `mallet goal check` flips `continue_l
      ```
 2. **Wake on ANY Worker Summary Envelope (Event-Driven Pipelining)**:
    - Require every worker to return a `<= 10`-line Summary Envelope (`status`, `modified_files`, `verify_cmd`, `verify_ok`, `metric_delta`, `blockers`, `next_pointer`).
-   - Record worker progress immediately via `mallet roster heartbeat`:
+   - Record worker progress immediately via `mallet roster heartbeat` (pass `--artifact-digest <sha256>` when submitting a verifiable artifact):
      ```bash
      python3 <mallet>/tools/mallet.py roster heartbeat \
        --worker-id <worker-id> \
        --progress \
        --metric-delta <float> \
        --summary "<one-line outcome>" \
+       --artifact-digest <sha256> \
        --repo <target>
      ```
    - Pass `--no-progress` when a worker stalls or fails verification.
-   - Route completed implementer envelopes immediately to `verifier-reviewer`; refill freed path slots without idling the pipeline.
+   - Route completed implementer envelopes immediately to `verifier-reviewer` via `mallet roster review-queue --current-only`; refill freed path slots without idling the pipeline.
 3. **Enforce Hysteresis Retirement (Prevent Spawn/Kill Thrashing)**:
    - Retire a worker **ONLY** when `cycles_without_progress >= retirement_threshold` (default `3`), its objective completes, or an `s_curve_jump` shifts the active axis:
      ```bash
@@ -79,11 +80,11 @@ Run an event-driven, continuous loop until `mallet goal check` flips `continue_l
      ```
 4. **Advance the Goal Contract and Plan the Next Tick**:
    ```bash
-   python3 <mallet>/tools/mallet.py goal step --check --advance-cycle --max-workers 4 --repo <target> --format json
+   python3 <mallet>/tools/mallet.py goal step --check --advance-cycle --progress --max-workers 4 --repo <target> --format json
    ```
-   - `mallet goal step` (or MCP `mallet_goal_manage` with `action: "step"`) collapses `goal check` + `mallet pulse` into a single bounded control-plane tick (`< 2,500` chars).
+   - `mallet goal step` (using `--max-workers`, while `mallet pulse` uses `--max-active-workers`) collapses `goal check` + `mallet pulse` into one bounded control-plane tick (`< 2,500` chars).
    - Act directly on `decision`: **`stop`** (terminate cleanly on `stop_reason`), **`retire`** (retire stalled `retire_workers`), **`dispatch`** (fill `dispatch_slots`), or **`wait`** (all slots busy).
-   - You can still call `mallet goal check --advance-cycle --progress|--no-progress` and `mallet pulse` separately whenever explicit progress tagging is needed.
+   - Call `mallet goal check --advance-cycle --progress|--no-progress` and `mallet pulse --max-active-workers 4` separately whenever you need explicit `--no-progress` tagging.
 
 ## 4. Verification Gate
 

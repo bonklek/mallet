@@ -72,13 +72,24 @@ def _median_mad_quartiles(samples: list[float]) -> tuple[float, float, float, fl
     return med, mad, q25, q75
 
 
+VALID_SAMPLE_KINDS = ("repeated_runs", "paired_domains")
+_PAIRED_DOMAINS_CAVEAT = (
+    "Distinct domain strata are not i.i.d. repeated runs; "
+    "this comparison does not imply statistical independence across unseen domains."
+)
+
+
 def compare_benchmarks(
     baseline_path: Path,
     candidate_path: Path,
     min_runs: int = 5,
     min_effect_pct: float = 2.0,
     direction: str | None = None,
+    sample_kind: str = "repeated_runs",
 ) -> dict[str, Any]:
+    if sample_kind not in VALID_SAMPLE_KINDS:
+        raise ValueError(f"sample_kind must be one of {VALID_SAMPLE_KINDS}, got {sample_kind!r}")
+    independence_assumed = sample_kind == "repeated_runs"
     if isinstance(min_runs, bool) or not isinstance(min_runs, int) or min_runs < 1:
         raise ValueError(f"min_runs must be an integer >= 1, got {min_runs!r}")
     if (
@@ -103,20 +114,23 @@ def compare_benchmarks(
         raise ValueError(f"Unsupported metric direction: {resolved_dir!r}")
 
     if len(b_samples) < min_runs or len(c_samples) < min_runs:
-        return _attach_hw_compatibility(
-            {
-                "ok": False,
-                "verdict": "INCONCLUSIVE_NOISE",
-                "reason": f"Insufficient runs: baseline={len(b_samples)}, candidate={len(c_samples)}, required>={min_runs}",
-                "direction": resolved_dir,
-                "interleaved": interleaved,
-                "min_runs": min_runs,
-                "min_effect_pct": min_effect_pct,
-                "baseline": {"count": len(b_samples)},
-                "candidate": {"count": len(c_samples)},
-            },
-            hw_compat,
-        )
+        insuff_payload: dict[str, Any] = {
+            "ok": False,
+            "verdict": "INCONCLUSIVE_NOISE",
+            "reason": f"Insufficient runs: baseline={len(b_samples)}, candidate={len(c_samples)}, required>={min_runs}",
+            "direction": resolved_dir,
+            "interleaved": interleaved,
+            "sample_kind": sample_kind,
+            "independence_assumed": independence_assumed,
+            "min_runs": min_runs,
+            "min_effect_pct": min_effect_pct,
+            "baseline": {"count": len(b_samples)},
+            "candidate": {"count": len(c_samples)},
+        }
+        if not independence_assumed:
+            insuff_payload["sample_kind_caveat"] = _PAIRED_DOMAINS_CAVEAT
+            insuff_payload["reason"] = f"{insuff_payload['reason']} [Note: {_PAIRED_DOMAINS_CAVEAT}]"
+        return _attach_hw_compatibility(insuff_payload, hw_compat)
 
     med_b, mad_b, q25_b, q75_b = _median_mad_quartiles(b_samples)
     med_c, mad_c, q25_c, q75_c = _median_mad_quartiles(c_samples)
@@ -152,13 +166,16 @@ def compare_benchmarks(
         effect_pct: float,
         **extra: Any,
     ) -> dict[str, Any]:
+        final_reason = reason if independence_assumed else f"{reason} [Note: {_PAIRED_DOMAINS_CAVEAT}]"
         payload: dict[str, Any] = {
             "ok": ok,
             "verdict": verdict,
-            "reason": reason,
+            "reason": final_reason,
             "method": method,
             "direction": resolved_dir,
             "interleaved": is_interleaved,
+            "sample_kind": sample_kind,
+            "independence_assumed": independence_assumed,
             "min_runs": min_runs,
             "min_effect_pct": min_effect_pct,
             "noise_floor": round(noise_floor, 6),
@@ -166,6 +183,8 @@ def compare_benchmarks(
             "baseline": baseline_stats,
             "candidate": candidate_stats,
         }
+        if not independence_assumed:
+            payload["sample_kind_caveat"] = _PAIRED_DOMAINS_CAVEAT
         payload.update(extra)
         return _attach_hw_compatibility(payload, hw_compat)
 

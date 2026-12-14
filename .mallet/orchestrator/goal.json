@@ -1,8 +1,8 @@
 {
   "version": 1,
   "repo": ".",
-  "goal_id": "goal-code-golf-v2",
-  "objective": "Ship Code Golf v2 from Wave-2 SOTA research: entropy-guided zlib identifier renaming, exhaustive DEFLATE/delimiter/optional-zopfli/bz2/lzma sweep, safe def->lambda & ternary AST transforms with pitfall guards, byte-budget breakdown, cross-task solution archive, and 2 new RemiSpec research entries.",
+  "goal_id": "goal-track-b-field-bugfixes",
+  "objective": "Fix all 5 fresh Dec 13-14 field-reported bugs: (1) --sidecar on verify-lock run preflight+postflight, (2) preserve campaign_id & milestone_index (incl. 0) in auto-enqueued reviews, (3) fix README/skill CLI flag drift + help-driven parity test, (4) add --sample-kind repeated_runs|paired_domains on verify-lock compare, (5) add --artifact-digest on roster heartbeat and supersedes_review_id + --current-only on review-queue.",
   "status": "satisfied",
   "max_cycles": 8,
   "max_stalled_cycles": 3,
@@ -12,27 +12,27 @@
   "stop_reason": "goal_satisfied",
   "success_criteria": [
     {
-      "id": "golf-v2-engine-and-cli",
-      "description": "mallet golf breakdown, archive, --structural, and --optimize-for-zlib pass unit tests with verified execution equivalence",
-      "check_cmd": "python3 -m unittest tests/test_code_golf.py tests/test_code_golf_v2.py",
+      "id": "bug1-bug4-sidecar-run-and-sample-kind",
+      "description": "verify-lock run supports --sidecar preflight+postflight and verify-lock compare supports --sample-kind repeated_runs|paired_domains",
+      "check_cmd": "python3 -m unittest tests/test_verifier_and_issues.py",
       "passed": true,
-      "last_checked_at": "2026-12-14T20:47:36Z",
-      "last_output": "...........\n----------------------------------------------------------------------\nRan 11 tests in 0.291s\n\nOK"
+      "last_checked_at": "2026-12-14T22:18:01Z",
+      "last_output": "..............\n----------------------------------------------------------------------\nRan 14 tests in 5.611s\n\nOK"
     },
     {
-      "id": "golf-v2-demo",
-      "description": "Extended examples/code-golf-demo/run_demo.sh exercises breakdown, structural+entropy zlib minify, and archive crossover",
-      "check_cmd": "bash examples/code-golf-demo/run_demo.sh",
+      "id": "bug2-bug5-review-campaign-and-digest",
+      "description": "auto-enqueued reviews preserve campaign_id & milestone_index (0 and 1), heartbeat accepts --artifact-digest, and review-queue supports supersedes_review_id + --current-only",
+      "check_cmd": "python3 -m unittest tests/test_orchestrator_reviews.py tests/test_orchestrator.py tests/test_orchestrator_step.py",
       "passed": true,
-      "last_checked_at": "2026-12-14T20:47:36Z",
-      "last_output": "==> Part A: Readable Python solution -> AST minify + scope-aware --mangle + test oracle\nOK: baseline mallet golf score -> 626 bytes\nOK: Part A minify --mangle -> 626B -> 149B (saved_bytes=477)\nOK: mallet golf compare -> saved_bytes=477\n==> Part B: Repetitive lookup-table script (>300 bytes) -> --try"
+      "last_checked_at": "2026-12-14T22:18:01Z",
+      "last_output": "..................\n----------------------------------------------------------------------\nRan 18 tests in 5.004s\n\nOK"
     },
     {
-      "id": "golf-v2-research-and-docs",
-      "description": "5 code-golf research entries valid, docs/skill/README updated, CLI parity & 0 prose/visual issues",
-      "check_cmd": "python3 -m unittest tests/test_schemas.py tests/test_cli_readme_parity.py tests/test_docs_and_cli_parity.py && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md examples/README.md --fail-on-issues && python3 templates/lenses/readme_visual_oracle.py README.md docs/architecture.md docs/walkthrough.md docs/config-reference.md --min-visuals 1 --fail-on-issues",
+      "id": "bug3-readme-flag-parity-and-docs",
+      "description": "README/skill CLI flags match live --help via test_readme_flag_parity.py and 0 prose/visual issues",
+      "check_cmd": "python3 -m unittest tests/test_readme_flag_parity.py tests/test_cli_readme_parity.py tests/test_docs_and_cli_parity.py && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md --fail-on-issues && python3 templates/lenses/readme_visual_oracle.py README.md docs/architecture.md docs/walkthrough.md docs/config-reference.md --min-visuals 1 --fail-on-issues",
       "passed": true,
-      "last_checked_at": "2026-12-14T20:47:36Z",
+      "last_checked_at": "2026-12-14T22:18:01Z",
       "last_output": "README.md: sentences=71 mean_words=12.1 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\nAGENTS.md: sentences=45 mean_words=9.69 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\ndocs/architecture.md: sentences=72 mean_words=17.42 over_limit=0 hedges=0 ambiguous_modals=0 unbal"
     },
     {
@@ -40,12 +40,12 @@
       "description": "5/5 playbooks PASS (incl. <=700 LOC cap) and 3/3 strict verifier locks PASS",
       "check_cmd": "python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo .",
       "passed": true,
-      "last_checked_at": "2026-12-14T20:47:36Z",
-      "last_output": "Mallet Playbook Verify [PASS]: 5/5 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.051s)\n  - [OK] cli-loc-cap-guard (rc=0, 0.054s)\n  - [OK] home-path-leak-guard (rc=0, 0.0952s)\n  - [OK] py311-fstring-guard (rc=0, 0.6559s)\n  - [OK] readme-visual-guard (rc=0, 0.0328s)\nOK: checked 3 verifier lock(s"
+      "last_checked_at": "2026-12-14T22:18:01Z",
+      "last_output": "Mallet Playbook Verify [PASS]: 5/5 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.0622s)\n  - [OK] cli-loc-cap-guard (rc=0, 0.0667s)\n  - [OK] home-path-leak-guard (rc=0, 0.0928s)\n  - [OK] py311-fstring-guard (rc=0, 0.7247s)\n  - [OK] readme-visual-guard (rc=0, 0.0391s)\nOK: checked 3 verifier lock"
     }
   ],
-  "created_at": "2026-12-14T20:43:53Z",
-  "updated_at": "2026-12-14T20:47:36Z",
+  "created_at": "2026-12-14T22:16:10Z",
+  "updated_at": "2026-12-14T22:18:01Z",
   "closed_at": null,
   "close_reason": null
 }

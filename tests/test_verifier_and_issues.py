@@ -456,6 +456,112 @@ class TestVerifierLock(unittest.TestCase):
             self.assertEqual(cli_unmapped.returncode, 2)
             self.assertIn("[sidecar_unmapped] sidecar:cli-oracle", cli_unmapped.stdout)
 
+    def test_verify_lock_run_sidecar_intact_preflight_and_postflight_mutation(self) -> None:
+        with tempfile.TemporaryDirectory() as ext_tmp:
+            ext_file = Path(ext_tmp) / "sidecar_data.txt"
+            ext_file.write_text("baseline-sidecar\n", encoding="utf-8")
+
+            created = json.loads(
+                run_mallet(
+                    "verify-lock", "create", "--run-id", "sidecar-run-1", "bench/verifier.sh",
+                    "--sidecar", f"ext-data={ext_file}",
+                    "--repo", str(self.repo), "--format", "json",
+                ).stdout
+            )
+            lockfile = Path(created["lockfile_abs"])
+
+            # 1. Intact sidecar -> verify-lock run succeeds
+            ok_run = run_mallet(
+                "verify-lock", "run", str(lockfile),
+                "--sidecar", f"ext-data={ext_file}",
+                "--command", f"{sys.executable} -c \"print('ok')\"",
+                "--repo", str(self.repo), "--format", "json",
+            )
+            self.assertEqual(ok_run.returncode, 0)
+            ok_data = json.loads(ok_run.stdout)
+            self.assertTrue(ok_data["ok"])
+            self.assertTrue(ok_data["pre_check"]["ok"])
+            self.assertTrue(ok_data["post_check"]["ok"])
+
+            # 2. Unmapped sidecar -> fails preflight before running command
+            unmapped_run = run_mallet(
+                "verify-lock", "run", str(lockfile),
+                "--command", f"{sys.executable} -c \"print('should-not-run')\"",
+                "--repo", str(self.repo), "--format", "json", check=False,
+            )
+            self.assertEqual(unmapped_run.returncode, 2)
+            unmapped_data = json.loads(unmapped_run.stdout)
+            self.assertFalse(unmapped_data["ok"])
+            self.assertIsNone(unmapped_data["exit_code"])
+            self.assertEqual(unmapped_data["pre_check"]["violations"][0]["reason"], "sidecar_unmapped")
+
+            # 3. Modified sidecar before run -> fails preflight
+            ext_file.write_text("tampered-before-run\n", encoding="utf-8")
+            mod_run = run_mallet(
+                "verify-lock", "run", str(lockfile),
+                "--sidecar", f"ext-data={ext_file}",
+                "--command", f"{sys.executable} -c \"print('should-not-run')\"",
+                "--repo", str(self.repo), "--format", "json", check=False,
+            )
+            self.assertEqual(mod_run.returncode, 2)
+            mod_data = json.loads(mod_run.stdout)
+            self.assertIsNone(mod_data["exit_code"])
+            self.assertEqual(mod_data["pre_check"]["violations"][0]["reason"], "sidecar_modified")
+
+            # 4. Mid-run mutation of sidecar -> passes preflight, fails postflight
+            ext_file.write_text("baseline-sidecar\n", encoding="utf-8")
+            mutate_cmd = (
+                f"{sys.executable} -c "
+                f"\"from pathlib import Path; Path({str(ext_file)!r}).write_text('mutated-mid-run')\""
+            )
+            post_run = run_mallet(
+                "verify-lock", "run", str(lockfile),
+                "--sidecar", f"ext-data={ext_file}",
+                "--command", mutate_cmd,
+                "--repo", str(self.repo), "--format", "json", check=False,
+            )
+            self.assertEqual(post_run.returncode, 2)
+            post_data = json.loads(post_run.stdout)
+            self.assertFalse(post_data["ok"])
+            self.assertTrue(post_data["pre_check"]["ok"])
+            self.assertFalse(post_data["post_check"]["ok"])
+            self.assertEqual(post_data["post_check"]["violations"][0]["reason"], "sidecar_modified")
+
+    def test_verify_lock_compare_sample_kind_repeated_runs_and_paired_domains(self) -> None:
+        base_f = self.repo / "base_sk.json"
+        cand_f = self.repo / "cand_sk.json"
+        base_f.write_text(
+            json.dumps({"direction": "minimize", "interleaved": True, "samples": [100.0, 102.0, 98.0, 101.0, 99.0]}),
+            encoding="utf-8",
+        )
+        cand_f.write_text(
+            json.dumps({"direction": "minimize", "interleaved": True, "samples": [80.0, 82.0, 78.0, 81.0, 79.0]}),
+            encoding="utf-8",
+        )
+
+        # Default repeated_runs: independence_assumed=True, no caveat
+        rep_proc = run_mallet(
+            "verify-lock", "compare", "--baseline", str(base_f), "--candidate", str(cand_f),
+            "--format", "json",
+        )
+        self.assertEqual(rep_proc.returncode, 0)
+        rep_data = json.loads(rep_proc.stdout)
+        self.assertEqual(rep_data["sample_kind"], "repeated_runs")
+        self.assertTrue(rep_data["independence_assumed"])
+        self.assertNotIn("sample_kind_caveat", rep_data)
+
+        # paired_domains: independence_assumed=False, explicit caveat in payload & reason
+        dom_proc = run_mallet(
+            "verify-lock", "compare", "--baseline", str(base_f), "--candidate", str(cand_f),
+            "--sample-kind", "paired_domains", "--format", "json",
+        )
+        self.assertEqual(dom_proc.returncode, 0)
+        dom_data = json.loads(dom_proc.stdout)
+        self.assertEqual(dom_data["sample_kind"], "paired_domains")
+        self.assertFalse(dom_data["independence_assumed"])
+        self.assertIn("i.i.d.", dom_data["sample_kind_caveat"])
+        self.assertIn("unseen domains", dom_data["reason"])
+
 
 class TestIssueValidator(unittest.TestCase):
     def setUp(self) -> None:

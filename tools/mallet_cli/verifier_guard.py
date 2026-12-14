@@ -277,6 +277,7 @@ def run_locked_verifier(
     timeout: int = 300,
     allow_missing_baseline: bool = False,
     extra_args: list[str] | None = None,
+    sidecars: dict[str, Path] | None = None,
 ) -> dict[str, Any]:
     """Atomically gate verifier execution with pre-check, bounded run, and post-check."""
     if timeout < 1:
@@ -327,6 +328,7 @@ def run_locked_verifier(
         lock_path,
         repo=repo,
         allow_missing_baseline=allow_missing_baseline,
+        sidecars=sidecars,
     )
     if not pre_check["ok"]:
         return _runner_failure(
@@ -366,6 +368,7 @@ def run_locked_verifier(
         lock_path,
         repo=repo,
         allow_missing_baseline=allow_missing_baseline,
+        sidecars=sidecars,
     )
     ok = (
         bool(pre_check["ok"])
