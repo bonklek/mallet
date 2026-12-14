@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "generated_at": "2026-12-14T18:40:18Z",
+  "generated_at": "2026-12-14T20:49:08Z",
   "repo": ".",
-  "file_count": 156,
-  "edge_count": 340,
-  "total_lines": 49876,
+  "file_count": 158,
+  "edge_count": 344,
+  "total_lines": 50723,
   "nodes": {
     "examples/audit-demo/src/__init__.py": {
       "path": "examples/audit-demo/src/__init__.py",
@@ -846,6 +846,30 @@
       ],
       "imports": [
         "tools/mallet_cli/cli.py"
+      ],
+      "imported_by": [],
+      "related_tests": []
+    },
+    "tests/test_code_golf.py": {
+      "path": "tests/test_code_golf.py",
+      "language": "python",
+      "is_test": true,
+      "line_count": 171,
+      "classes": [
+        "TestCodeGolf"
+      ],
+      "functions": [],
+      "raw_imports": [
+        "__future__",
+        "json",
+        "sys",
+        "tempfile",
+        "unittest",
+        "pathlib",
+        "mallet_cli.code_golf"
+      ],
+      "imports": [
+        "tools/mallet_cli/code_golf.py"
       ],
       "imported_by": [],
       "related_tests": []
@@ -3000,6 +3024,7 @@
       "imports": [
         "tools/mallet_cli/ambition_policy.py",
         "tools/mallet_cli/cli_renderers.py",
+        "tools/mallet_cli/code_golf.py",
         "tools/mallet_cli/dashboard.py",
         "tools/mallet_cli/episodic_memory.py",
         "tools/mallet_cli/evolve.py",
@@ -3131,6 +3156,7 @@
         ".code_golf"
       ],
       "imports": [
+        "tools/mallet_cli/code_golf.py",
         "tools/mallet_cli/greenfield.py"
       ],
       "imported_by": [
@@ -3233,6 +3259,58 @@
       ],
       "related_tests": [
         "tests/test_verifier_and_issues.py"
+      ]
+    },
+    "tools/mallet_cli/code_golf.py": {
+      "path": "tools/mallet_cli/code_golf.py",
+      "language": "python",
+      "is_test": false,
+      "line_count": 676,
+      "classes": [
+        "_StripAndFold"
+      ],
+      "functions": [
+        "_portable_path",
+        "_build_zlib_wrapper",
+        "_run_golf_test",
+        "score_golf_file",
+        "_strip_docstring",
+        "_short_name_pool",
+        "_mangle_function_locals",
+        "_compact_python_text",
+        "minify_python_source",
+        "minify_golf_file",
+        "compare_golf_files",
+        "get_golf_idioms",
+        "register_golf_subparser",
+        "_split_csv_list",
+        "handle_golf_command"
+      ],
+      "raw_imports": [
+        "__future__",
+        "ast",
+        "builtins",
+        "io",
+        "json",
+        "keyword",
+        "subprocess",
+        "tokenize",
+        "zlib",
+        "pathlib",
+        "typing",
+        ".git_audit",
+        ".code_golf_advanced"
+      ],
+      "imports": [
+        "tools/mallet_cli/git_audit.py"
+      ],
+      "imported_by": [
+        "tests/test_code_golf.py",
+        "tools/mallet_cli/cli_compounding.py",
+        "tools/mallet_cli/cli_parser_compounding.py"
+      ],
+      "related_tests": [
+        "tests/test_code_golf.py"
       ]
     },
     "tools/mallet_cli/codeowners.py": {
@@ -3647,6 +3725,7 @@
         "tools/mallet_cli/cli.py",
         "tools/mallet_cli/cli_compounding.py",
         "tools/mallet_cli/cli_parser.py",
+        "tools/mallet_cli/code_golf.py",
         "tools/mallet_cli/dashboard.py",
         "tools/mallet_cli/doctor.py",
         "tools/mallet_cli/episodic_memory.py",
@@ -3688,6 +3767,7 @@
         "tests/test_benchmark_harness.py",
         "tests/test_campaign.py",
         "tests/test_cli_readme_parity.py",
+        "tests/test_code_golf.py",
         "tests/test_dashboard.py",
         "tests/test_e2e_lifecycle.py",
         "tests/test_episodic_memory.py",

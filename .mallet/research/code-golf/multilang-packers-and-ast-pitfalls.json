@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "id": "code-golf/multilang-packers-and-ast-pitfalls",
+  "domain": "code-golf",
+  "slug": "multilang-packers-and-ast-pitfalls",
+  "title": "Multi-Language Packers (RegPack/Roadroller), UTF-16 Char-vs-Byte Trap, and Python AST Minifier Pitfalls",
+  "status": "active",
+  "summary": "Match the packer to language and payload size (JavaScript RegPack ~39B stub under 4 KB vs Roadroller at 4-13 KB+), avoid Python UTF-16 u16 packing in UTF-8 byte-scored contests, and enforce four mandatory Python AST minifier safety guards (eval/locals dynamic lookup scopes, __doc__ preservation, builtin shadowing, and mandatory newlines).",
+  "applicability_tags": [
+    "code-golf",
+    "javascript",
+    "regpack",
+    "roadroller",
+    "python",
+    "ast-safety"
+  ],
+  "aliases": [
+    "js-packers-regpack-roadroller",
+    "python-u16-byte-trap",
+    "ast-minifier-pitfalls"
+  ],
+  "sources": [
+    "js13kGames & DWitter JavaScript packer benchmarks (RegPack, Roadroller)",
+    "Python UTF-16 vs UTF-8 code.golf scoring post-mortems",
+    "Python AST scoping and runtime reflection semantics"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-14T12:45:00Z",
+      "summary": "JavaScript RegPack uses a ~39-byte decoder stub (for(i of chars)with(_.split(i))_=join(pop())) that excels below 4 KB, whereas Roadroller uses an arithmetic-coded context-mixing model that wins in the 4-13 KB+ regime.",
+      "source": "js13kGames packer benchmarks"
+    },
+    {
+      "added_at": "2026-12-14T12:45:00Z",
+      "summary": "Python UTF-16 u16 encoding packs two ASCII bytes into one Unicode character, which helps character-scored contests but expands UTF-8 byte length by ~50% because BMP characters require 3 UTF-8 bytes.",
+      "source": "code.golf UTF-8 byte vs character scoring analyses"
+    },
+    {
+      "added_at": "2026-12-14T12:45:00Z",
+      "summary": "Safe Python AST minifiers must guard four failure modes: skipping mangling in functions calling eval/exec/locals/globals/vars, preserving docstrings when __doc__ is referenced, never shadowing referenced builtins, and preserving mandatory newlines after compound statements.",
+      "source": "Mallet Code Golf v2 AST safety invariants"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-14T12:45:00Z",
+      "approach": "Encoding Python source with UTF-16 (u16) pairs (`exec(bytes('...','u16')[2:])`) in UTF-8 byte-scored contests.",
+      "reason": "Each UTF-16 code unit maps to 3 UTF-8 bytes, increasing UTF-8 byte count by roughly 50% even though character count drops by half.",
+      "tested_at_commit": "HEAD",
+      "invalidated_when": "Only when the contest scores Unicode code points (chars) rather than UTF-8 bytes.",
+      "status": "active",
+      "lens": "code-golf"
+    },
+    {
+      "added_at": "2026-12-14T12:45:00Z",
+      "approach": "Mangling local variable names inside functions that invoke `eval`, `exec`, `locals`, `globals`, or `vars`, or stripping docstrings when `__doc__` is read at runtime.",
+      "reason": "Dynamic name lookup and runtime `__doc__` introspection fail silently or raise `NameError` / wrong output after naive AST minification.",
+      "tested_at_commit": "HEAD",
+      "invalidated_when": "Never; AST minifiers must skip dynamic-lookup scopes and retain `__doc__` whenever referenced.",
+      "status": "active",
+      "lens": "code-golf"
+    }
+  ],
+  "created_at": "2026-12-14T12:45:00Z",
+  "updated_at": "2026-12-14T12:45:00Z"
+}

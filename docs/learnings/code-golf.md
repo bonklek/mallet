@@ -21,22 +21,29 @@ Separating correctness, algorithmic compression, and syntax minification prevent
 2. **Premature Syntax Compression**: Golfing syntax during Stage 1 hides subtle edge-case bugs and makes algorithmic refactoring harder. Build a clean, passing reference implementation first.
 3. **Local Algorithmic Minima**: Local character shaving cannot turn an `O(N)` simulation into a closed-form formula. Use island branches (`mallet experiment record --island <name>`) to explore orthogonal algorithms and Minimum Description Length (MDL) representations.
 
-## Deterministic AST Minification vs. Raw-DEFLATE
+## Deterministic AST Minification, Entropy Renaming & Exhaustive Compression
+
+Profile where bytes go before optimizing with `mallet golf breakdown <file>`: it buckets bytes across `imports`, `whitespace_indent`, `comments`, `identifiers`, `literals`, and `operators_syntax`, and recommends `zlib_compression`, `ast_and_mangle`, or `algorithmic_rewrite`.
 
 Run deterministic transforms only after algorithmic search plateaus:
 
-- **AST Minification (`mallet golf minify --mangle`)**: Strips docstrings, type annotations, comments, and redundant whitespace. Folds safe constant expressions (`60 * 60 * 24` -> `86400`) and applies scope-aware single-letter local renaming while preserving entrypoints (`--keep-names`), builtins, attributes, and keyword arguments.
-- **Raw-DEFLATE Compression (`--try-zlib`)**: Uses `#coding:L1` with `zlib.decompress(bytes(...,'L1'),-9)` to skip base64 expansion and zlib headers. Raw-DEFLATE typically breaks even around 200+ bytes of repetitive source. `mallet golf minify` selects `zlib_raw_deflate` only when wrapped bytes strictly beat `ast_minified` bytes.
-- **Safe Candidate Verification**: Passing `--test-cmd` evaluates the minified or compressed candidate in an isolated copy before overwriting any file.
+- **Structural & AST Minification (`mallet golf minify --structural --mangle`)**: Strips docstrings, type annotations, comments, and redundant whitespace. Folds safe constant expressions (`60 * 60 * 24` -> `86400`), converts single-statement `def` to `lambda`, and collapses simple `if/else` assignments into ternaries.
+- **Entropy-Guided Identifier Renaming (`--optimize-for-zlib`)**: Arbitrary alphabetical mangling hurts DEFLATE ratios. Instead, Mallet prioritizes single-letter names clustering with surrounding Python syntax (`i, r, n, e, f, t, o, a, s`) and runs greedy pairwise swaps against compressed wrapper size.
+- **Exhaustive Wrapper Sweep (`--try-zlib`)**: Sweeps `zlib` strategies (`Z_DEFAULT_STRATEGY`, `Z_FILTERED`, `Z_HUFFMAN_ONLY`, `Z_RLE`, `Z_FIXED`) across `wbits` (`-9`, `-15`), `memLevel` (`8`, `9`), and optimal quote delimiters (`'`, `"`, `'''`, `"""`). Auto-detects optional `zopfli` (3–8% denser) and tests `bz2`/`lzma` above 400 bytes, selecting compression only when wrapped bytes strictly beat raw bytes.
+- **4 Mandatory AST Safety Guards**: Mallet skips mangling in functions calling `eval`, `exec`, `locals`, `globals`, or `vars`. It retains docstrings if `__doc__` is referenced, preserves referenced builtins, keeps mandatory newlines, and verifies `--test-cmd` before overwriting any file.
 
-## Correctness-Before-Bytes & Anti-Gaming
+## Multi-Language Packers, Cross-Task Archive & Anti-Gaming
 
 - **Locked Oracle First**: Lock the test harness with `mallet verify-lock create` before editing the target solution. Any candidate that fails `--test-cmd` is disqualified immediately (`ok: false`, `disqualified_reason: "test_failed"`).
 - **Hidden Boundary Cases**: Include randomized and edge-case tests inside the locked verifier to block hardcoded output tables.
-- **High-Leverage Idioms**: Query `mallet golf idioms --lang <lang>` for curated byte-saving patterns. Examples include Python `-~x`, `~-x`, `:=`, `open(0)`, JavaScript `!0`, `+s`, and Rust FD-0 stdin reads.
+- **JavaScript Packers & UTF-16 Trap**: For JavaScript, RegPack (`~39B` stub) wins below 4 KB while Roadroller wins at 4–13 KB+. Never use Python UTF-16 `u16` packing in UTF-8 byte-scored contests because BMP characters expand to 3 UTF-8 bytes.
+- **Cross-Task Solution Archive (`mallet golf archive`)**: Persist winning snippets under `<state_dir>/golf/archive.json` via `mallet golf archive add|list|search` for cross-task idiom crossover.
+- **High-Leverage Idioms**: Query `mallet golf idioms --lang <lang>` for curated byte-saving patterns. Examples include Python `-~x`, `~-x`, `:=`, `open(0)`, `zip(*g)`, JavaScript `!0`, `+s`, and Rust FD-0 stdin reads.
 
 ## Research Provenance
 
 - `.mallet/research/code-golf/two-phase-and-mdl-search.json`
 - `.mallet/research/code-golf/compression-and-ast-minification.json`
 - `.mallet/research/code-golf/anti-gaming-and-language-idioms.json`
+- `.mallet/research/code-golf/entropy-renaming-and-deflate-sweep.json`
+- `.mallet/research/code-golf/multilang-packers-and-ast-pitfalls.json`

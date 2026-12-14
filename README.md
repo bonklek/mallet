@@ -28,6 +28,8 @@ python3 <mallet>/tools/mallet.py record-audit --lens bug-audit --files src/foo.p
 Point your agent or swarm at [`AGENTS.md`](AGENTS.md) to start with [`skills/mallet-goal-loop/SKILL.md`](skills/mallet-goal-loop/SKILL.md) (thin-orchestrator backbone), [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md), and [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md).
 
 > **Zero-Pollution Mode (`--state-dir`)**: Pass `--state-dir PATH` (or set `MALLET_STATE_DIR=PATH`) to keep target `git status --porcelain` completely clean. Out-of-tree audits emit portable `Mallet-Audited-Manifest: state://audits/<run-id>.json` trailers with zero local home paths in git history.
+>
+> **Reporting Friction & Feature Requests (Privacy-Safe)**: Report Mallet bugs or friction on `bonklek/mallet` via `gh issue create --repo bonklek/mallet --label bug|enhancement`. Redact private repo names, proprietary code, internal URLs, user data, local `$HOME` paths, tokens, and emails into minimal synthetic repros first.
 
 ## Documentation Compass (Diátaxis)
 
@@ -219,9 +221,13 @@ python3 <mallet>/tools/mallet.py plan generate [--lens LENS] [--paths P...] [--a
 python3 <mallet>/tools/mallet.py plan publish --plan-id ID [--tracker auto|github|linear|papertiger|jira|local-json|custom] [--dry-run|--apply] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py plan list [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py golf score <file> [--test-cmd CMD] [--max-bytes N] [--repo PATH] [--format text|json]
-python3 <mallet>/tools/mallet.py golf minify <file> [--output PATH] [--in-place] [--mangle] [--keep-names N...] [--try-zlib] [--test-cmd CMD] [--repo PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py golf minify <file> [--output PATH] [--in-place] [--structural] [--mangle] [--keep-names N...] [--optimize-for-zlib] [--try-zlib] [--test-cmd CMD] [--repo PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py golf compare --baseline PATH --candidate PATH [--test-cmd CMD] [--repo PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py golf idioms [--lang all|python|javascript|rust|universal] [--format text|json]
+python3 <mallet>/tools/mallet.py golf breakdown <file> [--format text|json]
+python3 <mallet>/tools/mallet.py golf archive add --task-id ID --file PATH [--language python] [--tags T...] [--idioms I...] [--strategy S] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py golf archive list [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py golf archive search [--query Q] [--language L] [--tag T] [--idiom I] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py issue list [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue create --lens <lens> --title <text> --scope <file...> --evidence <text> --acceptance <text> --verify-cmd <cmd> [--priority P0|P1|P2] [--impact-tier breakthrough|major|incremental] [--blast-radius repo|subsystem|file] [--expected-reward TEXT] [--campaign-id ID] [--min-impact breakthrough|major|incremental] [--evidence-type TYPE] [--out-of-scope TEXT] [--ignore-budget] [--output PATH] [--format json|markdown] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue validate <issue-file> [--min-impact breakthrough|major|incremental] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]

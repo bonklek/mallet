@@ -151,4 +151,112 @@ assert len(idioms) >= 3, f"Expected >= 3 Python golf idioms, got {data}"
 print(f"OK: Part C mallet golf idioms -> {len(idioms)} Python idiom(s) returned")
 PYEOF
 
+echo "==> Part D: mallet golf breakdown (structural byte budget & recommended lever)"
+BREAKDOWN_JSON="$(python3 "$MALLET_CLI" golf breakdown "$SRC_A" --format json)"
+python3 - "$BREAKDOWN_JSON" <<'PYEOF'
+import json, sys
+data = json.loads(sys.argv[1])
+buckets = data.get("buckets")
+lever = data.get("recommended_lever")
+assert isinstance(buckets, dict) and len(buckets) >= 1, f"Expected non-empty buckets, got {data}"
+assert isinstance(lever, str) and lever.strip(), f"Expected non-empty recommended_lever, got {data}"
+print(f"OK: Part D mallet golf breakdown -> {len(buckets)} bucket(s), recommended_lever={lever!r}")
+PYEOF
+
+echo "==> Part E: mallet golf minify --structural --optimize-for-zlib --try-zlib"
+SRC_E="$TMP_ROOT/struct_opt.py"
+MIN_E="$TMP_ROOT/struct_opt_min.py"
+TEST_E="$TMP_ROOT/test_struct_opt.py"
+
+cat <<'PYEOF' > "$SRC_E"
+def transform_grid_values(grid_rows):
+    output_rows = []
+    for row_index in range(len(grid_rows)):
+        current_row = grid_rows[row_index]
+        doubled_row = []
+        for col_index in range(len(current_row)):
+            cell_value = current_row[col_index]
+            if cell_value > 0:
+                doubled_row.append(cell_value * 2 + 1)
+            else:
+                doubled_row.append(0)
+        output_rows.append(doubled_row)
+    return output_rows
+
+
+if __name__ == "__main__":
+    print(transform_grid_values([[1, 0, 2], [3, -1, 4]]))
+PYEOF
+
+cat <<'PYEOF' > "$TEST_E"
+import subprocess
+import sys
+
+out = subprocess.check_output([sys.executable, sys.argv[1]], text=True).strip()
+expected = "[[3, 0, 5], [7, 0, 9]]"
+assert out == expected, f"Expected {expected!r}, got {out!r}"
+print("OK: Part E structural+zlib minified script passed oracle")
+PYEOF
+
+MIN_E_JSON="$(python3 "$MALLET_CLI" golf minify "$SRC_E" \
+  --structural \
+  --optimize-for-zlib \
+  --try-zlib \
+  --output "$MIN_E" \
+  --test-cmd "python3 $TEST_E $MIN_E" \
+  --format json)"
+
+python3 - "$MIN_E_JSON" <<'PYEOF'
+import json, sys
+data = json.loads(sys.argv[1])
+assert data.get("ok") is True, f"Expected ok=True from Part E minify, got {data}"
+assert data.get("saved_bytes", 0) > 0, f"Expected saved_bytes > 0 in Part E, got {data}"
+print(
+    f"OK: Part E --structural --optimize-for-zlib --try-zlib -> "
+    f"strategy={data.get('strategy')}, {data.get('original_bytes')}B -> {data.get('minified_bytes')}B "
+    f"(saved {data['saved_bytes']}B)"
+)
+PYEOF
+
+echo "==> Part F: mallet golf archive add|list|search (isolated --state-dir, zero home-path leaks)"
+GOLF_STATE="$TMP_ROOT/golf-state"
+mkdir -p "$GOLF_STATE"
+
+ADD_JSON="$(python3 "$MALLET_CLI" golf archive add \
+  --task-id demo-grid-01 \
+  --file "$MIN_A" \
+  --language python \
+  --tags grid,transform \
+  --idioms comprehension \
+  --strategy ast-mangle \
+  --repo "$TMP_ROOT" \
+  --state-dir "$GOLF_STATE" \
+  --format json)"
+
+python3 - "$ADD_JSON" "$GOLF_STATE" <<'PYEOF'
+import json, os, sys
+from pathlib import Path
+data = json.loads(sys.argv[1])
+state_dir = Path(sys.argv[2])
+home = os.path.expanduser("~")
+for p in state_dir.rglob("*.json*"):
+    raw = p.read_text(encoding="utf-8")
+    assert home not in raw, f"Home path leaked into archive file {p}"
+print(f"OK: Part F archive add -> task_id={data.get('task_id', 'demo-grid-01')}, zero home-path leaks")
+PYEOF
+
+LIST_JSON="$(python3 "$MALLET_CLI" golf archive list --repo "$TMP_ROOT" --state-dir "$GOLF_STATE" --format json)"
+SEARCH_JSON="$(python3 "$MALLET_CLI" golf archive search --query grid --language python --repo "$TMP_ROOT" --state-dir "$GOLF_STATE" --format json)"
+
+python3 - "$LIST_JSON" "$SEARCH_JSON" <<'PYEOF'
+import json, sys
+listed = json.loads(sys.argv[1])
+searched = json.loads(sys.argv[2])
+list_entries = listed.get("entries", listed.get("items", []))
+search_entries = searched.get("entries", searched.get("matches", searched.get("results", [])))
+assert len(list_entries) >= 1, f"Expected >= 1 archived entry in list, got {listed}"
+assert len(search_entries) >= 1, f"Expected >= 1 search hit for 'grid', got {searched}"
+print(f"OK: Part F archive list ({len(list_entries)}) & search ({len(search_entries)} hit(s))")
+PYEOF
+
 echo "OK: code-golf-demo completed cleanly."
