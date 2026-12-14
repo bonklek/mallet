@@ -1,51 +1,51 @@
 {
   "version": 1,
   "repo": ".",
-  "goal_id": "goal-best-in-class-code-golf",
-  "objective": "Ship best-in-class Code Golf capabilities by default in Mallet: reusable prior-art research in .mallet/research/code-golf/, docs/learnings/code-golf.md, skills/mallet-code-golf/SKILL.md, zero-dep AST+mangle+raw-DEFLATE 'mallet golf' CLI engine, 'code-golf' Goal Template, and 15th parallel CI sandbox demo.",
+  "goal_id": "goal-code-golf-v2",
+  "objective": "Ship Code Golf v2 from Wave-2 SOTA research: entropy-guided zlib identifier renaming, exhaustive DEFLATE/delimiter/optional-zopfli/bz2/lzma sweep, safe def->lambda & ternary AST transforms with pitfall guards, byte-budget breakdown, cross-task solution archive, and 2 new RemiSpec research entries.",
   "status": "satisfied",
   "max_cycles": 8,
   "max_stalled_cycles": 3,
-  "cycles_completed": 2,
+  "cycles_completed": 1,
   "stalled_cycles": 0,
   "continue_loop": false,
   "stop_reason": "goal_satisfied",
   "success_criteria": [
     {
-      "id": "code-golf-engine-and-cli",
-      "description": "mallet golf score|minify|compare|idioms passes unit tests with exact byte counting, scope-aware mangling, and verifier-gated zlib breakeven",
-      "check_cmd": "python3 tools/mallet.py golf idioms --lang python --format json >/dev/null && python3 -m unittest tests/test_code_golf.py",
+      "id": "golf-v2-engine-and-cli",
+      "description": "mallet golf breakdown, archive, --structural, and --optimize-for-zlib pass unit tests with verified execution equivalence",
+      "check_cmd": "python3 -m unittest tests/test_code_golf.py tests/test_code_golf_v2.py",
       "passed": true,
-      "last_checked_at": "2026-12-14T18:38:22Z",
-      "last_output": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.287s\n\nOK"
+      "last_checked_at": "2026-12-14T20:47:36Z",
+      "last_output": "...........\n----------------------------------------------------------------------\nRan 11 tests in 0.291s\n\nOK"
     },
     {
-      "id": "code-golf-template-and-demo",
-      "description": "6th built-in 'code-golf' Goal Template and 15th parallel CI sandbox demo pass",
-      "check_cmd": "python3 -m unittest tests/test_orchestrator_templates.py && bash examples/code-golf-demo/run_demo.sh && bash examples/orchestrator-goal-loop-demo/run_demo.sh",
+      "id": "golf-v2-demo",
+      "description": "Extended examples/code-golf-demo/run_demo.sh exercises breakdown, structural+entropy zlib minify, and archive crossover",
+      "check_cmd": "bash examples/code-golf-demo/run_demo.sh",
       "passed": true,
-      "last_checked_at": "2026-12-14T18:38:22Z",
+      "last_checked_at": "2026-12-14T20:47:36Z",
       "last_output": "==> Part A: Readable Python solution -> AST minify + scope-aware --mangle + test oracle\nOK: baseline mallet golf score -> 626 bytes\nOK: Part A minify --mangle -> 626B -> 149B (saved_bytes=477)\nOK: mallet golf compare -> saved_bytes=477\n==> Part B: Repetitive lookup-table script (>300 bytes) -> --try"
     },
     {
-      "id": "code-golf-research-skill-and-docs",
-      "description": "3 code-golf research entries, docs/learnings/code-golf.md, skills/mallet-code-golf/SKILL.md, AGENTS/README parity & 0 prose/visual issues",
+      "id": "golf-v2-research-and-docs",
+      "description": "5 code-golf research entries valid, docs/skill/README updated, CLI parity & 0 prose/visual issues",
       "check_cmd": "python3 -m unittest tests/test_schemas.py tests/test_cli_readme_parity.py tests/test_docs_and_cli_parity.py && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md examples/README.md --fail-on-issues && python3 templates/lenses/readme_visual_oracle.py README.md docs/architecture.md docs/walkthrough.md docs/config-reference.md --min-visuals 1 --fail-on-issues",
       "passed": true,
-      "last_checked_at": "2026-12-14T18:38:22Z",
-      "last_output": "README.md: sentences=69 mean_words=11.81 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\nAGENTS.md: sentences=42 mean_words=9.12 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\ndocs/architecture.md: sentences=72 mean_words=17.42 over_limit=0 hedges=0 ambiguous_modals=0 unba"
+      "last_checked_at": "2026-12-14T20:47:36Z",
+      "last_output": "README.md: sentences=71 mean_words=12.1 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\nAGENTS.md: sentences=45 mean_words=9.69 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\ndocs/architecture.md: sentences=72 mean_words=17.42 over_limit=0 hedges=0 ambiguous_modals=0 unbal"
     },
     {
       "id": "playbooks-and-strict-locks",
       "description": "5/5 playbooks PASS (incl. <=700 LOC cap) and 3/3 strict verifier locks PASS",
       "check_cmd": "python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo .",
       "passed": true,
-      "last_checked_at": "2026-12-14T18:38:22Z",
-      "last_output": "Mallet Playbook Verify [PASS]: 5/5 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.0707s)\n  - [OK] cli-loc-cap-guard (rc=0, 0.0747s)\n  - [OK] home-path-leak-guard (rc=0, 0.1154s)\n  - [OK] py311-fstring-guard (rc=0, 0.7726s)\n  - [OK] readme-visual-guard (rc=0, 0.0418s)\nOK: checked 3 verifier lock"
+      "last_checked_at": "2026-12-14T20:47:36Z",
+      "last_output": "Mallet Playbook Verify [PASS]: 5/5 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.051s)\n  - [OK] cli-loc-cap-guard (rc=0, 0.054s)\n  - [OK] home-path-leak-guard (rc=0, 0.0952s)\n  - [OK] py311-fstring-guard (rc=0, 0.6559s)\n  - [OK] readme-visual-guard (rc=0, 0.0328s)\nOK: checked 3 verifier lock(s"
     }
   ],
-  "created_at": "2026-12-14T18:33:35Z",
-  "updated_at": "2026-12-14T18:38:22Z",
+  "created_at": "2026-12-14T20:43:53Z",
+  "updated_at": "2026-12-14T20:47:36Z",
   "closed_at": null,
   "close_reason": null
 }

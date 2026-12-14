@@ -1,7 +1,8 @@
 {
   "version": 1,
-  "entry_count": 21,
+  "entry_count": 23,
   "aliases": {
+    "ast-minifier-pitfalls": "code-golf/multilang-packers-and-ast-pitfalls",
     "ci-perf/lpt-test-sharding": "ci-perf/parallel-test-critical-path",
     "code-golf-anti-gaming": "code-golf/anti-gaming-and-language-idioms",
     "code-golf-idioms": "code-golf/anti-gaming-and-language-idioms",
@@ -21,8 +22,10 @@
     "concurrency/issue-claim-locks": "concurrency/cross-tmpdir-issue-locks",
     "correctness-before-bytes": "code-golf/anti-gaming-and-language-idioms",
     "critique/anchored-rubrics": "exemplars/rubric-anchored-self-refine",
+    "deflate-strategy-sweep": "code-golf/entropy-renaming-and-deflate-sweep",
     "discovery/negative-space": "greenfield/negative-space-vs-autocritique",
     "docs/four-quadrant-taxonomy": "exemplars/diataxis-and-devex-docs",
+    "entropy-identifier-renaming": "code-golf/entropy-renaming-and-deflate-sweep",
     "exemplars/diataxis": "exemplars/diataxis-and-devex-docs",
     "exemplars/domain-catalog": "exemplars/cross-domain-engineering-exemplars",
     "exemplars/dual-coding": "exemplars/visual-first-pedagogy-and-dual-coding",
@@ -30,6 +33,7 @@
     "exemplars/self-refine": "exemplars/rubric-anchored-self-refine",
     "exemplars/visual-pedagogy": "exemplars/visual-first-pedagogy-and-dual-coding",
     "greenfield/explore-vs-exploit": "greenfield/negative-space-vs-autocritique",
+    "js-packers-regpack-roadroller": "code-golf/multilang-packers-and-ast-pitfalls",
     "mdl-code-golf": "code-golf/two-phase-and-mdl-search",
     "multiplayer/lease-mutex": "concurrency/cross-tmpdir-issue-locks",
     "oracles/anti-goodhart-prose": "oracles/meaning-preserving-prose-gates",
@@ -41,12 +45,14 @@
     "orchestration/worker-hysteresis": "orchestration/elastic-worker-hysteresis-and-marginal-utility",
     "prose-audit/meaning-preservation": "oracles/meaning-preserving-prose-gates",
     "python-ast-minifier": "code-golf/compression-and-ast-minification",
+    "python-u16-byte-trap": "code-golf/multilang-packers-and-ast-pitfalls",
     "security/empty-lock-contract": "security/verifier-lock-confinement",
     "security/lock-symlink-escape": "security/verifier-lock-confinement",
     "testing/monolith-split": "ci-perf/parallel-test-critical-path",
     "token-vs-byte-trap": "code-golf/two-phase-and-mdl-search",
     "two-phase-code-golf": "code-golf/two-phase-and-mdl-search",
-    "zlib-raw-deflate-wrapper": "code-golf/compression-and-ast-minification"
+    "zlib-raw-deflate-wrapper": "code-golf/compression-and-ast-minification",
+    "zopfli-code-golf": "code-golf/entropy-renaming-and-deflate-sweep"
   },
   "entries": [
     {
@@ -111,6 +117,50 @@
       "dead_ends_count": 2,
       "path": "code-golf/compression-and-ast-minification.json",
       "updated_at": "2026-12-14T10:35:00Z"
+    },
+    {
+      "id": "code-golf/entropy-renaming-and-deflate-sweep",
+      "title": "Entropy-Guided Identifier Renaming and Exhaustive DEFLATE/Wrapper Sweeps",
+      "status": "active",
+      "aliases": [
+        "deflate-strategy-sweep",
+        "entropy-identifier-renaming",
+        "zopfli-code-golf"
+      ],
+      "applicability_tags": [
+        "code-golf",
+        "deflate",
+        "entropy-renaming",
+        "python",
+        "zlib",
+        "zopfli"
+      ],
+      "evidence_count": 3,
+      "dead_ends_count": 1,
+      "path": "code-golf/entropy-renaming-and-deflate-sweep.json",
+      "updated_at": "2026-12-14T12:45:00Z"
+    },
+    {
+      "id": "code-golf/multilang-packers-and-ast-pitfalls",
+      "title": "Multi-Language Packers (RegPack/Roadroller), UTF-16 Char-vs-Byte Trap, and Python AST Minifier Pitfalls",
+      "status": "active",
+      "aliases": [
+        "ast-minifier-pitfalls",
+        "js-packers-regpack-roadroller",
+        "python-u16-byte-trap"
+      ],
+      "applicability_tags": [
+        "ast-safety",
+        "code-golf",
+        "javascript",
+        "python",
+        "regpack",
+        "roadroller"
+      ],
+      "evidence_count": 3,
+      "dead_ends_count": 2,
+      "path": "code-golf/multilang-packers-and-ast-pitfalls.json",
+      "updated_at": "2026-12-14T12:45:00Z"
     },
     {
       "id": "code-golf/two-phase-and-mdl-search",

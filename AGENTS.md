@@ -10,6 +10,7 @@ Use this file as a **routing table**. Do not load every skill or doc upfront; re
 4. **Always emit provenance**: Run `record-audit` and include the `Mallet-*` git trailers on every completed audit/PR commit ([`docs/audit-provenance.md`](docs/audit-provenance.md)).
 5. **Respect the 3-tier plateau escalation**: When progress stalls: (1) Prior-Art Research (`mallet-prior-art`) → (2) Island Branch (isolated structural hypothesis) → (3) Stop & Log Dead Ends.
 6. **Zero-Pollution Mode (`--state-dir`)**: In repos that disallow `.mallet/` in-tree, pass `--state-dir PATH` (or set `MALLET_STATE_DIR=PATH`) to every `mallet.py` command. Point it to a sibling dir or orphan branch `mallet-state` worktree so target `git status --porcelain` stays clean.
+7. **Reporting Friction & Feature Requests (Privacy-Safe)**: Report Mallet bugs, friction, or feature requests on `bonklek/mallet` via `gh issue create --repo bonklek/mallet --label bug|enhancement`. Strictly redact before filing: NEVER include private repo names, proprietary code, internal URLs, user data, local `$HOME` paths, tokens, or emails. Always sanitize into minimal synthetic reproduction steps.
 
 ## Route by Goal
 

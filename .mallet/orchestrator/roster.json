@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repo": ".",
-  "updated_at": "2026-12-14T18:40:18Z",
+  "updated_at": "2026-12-14T20:49:08Z",
   "workers": {
     "scout-1": {
       "worker_id": "scout-1",
@@ -1266,6 +1266,153 @@
       "retire_reason": "completed",
       "registered_at": "2026-12-14T18:38:39Z",
       "updated_at": "2026-12-14T18:40:18Z"
+    },
+    "impl-golf-v2-engine": {
+      "worker_id": "impl-golf-v2-engine",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "tools/mallet_cli/code_golf_advanced.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-14T20:46:19Z",
+      "retired_at": "2026-12-14T20:46:19Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-14T20:43:53Z",
+      "updated_at": "2026-12-14T20:46:19Z"
+    },
+    "impl-golf-v2-cli": {
+      "worker_id": "impl-golf-v2-cli",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "tools/mallet_cli/code_golf.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-14T20:46:19Z",
+      "retired_at": "2026-12-14T20:46:19Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-14T20:43:53Z",
+      "updated_at": "2026-12-14T20:46:19Z"
+    },
+    "impl-golf-v2-research": {
+      "worker_id": "impl-golf-v2-research",
+      "role": "researcher",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "docs/learnings/code-golf.md"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-14T20:46:03Z",
+      "retired_at": "2026-12-14T20:46:03Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-14T20:43:53Z",
+      "updated_at": "2026-12-14T20:46:03Z"
+    },
+    "impl-golf-v2-demo": {
+      "worker_id": "impl-golf-v2-demo",
+      "role": "compounding-eng",
+      "objective_area": "compound",
+      "assigned_paths": [
+        "examples/code-golf-demo/run_demo.sh"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-14T20:47:02Z",
+      "retired_at": "2026-12-14T20:47:02Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-14T20:43:53Z",
+      "updated_at": "2026-12-14T20:47:02Z"
+    },
+    "impl-friction-reporting-rule": {
+      "worker_id": "impl-friction-reporting-rule",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "AGENTS.md"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-14T20:47:02Z",
+      "retired_at": "2026-12-14T20:47:02Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-14T20:46:03Z",
+      "updated_at": "2026-12-14T20:47:02Z"
+    },
+    "fix-latin1-decode": {
+      "worker_id": "fix-latin1-decode",
+      "role": "implementer",
+      "objective_area": "exploit",
+      "assigned_paths": [
+        "tools/mallet_cli/code_golf.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-14T20:47:36Z",
+      "retired_at": "2026-12-14T20:47:36Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-14T20:47:02Z",
+      "updated_at": "2026-12-14T20:47:36Z"
+    },
+    "rev-golf-v2": {
+      "worker_id": "rev-golf-v2",
+      "role": "verifier-reviewer",
+      "objective_area": "verify",
+      "assigned_paths": [
+        "tools/mallet_cli/code_golf_advanced.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-14T20:49:08Z",
+      "retired_at": "2026-12-14T20:49:08Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-14T20:47:50Z",
+      "updated_at": "2026-12-14T20:49:08Z"
     }
   }
 }

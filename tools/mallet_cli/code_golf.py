@@ -300,23 +300,51 @@ def minify_python_source(
     mangle: bool = False,
     keep_names: Optional[set[str]] = None,
     try_zlib: bool = False,
+    structural: bool = False,
+    optimize_for_zlib: bool = False,
 ) -> dict[str, Any]:
-    """AST-minify Python source with optional local mangling and raw-DEFLATE wrapper selection."""
+    """AST-minify Python source with optional structural transforms, mangling, and best wrapper."""
+    from .code_golf_advanced import (
+        apply_structural_golf_transforms,
+        compress_best_python_wrapper,
+        optimize_identifiers_for_zlib,
+    )
+
     orig_bytes = source.encode("utf-8")
     tree = ast.parse(source)
-    tree = _StripAndFold().visit(tree)  # type: ignore[assignment]
-    ast.fix_missing_locations(tree)
+    uses_doc = any(
+        (isinstance(n, ast.Name) and n.id == "__doc__")
+        or (isinstance(n, ast.Attribute) and n.attr == "__doc__")
+        for n in ast.walk(tree)
+    )
+    if not uses_doc:
+        tree = _StripAndFold().visit(tree)  # type: ignore[assignment]
+        ast.fix_missing_locations(tree)
 
-    if mangle:
+    if mangle and not optimize_for_zlib:
         _mangle_function_locals(tree, set(keep_names or set()))
 
-    compacted = _compact_python_text(ast.unparse(tree))
+    unparsed = ast.unparse(tree)
+    if structural:
+        unparsed = apply_structural_golf_transforms(unparsed)
+
+    compacted = _compact_python_text(unparsed)
+    best_comp = compress_best_python_wrapper(compacted.encode("utf-8"))
+    if optimize_for_zlib:
+        opt_res = optimize_identifiers_for_zlib(compacted, keep_names=set(keep_names or set()))
+        opt_src = _compact_python_text(opt_res["source"])
+        opt_comp = compress_best_python_wrapper(opt_src.encode("utf-8"))
+        if opt_comp["byte_len"] <= best_comp["byte_len"]:
+            compacted = opt_src
+            best_comp = opt_comp
+
     min_bytes = compacted.encode("utf-8")
-    zlib_bytes = _build_zlib_wrapper(min_bytes)
+    zlib_bytes: bytes = best_comp["wrapped_bytes"]
+    comp_method = str(best_comp.get("method") or "zlib_raw_deflate")
 
     if try_zlib and len(zlib_bytes) < len(min_bytes):
         chosen = zlib_bytes
-        strategy = "zlib_raw_deflate"
+        strategy = "zlib_raw_deflate" if comp_method.startswith(("zlib", "zopfli")) else comp_method
     else:
         chosen = min_bytes
         strategy = "ast_minified"
@@ -330,6 +358,7 @@ def minify_python_source(
         "saved_bytes": saved,
         "saved_pct": saved_pct,
         "strategy": strategy,
+        "compression_method": comp_method,
         "zlib_wrapped_bytes": len(zlib_bytes),
     }
 
@@ -341,6 +370,8 @@ def minify_golf_file(
     mangle: bool = False,
     keep_names: Optional[list[str]] = None,
     try_zlib: bool = False,
+    structural: bool = False,
+    optimize_for_zlib: bool = False,
     test_cmd: str = "",
     repo: Optional[Path] = None,
 ) -> dict[str, Any]:
@@ -352,7 +383,14 @@ def minify_golf_file(
         raise FileNotFoundError(f"Golf target file not found: {path}")
 
     orig_bytes = src_abs.read_bytes()
-    min_res = minify_python_source(orig_bytes.decode("utf-8"), mangle=mangle, keep_names=set(keep_names or []), try_zlib=try_zlib)
+    min_res = minify_python_source(
+        orig_bytes.decode("utf-8"),
+        mangle=mangle,
+        keep_names=set(keep_names or []),
+        try_zlib=try_zlib,
+        structural=structural,
+        optimize_for_zlib=optimize_for_zlib,
+    )
     cand_bytes: bytes = min_res["source_bytes"]
     dest_abs: Optional[Path] = None
     if output_path is not None:
@@ -432,11 +470,18 @@ _IDIOMS: dict[str, list[dict[str, str]]] = {
         {"idiom": ":= (walrus)", "instead_of": "separate assignment", "saves": "2-6B", "note": "Inline bind inside comprehensions/loops."},
         {"idiom": "#coding:L1\\nimport zlib;exec(zlib.decompress(bytes('...','L1'),-9))", "instead_of": "raw repetitive tables", "saves": "20-60% on >200B", "note": "Raw DEFLATE wbits=-9 skips 6-byte zlib header/checksum."},
         {"idiom": "[a,b][cond]", "instead_of": "b if cond else a", "saves": "4-6B", "note": "Branchless boolean indexing."},
+        {"idiom": "zip(*g)", "instead_of": "nested transpose loops", "saves": "20-40B", "note": "Transposes 2D grids/matrices in 7 bytes."},
+        {"idiom": "re.sub(p,lambda m:...,s)", "instead_of": "manual token scan", "saves": "15-40B", "note": "Callable replacement handles stateful/computed substitutions."},
+        {"idiom": "exec(\"step;\"*N)", "instead_of": "for _ in range(N):", "saves": "4-10B", "note": "Unrolls fixed-count loops and pairs well with zlib."},
+        {"idiom": "f=lambda x:(t:=...)", "instead_of": "def f(x): t=...; return ...", "saves": "8-14B", "note": "Walrus-bound lambda eliminates def/return overhead."},
+        {"idiom": "AVOID u16 char-golf trap", "instead_of": "bytes(...,'u16') in byte contests", "saves": "avoids 1.5x UTF-8 bloat", "note": "UTF-16 packing shrinks char count but expands UTF-8 bytes."},
     ],
     "javascript": [
         {"idiom": "!0 / !1", "instead_of": "true / false", "saves": "2-3B", "note": "Boolean literals via unary NOT."},
         {"idiom": "+s / ~~x", "instead_of": "Number(s) / Math.trunc(x)", "saves": "6-10B", "note": "Fast numeric coercion & 32-bit truncation."},
         {"idiom": "['No','Yes'][+v]", "instead_of": "v?'Yes':'No'", "saves": "1-3B", "note": "Compact indexed selection."},
+        {"idiom": "RegPack (~39B stub)", "instead_of": "raw repetitive JS <4KB", "saves": "20-45%", "note": "for(i of chars)with(_.split(i))_=join(pop()) dictionary unpacker."},
+        {"idiom": "Roadroller", "instead_of": "RegPack on 4-13KB+ JS", "saves": "10-25% over RegPack", "note": "Context-mixing entropy packer for larger JS demos."},
     ],
     "rust": [
         {"idiom": "std::fs::read_to_string('/dev/stdin')", "instead_of": "io::stdin().read_to_string", "saves": "15B+", "note": "One-liner FD-0 stdin read on POSIX."},
@@ -479,7 +524,9 @@ def register_golf_subparser(subparsers: Any) -> None:
     p_mn.add_argument("--in-place", action="store_true", help="Overwrite target file in place (restored on test failure).")
     p_mn.add_argument("--mangle", action="store_true", help="Scope-aware single-letter local variable mangling.")
     p_mn.add_argument("--keep", action="append", default=[], help="Symbol name to preserve during mangling (repeatable).")
-    p_mn.add_argument("--try-zlib", action="store_true", help="Use #coding:L1 raw-DEFLATE wrapper if smaller than raw.")
+    p_mn.add_argument("--try-zlib", action="store_true", help="Use best compressed wrapper (zlib/zopfli/bz2/lzma) if smaller.")
+    p_mn.add_argument("--structural", action="store_true", help="Apply structural golf transforms (def->lambda, if/else->ternary).")
+    p_mn.add_argument("--optimize-for-zlib", action="store_true", help="Entropy-guided identifier renaming for DEFLATE compression.")
     p_mn.add_argument("--test-cmd", default="", help="Verify candidate passes this command before keeping output.")
     p_mn.add_argument("--repo", type=Path, default=None)
     p_mn.add_argument("--format", choices=("text", "json"), default="text")
@@ -495,11 +542,54 @@ def register_golf_subparser(subparsers: Any) -> None:
     p_id.add_argument("--lang", choices=("all", "python", "javascript", "rust", "universal"), default="all")
     p_id.add_argument("--format", choices=("text", "json"), default="text")
 
+    p_bk = gsub.add_parser("breakdown", help="Tokenize a Python file into exact byte buckets and byte-ladder leverage.")
+    p_bk.add_argument("file", nargs="?", type=Path, default=None, help="Target Python file path.")
+    p_bk.add_argument("--file", dest="file_opt", type=Path, default=None, help="Target Python file path (flag form).")
+    p_bk.add_argument("--repo", type=Path, default=None)
+    p_bk.add_argument("--format", choices=("text", "json"), default="text")
+
+    p_ar = gsub.add_parser("archive", help="Manage cross-task code-golf snippet archive (<state-dir>/golf/archive.json).")
+    asub = p_ar.add_subparsers(dest="archive_cmd", required=True)
+
+    p_aa = asub.add_parser("add", help="Add or update a best-byte solution snippet in the archive.")
+    p_aa.add_argument("--task-id", required=True, help="Unique task identifier.")
+    p_aa.add_argument("--file", type=Path, required=True, help="Solution file to archive.")
+    p_aa.add_argument("--language", default="python", help="Solution language (default: python).")
+    p_aa.add_argument("--tags", action="append", default=[], help="Comma-separated or repeatable tags.")
+    p_aa.add_argument("--idioms", action="append", default=[], help="Comma-separated or repeatable idioms.")
+    p_aa.add_argument("--strategy", default="manual", help="Golfing strategy label (default: manual).")
+    p_aa.add_argument("--repo", type=Path, default=None)
+    p_aa.add_argument("--state-dir", type=Path, default=None)
+    p_aa.add_argument("--format", choices=("text", "json"), default="text")
+
+    p_al = asub.add_parser("list", help="List archived code-golf snippets.")
+    p_al.add_argument("--repo", type=Path, default=None)
+    p_al.add_argument("--state-dir", type=Path, default=None)
+    p_al.add_argument("--format", choices=("text", "json"), default="text")
+
+    p_as = asub.add_parser("search", help="Search archived code-golf snippets by query, language, tag, or idiom.")
+    p_as.add_argument("--query", default="", help="Free-text query.")
+    p_as.add_argument("--language", default="", help="Filter by language.")
+    p_as.add_argument("--tag", default="", help="Filter by tag.")
+    p_as.add_argument("--idiom", default="", help="Filter by idiom.")
+    p_as.add_argument("--repo", type=Path, default=None)
+    p_as.add_argument("--state-dir", type=Path, default=None)
+    p_as.add_argument("--format", choices=("text", "json"), default="text")
+
+
+def _split_csv_list(raw: list[str] | None) -> list[str]:
+    out: list[str] = []
+    for item in raw or []:
+        for part in str(item).split(","):
+            if part.strip():
+                out.append(part.strip())
+    return list(dict.fromkeys(out))
+
 
 def handle_golf_command(args: Any, repo: Optional[Path] = None, state_dir: Optional[Path] = None) -> int:
     """Execute a `mallet golf` CLI subcommand and return exit code."""
-    _ = state_dir
     use_repo = getattr(args, "repo", None) or repo
+    use_state = getattr(args, "state_dir", None) or state_dir
     fmt = getattr(args, "format", "text")
 
     if args.golf_cmd == "score":
@@ -517,7 +607,11 @@ def handle_golf_command(args: Any, repo: Optional[Path] = None, state_dir: Optio
         target = args.file_opt or args.file
         if target is None:
             raise ValueError("Specify a target Python file path (positional or --file).")
-        res = minify_golf_file(target, output_path=args.output, in_place=args.in_place, mangle=args.mangle, keep_names=args.keep, try_zlib=args.try_zlib, test_cmd=args.test_cmd, repo=use_repo)
+        res = minify_golf_file(
+            target, output_path=args.output, in_place=args.in_place, mangle=args.mangle,
+            keep_names=args.keep, try_zlib=args.try_zlib, structural=args.structural,
+            optimize_for_zlib=args.optimize_for_zlib, test_cmd=args.test_cmd, repo=use_repo,
+        )
         if fmt == "json":
             print(json.dumps(res, indent=2))
         else:
@@ -537,5 +631,46 @@ def handle_golf_command(args: Any, repo: Optional[Path] = None, state_dir: Optio
                 print(f"[{lang_name}]")
                 for it in items:
                     print(f"  - {it['idiom']} (vs {it['instead_of']}, saves {it['saves']}): {it['note']}")
+        return 0
+    if args.golf_cmd == "breakdown":
+        from .code_golf_advanced import analyze_golf_breakdown
+
+        target = args.file_opt or args.file
+        if target is None:
+            raise ValueError("Specify a target Python file path (positional or --file).")
+        root = resolve_repo_root(use_repo, require_git=False) if use_repo is not None else Path.cwd().resolve()
+        target_abs = target.resolve() if target.is_absolute() else (root / target).resolve()
+        res = analyze_golf_breakdown(target_abs)
+        if fmt == "json":
+            print(json.dumps(res, indent=2))
+        else:
+            b = res.get("buckets") or {}
+            print(f"Golf Breakdown: lever={res.get('recommended_lever')} | buckets={b}")
+        return 0
+    if args.golf_cmd == "archive":
+        from .code_golf_advanced import add_golf_archive_entry, list_golf_archive, search_golf_archive
+
+        root = resolve_repo_root(use_repo, require_git=False) if use_repo is not None else Path.cwd().resolve()
+        if args.archive_cmd == "add":
+            fpath = args.file.resolve() if args.file.is_absolute() else (root / args.file).resolve()
+            raw = fpath.read_bytes()
+            try:
+                snippet_text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                snippet_text = raw.decode("latin-1")
+            res = add_golf_archive_entry(
+                root, task_id=args.task_id, language=args.language,
+                snippet=snippet_text, byte_count=len(raw),
+                tags=_split_csv_list(args.tags), idioms=_split_csv_list(args.idioms),
+                strategy=args.strategy, state_dir=use_state,
+            )
+            print(json.dumps(res, indent=2) if fmt == "json" else f"Archived {args.task_id} ({len(raw)}B, lang={args.language})")
+            return 0
+        if args.archive_cmd == "list":
+            res = list_golf_archive(root, state_dir=use_state)
+            print(json.dumps(res, indent=2) if fmt == "json" else f"Golf Archive: {len(res.get('entries') or [])} entry(ies)")
+            return 0
+        res = search_golf_archive(root, query=args.query, language=args.language, tag=args.tag, idiom=args.idiom, state_dir=use_state)
+        print(json.dumps(res, indent=2) if fmt == "json" else f"Golf Archive Search: {len(res.get('entries') or res.get('matches') or [])} match(es)")
         return 0
     raise ValueError(f"Unsupported golf subcommand: {args.golf_cmd!r}")
