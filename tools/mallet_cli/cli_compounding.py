@@ -677,4 +677,9 @@ def dispatch_compounding_command(
 
         return handle_plan_cli(args, sd, _emit)
 
+    if args.command == "golf":
+        from .code_golf import handle_golf_command
+
+        return handle_golf_command(args, getattr(args, "repo", None), sd)
+
     return None

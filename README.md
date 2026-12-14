@@ -79,7 +79,7 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 - **Native MCP Server (26 Tools)**: [`integrations/mcp/README.md`](integrations/mcp/README.md) exposes 26 planning, discovery, compounding, resource-matching, kickoff, dashboard, goal-contract, and verification tools over stdio JSON-RPC 2.0 via `mallet-mcp`.
 - **Runnable Examples**: [`examples/README.md`](examples/README.md) ships zero-dependency sandboxes including `audit-demo`, `metric-grind-demo`, [`formal-verify-demo`](examples/formal-verify-demo/README.md), [`math-proof-demo`](examples/math-proof-demo/README.md), [`multiplayer-swarm-demo`](examples/multiplayer-swarm-demo/README.md), and [`security-and-mutation-demo`](examples/security-and-mutation-demo/README.md).
 
-## Skill Catalog (31 Skills)
+## Skill Catalog (32 Skills)
 
 ### Orchestration, Exploration & Meta-Compounding Skills (8)
 - [`skills/mallet-goal-loop/SKILL.md`](skills/mallet-goal-loop/SKILL.md) — Core thin-orchestrator backbone (`mallet pulse`, elastic worker rosters with hysteresis, strict 10-line Summary Envelopes, and review separation).
@@ -91,7 +91,7 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 - [`skills/mallet-ticket-planner/SKILL.md`](skills/mallet-ticket-planner/SKILL.md) — Pure-planning, zero-execution ticket generator (`mallet plan`) publishing deduplicated tickets to GitHub, Linear, PaperTiger, Jira, `local-json`, or a custom CLI.
 - [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md) — Dual-Mode Issues ↔ PRs coordination protocol for swarms.
 
-### 23 Improvement & Explainer Lenses
+### 24 Improvement & Explainer Lenses
 
 | Lens | Archetype | Skill | Primary Verification Gate |
 |---|---|---|---|
@@ -118,6 +118,7 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 | `readme-explainer` | Hybrid | [`skills/mallet-readme-explainer/SKILL.md`](skills/mallet-readme-explainer/SKILL.md) | Visual hero + 3-minute quickstart + Diátaxis compass + zero oracle issues |
 | `visual-explainer` | Hybrid | [`skills/mallet-visual-explainer/SKILL.md`](skills/mallet-visual-explainer/SKILL.md) | Visual-first diagram before formalism + Dual Coding + rubric anchors |
 | `loc-reduction` | Hybrid | [`skills/mallet-loc-reduction/SKILL.md`](skills/mallet-loc-reduction/SKILL.md) | Locked test suite + net LOC/duplication drop with zero dropped tests |
+| `code-golf` | Continuous | [`skills/mallet-code-golf/SKILL.md`](skills/mallet-code-golf/SKILL.md) | Locked test oracle + strict UTF-8 byte reduction via `mallet golf score` |
 
 ## CLI Reference (`tools/mallet.py`)
 
@@ -217,6 +218,10 @@ python3 <mallet>/tools/mallet.py plan detect [--repo PATH] [--state-dir PATH] [-
 python3 <mallet>/tools/mallet.py plan generate [--lens LENS] [--paths P...] [--ambition TIER] [--max-tickets N] [--tracker auto|github|linear|papertiger|jira|local-json|custom] [--snapshot head|worktree] [--repo PATH] [--state-dir PATH] [--format text|json|markdown]
 python3 <mallet>/tools/mallet.py plan publish --plan-id ID [--tracker auto|github|linear|papertiger|jira|local-json|custom] [--dry-run|--apply] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py plan list [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py golf score <file> [--test-cmd CMD] [--max-bytes N] [--repo PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py golf minify <file> [--output PATH] [--in-place] [--mangle] [--keep-names N...] [--try-zlib] [--test-cmd CMD] [--repo PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py golf compare --baseline PATH --candidate PATH [--test-cmd CMD] [--repo PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py golf idioms [--lang all|python|javascript|rust|universal] [--format text|json]
 python3 <mallet>/tools/mallet.py issue list [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue create --lens <lens> --title <text> --scope <file...> --evidence <text> --acceptance <text> --verify-cmd <cmd> [--priority P0|P1|P2] [--impact-tier breakthrough|major|incremental] [--blast-radius repo|subsystem|file] [--expected-reward TEXT] [--campaign-id ID] [--min-impact breakthrough|major|incremental] [--evidence-type TYPE] [--out-of-scope TEXT] [--ignore-budget] [--output PATH] [--format json|markdown] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py issue validate <issue-file> [--min-impact breakthrough|major|incremental] [--forge-json PATH] [--prs-json PATH] [--repo PATH] [--state-dir PATH]
@@ -253,4 +258,5 @@ python3 <mallet>/tools/mallet.py issue release <issue-file> --worker <id> [--pr-
   - [`prose-and-loc-hillclimbing.md`](docs/learnings/prose-and-loc-hillclimbing.md)
   - [`exemplar-driven-critique.md`](docs/learnings/exemplar-driven-critique.md)
   - [`self-dogfooding-report.md`](docs/learnings/self-dogfooding-report.md)
+  - [`code-golf.md`](docs/learnings/code-golf.md)
 - JSON Schemas under [`schemas/`](schemas/audit-manifest.schema.json) and formal/math starters under `templates/`.

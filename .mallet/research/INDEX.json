@@ -1,0 +1,490 @@
+{
+  "version": 1,
+  "entry_count": 21,
+  "aliases": {
+    "ci-perf/lpt-test-sharding": "ci-perf/parallel-test-critical-path",
+    "code-golf-anti-gaming": "code-golf/anti-gaming-and-language-idioms",
+    "code-golf-idioms": "code-golf/anti-gaming-and-language-idioms",
+    "coding-l1-compression": "code-golf/compression-and-ast-minification",
+    "compat/bsd-mktemp": "compatibility/python311-fstring-and-bsd-mktemp",
+    "compat/py311-fstrings": "compatibility/python311-fstring-and-bsd-mktemp",
+    "compounding/coala-memory": "compounding/coala-memory-and-repo-knowledge-graphs",
+    "compounding/experience-curve": "compounding/wrights-law-and-s-curve-dynamics",
+    "compounding/foster-s-curve": "compounding/wrights-law-and-s-curve-dynamics",
+    "compounding/gepa-pareto": "compounding/dgm-adas-alphaevolve-gepa-harness-evolution",
+    "compounding/harness-evolution": "compounding/dgm-adas-alphaevolve-gepa-harness-evolution",
+    "compounding/procedural-memory": "compounding/voyager-expel-gse-procedural-skills",
+    "compounding/repo-knowledge-graph": "compounding/coala-memory-and-repo-knowledge-graphs",
+    "compounding/rework-rate": "compounding/dora-space-devex-metr-velocity",
+    "compounding/skill-libraries": "compounding/voyager-expel-gse-procedural-skills",
+    "compounding/velocity-telemetry": "compounding/dora-space-devex-metr-velocity",
+    "concurrency/issue-claim-locks": "concurrency/cross-tmpdir-issue-locks",
+    "correctness-before-bytes": "code-golf/anti-gaming-and-language-idioms",
+    "critique/anchored-rubrics": "exemplars/rubric-anchored-self-refine",
+    "discovery/negative-space": "greenfield/negative-space-vs-autocritique",
+    "docs/four-quadrant-taxonomy": "exemplars/diataxis-and-devex-docs",
+    "exemplars/diataxis": "exemplars/diataxis-and-devex-docs",
+    "exemplars/domain-catalog": "exemplars/cross-domain-engineering-exemplars",
+    "exemplars/dual-coding": "exemplars/visual-first-pedagogy-and-dual-coding",
+    "exemplars/engineering-standards": "exemplars/cross-domain-engineering-exemplars",
+    "exemplars/self-refine": "exemplars/rubric-anchored-self-refine",
+    "exemplars/visual-pedagogy": "exemplars/visual-first-pedagogy-and-dual-coding",
+    "greenfield/explore-vs-exploit": "greenfield/negative-space-vs-autocritique",
+    "mdl-code-golf": "code-golf/two-phase-and-mdl-search",
+    "multiplayer/lease-mutex": "concurrency/cross-tmpdir-issue-locks",
+    "oracles/anti-goodhart-prose": "oracles/meaning-preserving-prose-gates",
+    "orchestration/context-hygiene": "orchestration/thin-orchestrator-context-hygiene",
+    "orchestration/elastic-swarm": "orchestration/elastic-worker-hysteresis-and-marginal-utility",
+    "orchestration/orchestrator-worker-isolation": "orchestration/thin-orchestrator-context-hygiene",
+    "orchestration/summary-envelope": "orchestration/summary-envelope-and-review-separation",
+    "orchestration/verifier-reviewer": "orchestration/summary-envelope-and-review-separation",
+    "orchestration/worker-hysteresis": "orchestration/elastic-worker-hysteresis-and-marginal-utility",
+    "prose-audit/meaning-preservation": "oracles/meaning-preserving-prose-gates",
+    "python-ast-minifier": "code-golf/compression-and-ast-minification",
+    "security/empty-lock-contract": "security/verifier-lock-confinement",
+    "security/lock-symlink-escape": "security/verifier-lock-confinement",
+    "testing/monolith-split": "ci-perf/parallel-test-critical-path",
+    "token-vs-byte-trap": "code-golf/two-phase-and-mdl-search",
+    "two-phase-code-golf": "code-golf/two-phase-and-mdl-search",
+    "zlib-raw-deflate-wrapper": "code-golf/compression-and-ast-minification"
+  },
+  "entries": [
+    {
+      "id": "ci-perf/parallel-test-critical-path",
+      "title": "Breaking LPT Parallel Test Bottlenecks by Splitting Monolith Suites",
+      "status": "applied",
+      "aliases": [
+        "ci-perf/lpt-test-sharding",
+        "testing/monolith-split"
+      ],
+      "applicability_tags": [
+        "ci-perf",
+        "critical-path",
+        "lpt",
+        "sharding",
+        "testing"
+      ],
+      "evidence_count": 1,
+      "dead_ends_count": 1,
+      "path": "ci-perf/parallel-test-critical-path.json",
+      "updated_at": "2026-12-13T16:02:35Z"
+    },
+    {
+      "id": "code-golf/anti-gaming-and-language-idioms",
+      "title": "Anti-Gaming Verification Locks and High-Leverage Language Idioms",
+      "status": "active",
+      "aliases": [
+        "code-golf-anti-gaming",
+        "code-golf-idioms",
+        "correctness-before-bytes"
+      ],
+      "applicability_tags": [
+        "anti-gaming",
+        "code-golf",
+        "javascript",
+        "python",
+        "rust",
+        "verify-lock"
+      ],
+      "evidence_count": 3,
+      "dead_ends_count": 1,
+      "path": "code-golf/anti-gaming-and-language-idioms.json",
+      "updated_at": "2026-12-14T10:35:00Z"
+    },
+    {
+      "id": "code-golf/compression-and-ast-minification",
+      "title": "Deterministic AST Minification and Raw-DEFLATE Compression Wrappers",
+      "status": "active",
+      "aliases": [
+        "coding-l1-compression",
+        "python-ast-minifier",
+        "zlib-raw-deflate-wrapper"
+      ],
+      "applicability_tags": [
+        "ast-minification",
+        "code-golf",
+        "python",
+        "raw-deflate",
+        "zlib"
+      ],
+      "evidence_count": 3,
+      "dead_ends_count": 2,
+      "path": "code-golf/compression-and-ast-minification.json",
+      "updated_at": "2026-12-14T10:35:00Z"
+    },
+    {
+      "id": "code-golf/two-phase-and-mdl-search",
+      "title": "Two-Phase Generation, MDL Reformulation, and Island-Branch Search in Code Golf",
+      "status": "active",
+      "aliases": [
+        "mdl-code-golf",
+        "token-vs-byte-trap",
+        "two-phase-code-golf"
+      ],
+      "applicability_tags": [
+        "code-golf",
+        "evolutionary-search",
+        "island-branch",
+        "mdl",
+        "metric-grind"
+      ],
+      "evidence_count": 3,
+      "dead_ends_count": 2,
+      "path": "code-golf/two-phase-and-mdl-search.json",
+      "updated_at": "2026-12-14T10:35:00Z"
+    },
+    {
+      "id": "compatibility/python311-fstring-and-bsd-mktemp",
+      "title": "Python 3.11 f-String Backslash and macOS BSD mktemp Portability",
+      "status": "applied",
+      "aliases": [
+        "compat/bsd-mktemp",
+        "compat/py311-fstrings"
+      ],
+      "applicability_tags": [
+        "ci",
+        "compatibility",
+        "mktemp",
+        "portability",
+        "python311"
+      ],
+      "evidence_count": 1,
+      "dead_ends_count": 1,
+      "path": "compatibility/python311-fstring-and-bsd-mktemp.json",
+      "updated_at": "2026-12-13T05:45:16Z"
+    },
+    {
+      "id": "compounding/coala-memory-and-repo-knowledge-graphs",
+      "title": "CoALA 4-Tier Agent Memory and AST/Symbol Repository Knowledge Graphs",
+      "status": "active",
+      "aliases": [
+        "compounding/coala-memory",
+        "compounding/repo-knowledge-graph"
+      ],
+      "applicability_tags": [
+        "ast",
+        "coala",
+        "compounding",
+        "context-packing",
+        "knowledge-graph",
+        "memory"
+      ],
+      "evidence_count": 1,
+      "dead_ends_count": 1,
+      "path": "compounding/coala-memory-and-repo-knowledge-graphs.json",
+      "updated_at": "2026-12-13T05:45:16Z"
+    },
+    {
+      "id": "compounding/dgm-adas-alphaevolve-gepa-harness-evolution",
+      "title": "DGM, ADAS, AlphaEvolve, GEPA & MIPROv2 Empirical Harness Evolution",
+      "status": "active",
+      "aliases": [
+        "compounding/gepa-pareto",
+        "compounding/harness-evolution"
+      ],
+      "applicability_tags": [
+        "adas",
+        "alphaevolve",
+        "compounding",
+        "dgm",
+        "gepa",
+        "harness-evolution",
+        "miprov2",
+        "pareto"
+      ],
+      "evidence_count": 1,
+      "dead_ends_count": 1,
+      "path": "compounding/dgm-adas-alphaevolve-gepa-harness-evolution.json",
+      "updated_at": "2026-12-13T05:45:16Z"
+    },
+    {
+      "id": "compounding/dora-space-devex-metr-velocity",
+      "title": "DORA, SPACE, DevEx & METR Counterfactual Engineering Velocity Telemetry",
+      "status": "active",
+      "aliases": [
+        "compounding/rework-rate",
+        "compounding/velocity-telemetry"
+      ],
+      "applicability_tags": [
+        "compounding",
+        "devex",
+        "dora",
+        "fpar",
+        "metr",
+        "rework",
+        "space",
+        "velocity"
+      ],
+      "evidence_count": 1,
+      "dead_ends_count": 1,
+      "path": "compounding/dora-space-devex-metr-velocity.json",
+      "updated_at": "2026-12-13T05:45:16Z"
+    },
+    {
+      "id": "compounding/voyager-expel-gse-procedural-skills",
+      "title": "Voyager, Reflexion, ExpeL & Globalized Skill Evolution (GSE) Procedural Libraries",
+      "status": "active",
+      "aliases": [
+        "compounding/procedural-memory",
+        "compounding/skill-libraries"
+      ],
+      "applicability_tags": [
+        "compounding",
+        "expel",
+        "gse",
+        "procedural-skills",
+        "pruning",
+        "reflexion",
+        "voyager"
+      ],
+      "evidence_count": 1,
+      "dead_ends_count": 1,
+      "path": "compounding/voyager-expel-gse-procedural-skills.json",
+      "updated_at": "2026-12-13T05:45:16Z"
+    },
+    {
+      "id": "compounding/wrights-law-and-s-curve-dynamics",
+      "title": "Wright's Law Experience Curves and Foster S-Curve Dynamics in Autonomous Codebases",
+      "status": "active",
+      "aliases": [
+        "compounding/experience-curve",
+        "compounding/foster-s-curve"
+      ],
+      "applicability_tags": [
+        "acceleration",
+        "compounding",
+        "learning-curves",
+        "s-curve",
+        "wrights-law"
+      ],
+      "evidence_count": 1,
+      "dead_ends_count": 1,
+      "path": "compounding/wrights-law-and-s-curve-dynamics.json",
+      "updated_at": "2026-12-13T05:45:17Z"
+    },
+    {
+      "id": "concurrency/cross-tmpdir-issue-locks",
+      "title": "Cross-TMPDIR Mutual Exclusion for Multiplayer Issue Claims",
+      "status": "applied",
+      "aliases": [
+        "concurrency/issue-claim-locks",
+        "multiplayer/lease-mutex"
+      ],
+      "applicability_tags": [
+        "claims",
+        "concurrency",
+        "issues",
+        "locking",
+        "multiplayer"
+      ],
+      "evidence_count": 1,
+      "dead_ends_count": 1,
+      "path": "concurrency/cross-tmpdir-issue-locks.json",
+      "updated_at": "2026-12-13T05:45:17Z"
+    },
+    {
+      "id": "exemplars/cross-domain-engineering-exemplars",
+      "title": "Cross-Domain Gold-Standard Engineering Exemplars Mapped by Codebase Features",
+      "status": "active",
+      "aliases": [
+        "exemplars/domain-catalog",
+        "exemplars/engineering-standards"
+      ],
+      "applicability_tags": [
+        "clig",
+        "compilers",
+        "cross-domain",
+        "exemplars",
+        "openapi",
+        "owasp",
+        "wcag"
+      ],
+      "evidence_count": 1,
+      "dead_ends_count": 1,
+      "path": "exemplars/cross-domain-engineering-exemplars.json",
+      "updated_at": "2026-12-13T05:45:17Z"
+    },
+    {
+      "id": "exemplars/diataxis-and-devex-docs",
+      "title": "Diataxis 4-Quadrant Documentation Taxonomy and Progressive Disclosure",
+      "status": "active",
+      "aliases": [
+        "docs/four-quadrant-taxonomy",
+        "exemplars/diataxis"
+      ],
+      "applicability_tags": [
+        "devex",
+        "diataxis",
+        "documentation",
+        "exemplars",
+        "progressive-disclosure"
+      ],
+      "evidence_count": 1,
+      "dead_ends_count": 1,
+      "path": "exemplars/diataxis-and-devex-docs.json",
+      "updated_at": "2026-12-13T05:45:17Z"
+    },
+    {
+      "id": "exemplars/rubric-anchored-self-refine",
+      "title": "Rubric-Anchored Self-Refine and Constitutional Critique Loops",
+      "status": "active",
+      "aliases": [
+        "critique/anchored-rubrics",
+        "exemplars/self-refine"
+      ],
+      "applicability_tags": [
+        "constitutional-ai",
+        "critique",
+        "exemplars",
+        "rubric",
+        "self-refine"
+      ],
+      "evidence_count": 1,
+      "dead_ends_count": 1,
+      "path": "exemplars/rubric-anchored-self-refine.json",
+      "updated_at": "2026-12-13T05:45:17Z"
+    },
+    {
+      "id": "exemplars/visual-first-pedagogy-and-dual-coding",
+      "title": "Visual-First Technical Pedagogy, Dual Coding & Explorable Explanations",
+      "status": "active",
+      "aliases": [
+        "exemplars/dual-coding",
+        "exemplars/visual-pedagogy"
+      ],
+      "applicability_tags": [
+        "c4-model",
+        "distill",
+        "dual-coding",
+        "exemplars",
+        "pedagogy",
+        "visual-first"
+      ],
+      "evidence_count": 1,
+      "dead_ends_count": 1,
+      "path": "exemplars/visual-first-pedagogy-and-dual-coding.json",
+      "updated_at": "2026-12-13T05:45:17Z"
+    },
+    {
+      "id": "greenfield/negative-space-vs-autocritique",
+      "title": "Negative-Space Greenfield Discovery vs. Existing-Code Autocritique",
+      "status": "applied",
+      "aliases": [
+        "discovery/negative-space",
+        "greenfield/explore-vs-exploit"
+      ],
+      "applicability_tags": [
+        "autocritique",
+        "discovery",
+        "exploration",
+        "greenfield",
+        "spikes"
+      ],
+      "evidence_count": 1,
+      "dead_ends_count": 1,
+      "path": "greenfield/negative-space-vs-autocritique.json",
+      "updated_at": "2026-12-13T02:03:12Z"
+    },
+    {
+      "id": "oracles/meaning-preserving-prose-gates",
+      "title": "Meaning-Preserving Prose Clarity Gates Against Constraint Deletion",
+      "status": "applied",
+      "aliases": [
+        "oracles/anti-goodhart-prose",
+        "prose-audit/meaning-preservation"
+      ],
+      "applicability_tags": [
+        "anti-gaming",
+        "clarity",
+        "nlp",
+        "oracles",
+        "prose-audit"
+      ],
+      "evidence_count": 1,
+      "dead_ends_count": 1,
+      "path": "oracles/meaning-preserving-prose-gates.json",
+      "updated_at": "2026-12-13T01:12:46Z"
+    },
+    {
+      "id": "orchestration/elastic-worker-hysteresis-and-marginal-utility",
+      "title": "Elastic Worker Lifecycle with Marginal Utility Plateaus & Dual-Threshold Hysteresis",
+      "status": "active",
+      "aliases": [
+        "orchestration/elastic-swarm",
+        "orchestration/worker-hysteresis"
+      ],
+      "applicability_tags": [
+        "elastic-workers",
+        "hysteresis",
+        "lifecycle",
+        "marginal-utility",
+        "orchestration",
+        "roster"
+      ],
+      "evidence_count": 1,
+      "dead_ends_count": 1,
+      "path": "orchestration/elastic-worker-hysteresis-and-marginal-utility.json",
+      "updated_at": "2026-12-13T05:45:17Z"
+    },
+    {
+      "id": "orchestration/summary-envelope-and-review-separation",
+      "title": "Strict Summary Envelope Return Contracts & Verifier-Reviewer Separation",
+      "status": "active",
+      "aliases": [
+        "orchestration/summary-envelope",
+        "orchestration/verifier-reviewer"
+      ],
+      "applicability_tags": [
+        "delegation",
+        "orchestration",
+        "review-separation",
+        "summary-envelope",
+        "verification"
+      ],
+      "evidence_count": 1,
+      "dead_ends_count": 1,
+      "path": "orchestration/summary-envelope-and-review-separation.json",
+      "updated_at": "2026-12-13T05:45:18Z"
+    },
+    {
+      "id": "orchestration/thin-orchestrator-context-hygiene",
+      "title": "Thin Orchestrator Context Hygiene & Subagent Compression Funnels",
+      "status": "active",
+      "aliases": [
+        "orchestration/context-hygiene",
+        "orchestration/orchestrator-worker-isolation"
+      ],
+      "applicability_tags": [
+        "compression-funnel",
+        "context-hygiene",
+        "orchestration",
+        "subagents",
+        "thin-orchestrator"
+      ],
+      "evidence_count": 1,
+      "dead_ends_count": 1,
+      "path": "orchestration/thin-orchestrator-context-hygiene.json",
+      "updated_at": "2026-12-13T05:45:18Z"
+    },
+    {
+      "id": "security/verifier-lock-confinement",
+      "title": "Fail-Closed Verifier Lock Confinement (Empty Contracts, Traversal & Symlinks)",
+      "status": "applied",
+      "aliases": [
+        "security/empty-lock-contract",
+        "security/lock-symlink-escape"
+      ],
+      "applicability_tags": [
+        "confinement",
+        "path-traversal",
+        "security",
+        "symlinks",
+        "verify-lock"
+      ],
+      "evidence_count": 1,
+      "dead_ends_count": 1,
+      "path": "security/verifier-lock-confinement.json",
+      "updated_at": "2026-12-13T05:45:18Z"
+    }
+  ]
+}

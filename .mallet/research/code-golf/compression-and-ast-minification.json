@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "id": "code-golf/compression-and-ast-minification",
+  "domain": "code-golf",
+  "slug": "compression-and-ast-minification",
+  "title": "Deterministic AST Minification and Raw-DEFLATE Compression Wrappers",
+  "status": "active",
+  "summary": "Apply deterministic AST minification (docstring, annotation, and comment stripping, safe constant folding, and scope-aware single-letter local mangling) before testing a `#coding:L1` raw-DEFLATE `zlib.decompress(bytes(...,'L1'),-9)` wrapper. Raw-DEFLATE typically breaks even around 200+ bytes of repetitive source and must only be selected when wrapped bytes strictly beat minified raw bytes.",
+  "applicability_tags": [
+    "code-golf",
+    "ast-minification",
+    "zlib",
+    "raw-deflate",
+    "python"
+  ],
+  "aliases": [
+    "zlib-raw-deflate-wrapper",
+    "python-ast-minifier",
+    "coding-l1-compression"
+  ],
+  "sources": [
+    "NeurIPS 2025 Google Code Golf Championship Python compression wrappers",
+    "Python `ast` and `zlib` standard library (`wbits=-9` raw DEFLATE)"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-14T10:35:00Z",
+      "summary": "Using `#coding:L1` with `zlib.decompress(bytes(...,'L1'),-9)` avoids base64's 33% expansion overhead and omits the 2-byte zlib header and 4-byte Adler-32 checksum, winning on repetitive scripts above ~200 bytes.",
+      "source": "NeurIPS 2025 Google Code Golf Championship"
+    },
+    {
+      "added_at": "2026-12-14T10:35:00Z",
+      "summary": "Scope-aware AST mangling must preserve public entrypoints (`keep_names`), builtins, attribute names, imported symbols, global/nonlocal bindings, and keyword-argument names at call sites to keep behavior identical.",
+      "source": "Python AST scoping rules"
+    },
+    {
+      "added_at": "2026-12-14T10:35:00Z",
+      "summary": "Verifying minified or compressed candidates against `--test-cmd` in an isolated temp copy before writing prevents corrupting a working baseline.",
+      "source": "Mallet fail-closed minifier design"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-14T10:35:00Z",
+      "approach": "Applying `zlib` + `base64` compression unconditionally to short scripts (< 180 bytes).",
+      "reason": "The decompressor header plus base64 expansion exceeds the raw minified source size on short programs.",
+      "tested_at_commit": "HEAD",
+      "invalidated_when": "Only when raw-DEFLATE wrapped bytes are strictly smaller than `ast_minified` bytes (`zlib_beats_raw == true`).",
+      "status": "active",
+      "lens": "code-golf"
+    },
+    {
+      "added_at": "2026-12-14T10:35:00Z",
+      "approach": "Regex-based variable renaming or naive whitespace removal on Python source.",
+      "reason": "Regex renaming corrupts string literals, keyword arguments, attributes, and indentation-sensitive blocks.",
+      "tested_at_commit": "HEAD",
+      "invalidated_when": "Never; use AST-level scope analysis and exact round-trip execution checks.",
+      "status": "active",
+      "lens": "code-golf"
+    }
+  ],
+  "created_at": "2026-12-14T10:35:00Z",
+  "updated_at": "2026-12-14T10:35:00Z"
+}
