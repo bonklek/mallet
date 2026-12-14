@@ -135,6 +135,28 @@ GOAL_TEMPLATES: dict[str, dict[str, Any]] = {
             },
         ],
     },
+    "code-golf": {
+        "template_id": "code-golf",
+        "title": "Code Golf Byte-Budget & Locked Verifier Gate",
+        "default_goal_id": "goal-code-golf",
+        "objective": "Minimize target solution UTF-8 byte count under locked correctness tests.",
+        "tags": ["code-golf", "metric-grind", "size-mem-grind"],
+        "criteria": [
+            {
+                "id": "golf-byte-budget",
+                "description": "Solution passes locked tests and meets exact byte budget",
+                "check_cmd": (
+                    "python3 tools/mallet.py golf score solution.py "
+                    "--test-cmd \"python3 test_solution.py\" --max-bytes 200 --repo ."
+                ),
+            },
+            {
+                "id": "locks-intact",
+                "description": "All active SHA-256 verifier locks remain intact",
+                "check_cmd": "python3 tools/mallet.py verify-lock check-all --repo .",
+            },
+        ],
+    },
 }
 
 

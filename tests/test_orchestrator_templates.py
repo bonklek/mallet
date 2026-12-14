@@ -55,11 +55,26 @@ class TestOrchestratorTemplatesAndHistory(unittest.TestCase):
     def test_list_and_apply_goal_templates_and_reject_unknown(self) -> None:
         listing = list_goal_templates()
         ids = {t["template_id"] for t in listing["templates"]}
-        self.assertEqual(listing["count"], 5)
+        self.assertEqual(listing["count"], 6)
         self.assertEqual(
             ids,
-            {"sub-700-loc", "visual-docs", "ci-and-locks", "coverage-hardening", "mutation-gate"},
+            {"sub-700-loc", "visual-docs", "ci-and-locks", "coverage-hardening", "mutation-gate", "code-golf"},
         )
+
+        applied_golf = apply_goal_template(
+            self.repo,
+            "code-golf",
+            goal_id="goal-custom-golf",
+            max_cycles=4,
+            max_stalled_cycles=2,
+            state_dir=self.state,
+        )
+        self.assertEqual(applied_golf["goal_id"], "goal-custom-golf")
+        self.assertEqual(applied_golf["template_id"], "code-golf")
+        self.assertEqual(len(applied_golf["success_criteria"]), 2)
+        self.assertIn("golf score", applied_golf["success_criteria"][0]["check_cmd"])
+        self.assertIn("--max-bytes", applied_golf["success_criteria"][0]["check_cmd"])
+        self.assertIn("verify-lock check-all", applied_golf["success_criteria"][1]["check_cmd"])
 
         applied_mut = apply_goal_template(
             self.repo,
@@ -165,7 +180,7 @@ class TestOrchestratorTemplatesAndHistory(unittest.TestCase):
         # CLI: mallet goal template list --format json
         list_proc = _run_mallet("goal", "template", "list", "--format", "json")
         list_data = json.loads(list_proc.stdout)
-        self.assertEqual(list_data["count"], 5)
+        self.assertEqual(list_data["count"], 6)
 
         # CLI: mallet goal template apply --template ci-and-locks
         apply_proc = _run_mallet(
@@ -192,7 +207,7 @@ class TestOrchestratorTemplatesAndHistory(unittest.TestCase):
 
         # MCP: mallet_goal_manage template_list, template_apply, history
         mcp_list = _dispatch_mallet_goal_manage({"action": "template_list"})
-        self.assertEqual(mcp_list["count"], 5)
+        self.assertEqual(mcp_list["count"], 6)
 
         mcp_apply = _dispatch_mallet_goal_manage(
             {

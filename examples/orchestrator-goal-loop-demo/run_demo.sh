@@ -258,9 +258,9 @@ TPL_LIST_JSON="$(python3 "$MALLET_CLI" goal template list --format json)"
 python3 - "$TPL_LIST_JSON" <<'PYEOF'
 import json, sys
 data = json.loads(sys.argv[1])
-assert data.get("count") == 5, f"Expected 5 goal templates, got {data}"
+assert data.get("count") == 6, f"Expected 6 goal templates, got {data}"
 ids = {t.get("template_id") for t in data.get("templates", [])}
-assert "mutation-gate" in ids, f"Expected mutation-gate in templates, got {ids}"
+assert "mutation-gate" in ids and "code-golf" in ids, f"Expected mutation-gate and code-golf in templates, got {ids}"
 print(f"OK: mallet goal template list -> {data['count']} built-in templates")
 PYEOF
 

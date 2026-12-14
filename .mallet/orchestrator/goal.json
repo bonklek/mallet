@@ -1,51 +1,51 @@
 {
   "version": 1,
   "repo": ".",
-  "goal_id": "goal-pure-planning-ticket-mode",
-  "objective": "Ship pure-planning, no-execution ticket creation mode ('mallet plan') with pluggable tracker adapters (GitHub Issues, Linear, PaperTiger, Jira, local-json, custom CLI), skill, schema, and 14th CI sandbox demo.",
+  "goal_id": "goal-best-in-class-code-golf",
+  "objective": "Ship best-in-class Code Golf capabilities by default in Mallet: reusable prior-art research in .mallet/research/code-golf/, docs/learnings/code-golf.md, skills/mallet-code-golf/SKILL.md, zero-dep AST+mangle+raw-DEFLATE 'mallet golf' CLI engine, 'code-golf' Goal Template, and 15th parallel CI sandbox demo.",
   "status": "satisfied",
   "max_cycles": 8,
   "max_stalled_cycles": 3,
-  "cycles_completed": 1,
+  "cycles_completed": 2,
   "stalled_cycles": 0,
   "continue_loop": false,
   "stop_reason": "goal_satisfied",
   "success_criteria": [
     {
-      "id": "pluggable-tracker-adapters",
-      "description": "Pluggable tracker adapter registry detects & formats github, linear, papertiger, jira, local-json, and custom CLI trackers safely",
-      "check_cmd": "python3 -m unittest tests/test_trackers.py",
+      "id": "code-golf-engine-and-cli",
+      "description": "mallet golf score|minify|compare|idioms passes unit tests with exact byte counting, scope-aware mangling, and verifier-gated zlib breakeven",
+      "check_cmd": "python3 tools/mallet.py golf idioms --lang python --format json >/dev/null && python3 -m unittest tests/test_code_golf.py",
       "passed": true,
-      "last_checked_at": "2026-12-13T22:50:06Z",
-      "last_output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.140s\n\nOK"
+      "last_checked_at": "2026-12-14T18:38:22Z",
+      "last_output": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.287s\n\nOK"
     },
     {
-      "id": "pure-planning-cli-engine",
-      "description": "mallet plan detect|generate|publish|list runs read-only with dedup, dry-run default, idempotent apply, and clean git status",
-      "check_cmd": "python3 tools/mallet.py plan detect --repo . --format json >/dev/null && python3 -m unittest tests/test_ticket_planner.py",
+      "id": "code-golf-template-and-demo",
+      "description": "6th built-in 'code-golf' Goal Template and 15th parallel CI sandbox demo pass",
+      "check_cmd": "python3 -m unittest tests/test_orchestrator_templates.py && bash examples/code-golf-demo/run_demo.sh && bash examples/orchestrator-goal-loop-demo/run_demo.sh",
       "passed": true,
-      "last_checked_at": "2026-12-13T22:50:06Z",
-      "last_output": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.930s\n\nOK"
+      "last_checked_at": "2026-12-14T18:38:22Z",
+      "last_output": "==> Part A: Readable Python solution -> AST minify + scope-aware --mangle + test oracle\nOK: baseline mallet golf score -> 626 bytes\nOK: Part A minify --mangle -> 626B -> 149B (saved_bytes=477)\nOK: mallet golf compare -> saved_bytes=477\n==> Part B: Repetitive lookup-table script (>300 bytes) -> --try"
     },
     {
-      "id": "planner-skill-docs-and-parity",
-      "description": "mallet-ticket-planner skill, AGENTS.md router, README CLI parity, config-reference docs, and 0 prose/visual issues",
-      "check_cmd": "python3 -m unittest tests/test_cli_readme_parity.py tests/test_docs_and_cli_parity.py tests/test_schemas.py && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md examples/README.md --fail-on-issues && python3 templates/lenses/readme_visual_oracle.py README.md docs/architecture.md docs/walkthrough.md docs/config-reference.md --min-visuals 1 --fail-on-issues",
+      "id": "code-golf-research-skill-and-docs",
+      "description": "3 code-golf research entries, docs/learnings/code-golf.md, skills/mallet-code-golf/SKILL.md, AGENTS/README parity & 0 prose/visual issues",
+      "check_cmd": "python3 -m unittest tests/test_schemas.py tests/test_cli_readme_parity.py tests/test_docs_and_cli_parity.py && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md examples/README.md --fail-on-issues && python3 templates/lenses/readme_visual_oracle.py README.md docs/architecture.md docs/walkthrough.md docs/config-reference.md --min-visuals 1 --fail-on-issues",
       "passed": true,
-      "last_checked_at": "2026-12-13T22:50:06Z",
-      "last_output": "README.md: sentences=68 mean_words=11.96 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\nAGENTS.md: sentences=41 mean_words=9.24 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\ndocs/architecture.md: sentences=72 mean_words=17.42 over_limit=0 hedges=0 ambiguous_modals=0 unba"
+      "last_checked_at": "2026-12-14T18:38:22Z",
+      "last_output": "README.md: sentences=69 mean_words=11.81 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\nAGENTS.md: sentences=42 mean_words=9.12 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\ndocs/architecture.md: sentences=72 mean_words=17.42 over_limit=0 hedges=0 ambiguous_modals=0 unba"
     },
     {
-      "id": "planner-demo-playbooks-and-locks",
-      "description": "14th ticket-planner sandbox demo passes, 5/5 playbooks PASS (<=700 LOC), and 3/3 strict locks PASS",
-      "check_cmd": "bash examples/ticket-planner-demo/run_demo.sh && python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo .",
+      "id": "playbooks-and-strict-locks",
+      "description": "5/5 playbooks PASS (incl. <=700 LOC cap) and 3/3 strict verifier locks PASS",
+      "check_cmd": "python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo .",
       "passed": true,
-      "last_checked_at": "2026-12-13T22:50:06Z",
-      "last_output": "==> 1. mallet plan detect across synthetic .github/, .papertiger/, and custom CLI tracker repos\nOK: .github/ repo detected trackers=['github', 'local-json'], recommended=github\nOK: .papertiger/ repo detected trackers=['papertiger', 'local-json'], recommended=papertiger\nOK: custom config detected con"
+      "last_checked_at": "2026-12-14T18:38:22Z",
+      "last_output": "Mallet Playbook Verify [PASS]: 5/5 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.0707s)\n  - [OK] cli-loc-cap-guard (rc=0, 0.0747s)\n  - [OK] home-path-leak-guard (rc=0, 0.1154s)\n  - [OK] py311-fstring-guard (rc=0, 0.7726s)\n  - [OK] readme-visual-guard (rc=0, 0.0418s)\nOK: checked 3 verifier lock"
     }
   ],
-  "created_at": "2026-12-13T22:47:06Z",
-  "updated_at": "2026-12-13T22:50:06Z",
+  "created_at": "2026-12-14T18:33:35Z",
+  "updated_at": "2026-12-14T18:38:22Z",
   "closed_at": null,
   "close_reason": null
 }

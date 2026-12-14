@@ -654,3 +654,7 @@ def register_compounding_subparsers(
 
     p_plan_lst = plan_sub.add_parser("list", help="List saved ticket plans.")
     add_common_state_args(p_plan_lst)
+
+    from .code_golf import register_golf_subparser
+
+    register_golf_subparser(subparsers)

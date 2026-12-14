@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "run_id": "20261214-architecture-6e260f",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-14T18:40:18Z",
+  "head_commit": "337bb664f2f09254da9acec3673436d3663b5efb",
+  "files": {
+    ".github/workflows/ci.yml": "cb05eb1d0ee4794f6ca06705cef26be8ea07ea51",
+    "AGENTS.md": "c295d85ab04634e7344fdfca304c2926cb5a4ad1",
+    "README.md": "6594d96dcd0a479c784a1c92b0f802019f18f98d",
+    "docs/learnings/code-golf.md": "df7be72ba9cdc55587b4089b85b6be2909fcc2a4",
+    "examples/README.md": "4d4803b18258ac500076f1f499206b5e16ad15d5",
+    "examples/code-golf-demo/run_demo.sh": "dea1056fcf4bb693c3b222a349ab74ab984ce28a",
+    "examples/orchestrator-goal-loop-demo/run_demo.sh": "5caab8a773e962c7905a942a6908d3643e865616",
+    "skills/mallet-code-golf/SKILL.md": "30f2c13d0f00025a10e26b15b65c59d758db282b",
+    "tests/test_code_golf.py": "28709140bed30e9cdd20ae7eaad65b33b5b110fa",
+    "tests/test_orchestrator_templates.py": "9a4259c79937f1985a229acab99ffc7269de8500",
+    "tools/mallet_cli/cli_compounding.py": "1872f82a6df1da57c06ac0d1eb4ba4e06b3c5ce6",
+    "tools/mallet_cli/cli_parser_compounding.py": "ce6f222f09bab785c1245a4289f93de7c79f760d",
+    "tools/mallet_cli/code_golf.py": "1a26dda6d8e917e4bacd8d11199522c5af05937d",
+    "tools/mallet_cli/orchestrator_templates.py": "4ae84484cdc3ca2ad4b8f594d9b093308932cb32"
+  },
+  "contract_blobs": {
+    "tools/mallet_cli/cli.py": "07b2768378a084b5a5b4047d5e2da2b3fe1842e4",
+    "tools/mallet_cli/cli_parser.py": "13c1d10546b16a09fa21a027f7197eb1bc4217a9"
+  },
+  "findings_summary": "Shipped best-in-class Code Golf capabilities by default (mallet golf CLI, AST/mangle/raw-DEFLATE engine, research, learnings, skill, Goal Template, 15th CI demo)"
+}
