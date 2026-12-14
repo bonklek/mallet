@@ -46,6 +46,7 @@ Use this file as a **routing table**. Do not load every skill or doc upfront; re
 | Craft visual-first READMEs with Diátaxis navigation and 3-minute quickstarts | [`skills/mallet-readme-explainer/SKILL.md`](skills/mallet-readme-explainer/SKILL.md) |
 | Explain complex algorithms, math, and architectures visually before formalism | [`skills/mallet-visual-explainer/SKILL.md`](skills/mallet-visual-explainer/SKILL.md) |
 | Cut dead code, duplicate abstractions, and monolith LOC without dropping tests | [`skills/mallet-loc-reduction/SKILL.md`](skills/mallet-loc-reduction/SKILL.md) |
+| Minimize program byte count under a locked test oracle (`mallet golf`) | [`skills/mallet-code-golf/SKILL.md`](skills/mallet-code-golf/SKILL.md) |
 
 ## Deep Reference (Load Only When Needed)
 
@@ -73,3 +74,4 @@ Use this file as a **routing table**. Do not load every skill or doc upfront; re
   - [`docs/learnings/prose-and-loc-hillclimbing.md`](docs/learnings/prose-and-loc-hillclimbing.md)
   - [`docs/learnings/exemplar-driven-critique.md`](docs/learnings/exemplar-driven-critique.md)
   - [`docs/learnings/self-dogfooding-report.md`](docs/learnings/self-dogfooding-report.md)
+  - [`docs/learnings/code-golf.md`](docs/learnings/code-golf.md)

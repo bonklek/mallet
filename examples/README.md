@@ -21,6 +21,7 @@ All demos use **pure Python 3 stdlib + POSIX shell** (zero external dependencies
 | [`mission-control-dashboard-demo/`](mission-control-dashboard-demo/run_demo.sh) | Interactive Mission Control Dashboard (`mallet dashboard`) | Zero-pollution sandbox generating a self-contained accessible HTML Mission Control dashboard with Wright's Law charts, 3-axis portfolio allocation, active Goal Contracts, and live worker roster telemetry. | `./examples/mission-control-dashboard-demo/run_demo.sh` |
 | [`mutation-oracle-demo/`](mutation-oracle-demo/run_demo.sh) | Isolated AST Mutation Oracle (`mutation_oracle.py`) | Zero-pollution sandbox exercising AST mutant injection, kill-rate threshold enforcement, and isolated temp-dir execution without dirtying the working tree. | `./examples/mutation-oracle-demo/run_demo.sh` |
 | [`ticket-planner-demo/`](ticket-planner-demo/run_demo.sh) | Pure-Planning Ticket Mode (`mallet plan`) | Zero-execution sandbox exercising multi-tracker detection (`.github/`, `.papertiger/`, custom CLI), ticket plan generation, `--dry-run` preview, idempotent `--apply`, and clean target `git status`. | `./examples/ticket-planner-demo/run_demo.sh` |
+| [`code-golf-demo/`](code-golf-demo/run_demo.sh) | Code Golf Byte Optimization (`mallet golf`) | Zero-pollution sandbox exercising exact UTF-8 byte scoring, AST minification with scope-aware `--mangle`, `--try-zlib` raw-DEFLATE compression, locked test oracles, and language idioms. | `./examples/code-golf-demo/run_demo.sh` |
 
 ## Prerequisites
 

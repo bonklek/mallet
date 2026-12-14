@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "id": "code-golf/two-phase-and-mdl-search",
+  "domain": "code-golf",
+  "slug": "two-phase-and-mdl-search",
+  "title": "Two-Phase Generation, MDL Reformulation, and Island-Branch Search in Code Golf",
+  "status": "active",
+  "summary": "Separate correctness from compression: first build a readable passing baseline, then run algorithmic/MDL reformulation across island branches, and only apply AST/syntax minification as the final deterministic pass. Never rely on LLM intuition for byte counts because BPE token length diverges from UTF-8 byte length.",
+  "applicability_tags": [
+    "code-golf",
+    "metric-grind",
+    "mdl",
+    "evolutionary-search",
+    "island-branch"
+  ],
+  "aliases": [
+    "two-phase-code-golf",
+    "token-vs-byte-trap",
+    "mdl-code-golf"
+  ],
+  "sources": [
+    "NeurIPS 2025 Google Code Golf Championship",
+    "Minimum Description Length (MDL) principle applied to program synthesis",
+    "code.golf leaderboard post-mortems"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-14T10:35:00Z",
+      "summary": "Two-phase workflows (readable verified baseline followed by structural algorithmic reformulation and deterministic syntax minification) consistently outperform one-shot golfed generation on pass rate and final byte count.",
+      "source": "NeurIPS 2025 Google Code Golf Championship"
+    },
+    {
+      "added_at": "2026-12-14T10:35:00Z",
+      "summary": "BPE tokenizers merge common English keywords and multi-character identifiers into single tokens, causing LLMs to misestimate UTF-8 byte deltas unless an external deterministic byte scorer checks every candidate.",
+      "source": "code.golf & LLM byte-scoring evaluations"
+    },
+    {
+      "added_at": "2026-12-14T10:35:00Z",
+      "summary": "Island-branch evolutionary search with cross-task idiom crossover escapes local algorithmic minima (for example, switching from explicit loops to closed-form arithmetic or bit-packed lookup tables).",
+      "source": "NeurIPS 2025 Google Code Golf Championship"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-14T10:35:00Z",
+      "approach": "Prompting an LLM to write maximally minified code in a single shot without a passing readable baseline.",
+      "reason": "Early syntax compression destroys reasoning clarity, spikes silent edge-case bugs, and traps search in a suboptimal algorithm.",
+      "tested_at_commit": "HEAD",
+      "invalidated_when": "Only if an automated formal equivalence verifier proves arbitrary obfuscated edits equivalent in sub-second time.",
+      "status": "active",
+      "lens": "code-golf"
+    },
+    {
+      "added_at": "2026-12-14T10:35:00Z",
+      "approach": "Allowing an agent to estimate byte reductions by visual inspection or token count instead of running an exact UTF-8 byte counter.",
+      "reason": "BPE token length does not match UTF-8 byte length; multi-byte Unicode or verbose keywords frequently increase byte count despite looking shorter.",
+      "tested_at_commit": "HEAD",
+      "invalidated_when": "Never; exact byte measurement via `mallet golf score` is mandatory.",
+      "status": "active",
+      "lens": "code-golf"
+    }
+  ],
+  "created_at": "2026-12-14T10:35:00Z",
+  "updated_at": "2026-12-14T10:35:00Z"
+}

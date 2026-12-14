@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "code-golf/anti-gaming-and-language-idioms",
+  "domain": "code-golf",
+  "slug": "anti-gaming-and-language-idioms",
+  "title": "Anti-Gaming Verification Locks and High-Leverage Language Idioms",
+  "status": "active",
+  "summary": "Enforce correctness-before-bytes with a SHA-256 locked test oracle (`mallet verify-lock`) containing hidden edge-case inputs to block hardcoding or output lookup-table gaming. Pair strict verification with curated Python, JavaScript, and Rust byte-saving idioms.",
+  "applicability_tags": [
+    "code-golf",
+    "verify-lock",
+    "anti-gaming",
+    "python",
+    "javascript",
+    "rust"
+  ],
+  "aliases": [
+    "code-golf-anti-gaming",
+    "code-golf-idioms",
+    "correctness-before-bytes"
+  ],
+  "sources": [
+    "code.golf idiom compendiums (Python, JS, Rust)",
+    "NeurIPS 2025 Google Code Golf Championship anti-gaming rules",
+    "Mallet `verify-lock` tamper-evident evaluation model"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-14T10:35:00Z",
+      "summary": "Any candidate that fails the locked test oracle must be disqualified immediately (`ok: false`, `disqualified_reason: \"test_failed\"`), regardless of byte reduction.",
+      "source": "Mallet correctness-before-bytes invariant"
+    },
+    {
+      "added_at": "2026-12-14T10:35:00Z",
+      "summary": "High-leverage idioms save 2-15 bytes per occurrence across tasks: Python (`-~x`, `~-x`, `:=`, `open(0)`, `[*s]`, `a>b`), JavaScript (`!0`, `!1`, `+s`, `~~x`, `x|0`), and Rust (FD-0 stdin reads, closure helpers, iterator chains).",
+      "source": "code.golf & NeurIPS 2025 idiom catalogs"
+    },
+    {
+      "added_at": "2026-12-14T10:35:00Z",
+      "summary": "Randomized and hidden boundary test cases inside the locked verifier defeat hardcoded input-to-output dispatch tables.",
+      "source": "Benchmark anti-gaming best practices"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-14T10:35:00Z",
+      "approach": "Optimizing byte count against a tiny, unlocked, visible-only sample test list.",
+      "reason": "Agents overfit or hardcode visible cases, failing real inputs while reporting fake byte wins.",
+      "tested_at_commit": "HEAD",
+      "invalidated_when": "Only when the oracle is locked via `mallet verify-lock create` and covers randomized plus boundary edge cases.",
+      "status": "active",
+      "lens": "code-golf"
+    }
+  ],
+  "created_at": "2026-12-14T10:35:00Z",
+  "updated_at": "2026-12-14T10:35:00Z"
+}

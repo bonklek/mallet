@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "generated_at": "2026-12-13T22:51:36Z",
+  "generated_at": "2026-12-14T18:40:18Z",
   "repo": ".",
-  "file_count": 152,
-  "edge_count": 333,
-  "total_lines": 48606,
+  "file_count": 156,
+  "edge_count": 340,
+  "total_lines": 49876,
   "nodes": {
     "examples/audit-demo/src/__init__.py": {
       "path": "examples/audit-demo/src/__init__.py",
@@ -1846,7 +1846,7 @@
       "path": "tests/test_orchestrator_templates.py",
       "language": "python",
       "is_test": true,
-      "line_count": 257,
+      "line_count": 272,
       "classes": [
         "TestOrchestratorTemplatesAndHistory"
       ],
@@ -2339,6 +2339,59 @@
       "imported_by": [],
       "related_tests": []
     },
+    "tests/test_ticket_planner.py": {
+      "path": "tests/test_ticket_planner.py",
+      "language": "python",
+      "is_test": true,
+      "line_count": 177,
+      "classes": [
+        "TestTicketPlanner"
+      ],
+      "functions": [
+        "_run_mallet"
+      ],
+      "raw_imports": [
+        "__future__",
+        "json",
+        "subprocess",
+        "sys",
+        "tempfile",
+        "unittest",
+        "pathlib",
+        "mallet_cli.ticket_planner"
+      ],
+      "imports": [
+        "tools/mallet_cli/ticket_planner.py"
+      ],
+      "imported_by": [],
+      "related_tests": []
+    },
+    "tests/test_trackers.py": {
+      "path": "tests/test_trackers.py",
+      "language": "python",
+      "is_test": true,
+      "line_count": 179,
+      "classes": [
+        "TestTrackers"
+      ],
+      "functions": [],
+      "raw_imports": [
+        "__future__",
+        "json",
+        "os",
+        "stat",
+        "sys",
+        "tempfile",
+        "unittest",
+        "pathlib",
+        "mallet_cli.trackers"
+      ],
+      "imports": [
+        "tools/mallet_cli/trackers.py"
+      ],
+      "imported_by": [],
+      "related_tests": []
+    },
     "tests/test_verifier_and_issues.py": {
       "path": "tests/test_verifier_and_issues.py",
       "language": "python",
@@ -2668,7 +2721,8 @@
         "tools/mallet_cli/loop_profiler.py",
         "tools/mallet_cli/mcp_server.py",
         "tools/mallet_cli/next_action.py",
-        "tools/mallet_cli/repo_graph.py"
+        "tools/mallet_cli/repo_graph.py",
+        "tools/mallet_cli/ticket_planner.py"
       ],
       "related_tests": [
         "tests/test_autocritique.py",
@@ -2691,7 +2745,8 @@
         "tests/test_portfolio.py",
         "tests/test_portfolio_confidence.py",
         "tests/test_repo_graph.py",
-        "tests/test_schemas.py"
+        "tests/test_schemas.py",
+        "tests/test_ticket_planner.py"
       ]
     },
     "tools/mallet_cli/autocritique_helpers.py": {
@@ -2905,7 +2960,7 @@
       "path": "tools/mallet_cli/cli_compounding.py",
       "language": "python",
       "is_test": false,
-      "line_count": 680,
+      "line_count": 685,
       "classes": [],
       "functions": [
         "_emit",
@@ -2934,6 +2989,7 @@
         ".orchestrator_lifecycle",
         ".dashboard",
         ".ticket_planner",
+        ".code_golf",
         "inspect",
         ".episodic_memory",
         ".portfolio",
@@ -2960,7 +3016,8 @@
         "tools/mallet_cli/playbooks.py",
         "tools/mallet_cli/portfolio.py",
         "tools/mallet_cli/repo_graph.py",
-        "tools/mallet_cli/resources.py"
+        "tools/mallet_cli/resources.py",
+        "tools/mallet_cli/ticket_planner.py"
       ],
       "imported_by": [
         "tools/mallet_cli/cli.py"
@@ -3060,7 +3117,7 @@
       "path": "tools/mallet_cli/cli_parser_compounding.py",
       "language": "python",
       "is_test": false,
-      "line_count": 656,
+      "line_count": 660,
       "classes": [],
       "functions": [
         "register_compounding_subparsers"
@@ -3070,7 +3127,8 @@
         "argparse",
         "pathlib",
         "typing",
-        ".greenfield"
+        ".greenfield",
+        ".code_golf"
       ],
       "imports": [
         "tools/mallet_cli/greenfield.py"
@@ -3619,6 +3677,8 @@
         "tools/mallet_cli/research_parser.py",
         "tools/mallet_cli/resources.py",
         "tools/mallet_cli/status.py",
+        "tools/mallet_cli/ticket_planner.py",
+        "tools/mallet_cli/trackers.py",
         "tools/mallet_cli/verifier_guard.py",
         "tools/mallet_cli/verifier_lock_check.py",
         "tools/mallet_cli/workspace_detect.py"
@@ -3663,6 +3723,8 @@
         "tests/test_research_dedup.py",
         "tests/test_resources.py",
         "tests/test_schemas.py",
+        "tests/test_ticket_planner.py",
+        "tests/test_trackers.py",
         "tests/test_verifier_and_issues.py",
         "tests/test_verifier_guard_extra.py"
       ]
@@ -4768,7 +4830,7 @@
       "path": "tools/mallet_cli/orchestrator_templates.py",
       "language": "python",
       "is_test": false,
-      "line_count": 297,
+      "line_count": 319,
       "classes": [],
       "functions": [
         "_goal_history_path",
@@ -5400,6 +5462,96 @@
         "tests/test_report.py",
         "tests/test_report_dashboard.py",
         "tests/test_status.py"
+      ]
+    },
+    "tools/mallet_cli/ticket_planner.py": {
+      "path": "tools/mallet_cli/ticket_planner.py",
+      "language": "python",
+      "is_test": false,
+      "line_count": 432,
+      "classes": [],
+      "functions": [
+        "_plans_dir",
+        "_plan_path",
+        "_ticket_fingerprint",
+        "_load_json_dict",
+        "_collect_existing_fingerprints_and_open_count",
+        "_default_verify_cmd",
+        "_synthesize_candidates",
+        "generate_ticket_plan",
+        "publish_ticket_plan",
+        "list_ticket_plans",
+        "render_ticket_plan_text",
+        "render_ticket_plan_markdown",
+        "_render_plan_detect_text",
+        "_render_plan_publish_text",
+        "_render_plan_list_text",
+        "handle_plan_cli"
+      ],
+      "raw_imports": [
+        "__future__",
+        "hashlib",
+        "json",
+        "datetime",
+        "pathlib",
+        "typing",
+        ".",
+        ".autocritique",
+        ".git_audit",
+        ".trackers"
+      ],
+      "imports": [
+        "tools/mallet_cli/autocritique.py",
+        "tools/mallet_cli/git_audit.py",
+        "tools/mallet_cli/trackers.py"
+      ],
+      "imported_by": [
+        "tests/test_ticket_planner.py",
+        "tools/mallet_cli/cli_compounding.py"
+      ],
+      "related_tests": [
+        "tests/test_ticket_planner.py"
+      ]
+    },
+    "tools/mallet_cli/trackers.py": {
+      "path": "tools/mallet_cli/trackers.py",
+      "language": "python",
+      "is_test": false,
+      "line_count": 436,
+      "classes": [],
+      "functions": [
+        "_get_tracker_cfg",
+        "_git_origin_url",
+        "detect_repo_trackers",
+        "_collect_labels",
+        "_render_ticket_body",
+        "format_ticket_for_tracker",
+        "_safe_ticket_filename",
+        "publish_ticket"
+      ],
+      "raw_imports": [
+        "__future__",
+        "json",
+        "os",
+        "re",
+        "shutil",
+        "subprocess",
+        "tempfile",
+        "pathlib",
+        "typing",
+        ".",
+        ".git_audit"
+      ],
+      "imports": [
+        "tools/mallet_cli/git_audit.py"
+      ],
+      "imported_by": [
+        "tests/test_trackers.py",
+        "tools/mallet_cli/ticket_planner.py"
+      ],
+      "related_tests": [
+        "tests/test_ticket_planner.py",
+        "tests/test_trackers.py"
       ]
     },
     "tools/mallet_cli/verifier_guard.py": {
