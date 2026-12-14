@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "run_id": "20261214-bug-audit-207e0c",
+  "lens": "bug-audit",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-14T22:19:39Z",
+  "head_commit": "022b933f9289d7ed793ace19e5380107030ddc9f",
+  "files": {
+    "README.md": "574061115e3e3587e80e892bbde43acd125d9dea",
+    "docs/learnings/orchestrator-goal-loop.md": "3b0c88f3c411515112a019d66eb76cc1b5b274dc",
+    "skills/mallet-goal-loop/SKILL.md": "1a1b3df2f811af77496905016865b6861bdabbf2",
+    "tests/test_orchestrator_reviews.py": "af6ab4ebb2964bf9fd285fc7b0827de109bb84d4",
+    "tests/test_readme_flag_parity.py": "fbe7a557b2ace12c0d73102ec49db426c870607b",
+    "tests/test_verifier_and_issues.py": "12cd21a63a83e2bff6f8b9165bb1bf20f3220c0f",
+    "tools/mallet_cli/cli_compounding.py": "5664b5bc51015c9790176feb663ddaf82bcc9e2a",
+    "tools/mallet_cli/cli_ops.py": "2d1ed993154d285909f277da069ad76f12d4e48a",
+    "tools/mallet_cli/cli_parser.py": "1c0387bab352ecb866365dc63aa632e64b6f09bf",
+    "tools/mallet_cli/cli_parser_compounding.py": "e0de877740018ad220efb1f7f573fae2a1e1c318",
+    "tools/mallet_cli/orchestrator.py": "a40d045d578153d81a5c1fb909731bc3232d377a",
+    "tools/mallet_cli/orchestrator_reviews.py": "ec62d9cb10c29aca9415e9326e38bf19e8ff1889",
+    "tools/mallet_cli/stats_compare.py": "b6033fccb80dc943b8c2c12ca11312eed6ee87c1",
+    "tools/mallet_cli/verifier_guard.py": "bbecbb24fe0d9901ba0626e8bd6e644753d07891"
+  },
+  "contract_blobs": {
+    "tools/mallet_cli/cli.py": "07b2768378a084b5a5b4047d5e2da2b3fe1842e4"
+  },
+  "findings_summary": "Fixed 5 Track B field-reported bugs (verify-lock run --sidecar, compare --sample-kind, review campaign/milestone/digest/supersedes/--current-only, README CLI flag parity)"
+}

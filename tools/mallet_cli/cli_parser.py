@@ -344,6 +344,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_vl_cmp.add_argument("--min-runs", type=int, default=5, help="Minimum samples required per side (default: 5).")
     p_vl_cmp.add_argument("--min-effect-pct", type=float, default=2.0, help="Minimum median effect percent (default: 2.0).")
     p_vl_cmp.add_argument("--direction", choices=("minimize", "maximize"), default=None)
+    p_vl_cmp.add_argument(
+        "--sample-kind",
+        choices=("repeated_runs", "paired_domains"),
+        default="repeated_runs",
+        help="Sampling structure: repeated_runs (default, i.i.d. assumed) or paired_domains (non-i.i.d. strata caveat).",
+    )
     _add_common_state_args(p_vl_cmp, include_repo=False, include_state_dir=False)
 
     p_vl_run = vl_sub.add_parser("run", help="Atomically run pre-check, locked verifier command, and post-check.")
@@ -352,6 +358,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_vl_run.add_argument("--verifier-arg", dest="verifier_args", action="append", default=None, help="Safe runtime argument appended to the locked verifier command (repeatable).")
     p_vl_run.add_argument("--timeout", type=int, default=300, help="Execution timeout in seconds (default: 300).")
     p_vl_run.add_argument("--allow-missing-baseline", action="store_true")
+    p_vl_run.add_argument("--sidecar", dest="sidecars", action="append", default=[], help="Map declared sidecar alias to local path as ALIAS=PATH (repeatable).")
     _add_common_state_args(p_vl_run, include_state_dir=False)
 
     p_vl_bench = vl_sub.add_parser("bench", help="Run baseline vs candidate commands in interleaved ABBA/random order and compare.")

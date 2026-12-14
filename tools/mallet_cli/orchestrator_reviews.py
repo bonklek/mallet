@@ -160,6 +160,16 @@ def enqueue_review(
             ):
                 return dict(item)
 
+        prior_review_id: Optional[str] = None
+        for item in reversed(reviews):
+            if (
+                item.get("worker_id") == clean_worker
+                and list(item.get("assigned_paths") or []) == norm_paths
+                and item.get("status") in ("changes_requested", "approved")
+            ):
+                prior_review_id = str(item.get("review_id") or "") or None
+                break
+
         existing_ids = {str(item.get("review_id", "")) for item in reviews}
         now = utc_now_iso()
         entry: dict[str, Any] = {
@@ -170,6 +180,7 @@ def enqueue_review(
             "artifact_digest": clean_digest,
             "campaign_id": clean_campaign,
             "milestone_index": milestone_index,
+            "supersedes_review_id": prior_review_id,
             "reviewer_id": None,
             "verdict": None,
             "notes": "",
@@ -189,6 +200,7 @@ def enqueue_review(
 def list_reviews(
     repo: Path | str | None = None,
     status: Optional[str] = None,
+    current_only: bool = False,
     state_dir: Optional[Path] = None,
 ) -> dict[str, Any]:
     """Return persistent review queue counts, next_pending, and optional status-filtered list."""
@@ -209,10 +221,27 @@ def list_reviews(
         if st == "pending" and next_pending is None:
             next_pending = dict(item)
 
-    filtered = [r for r in all_reviews if status is None or r.get("status") == status]
+    pool = all_reviews
+    if current_only:
+        superseded_ids = {
+            str(r.get("supersedes_review_id") or "")
+            for r in all_reviews
+            if r.get("supersedes_review_id")
+        }
+        latest_idx: dict[tuple[str, tuple[str, ...]], int] = {}
+        for idx, r in enumerate(all_reviews):
+            if str(r.get("review_id") or "") in superseded_ids:
+                continue
+            key = (str(r.get("worker_id") or ""), tuple(r.get("assigned_paths") or []))
+            latest_idx[key] = idx
+        keep_indices = set(latest_idx.values())
+        pool = [r for idx, r in enumerate(all_reviews) if idx in keep_indices]
+
+    filtered = [r for r in pool if status is None or r.get("status") == status]
     return {
         "repo": ".",
         "total": len(all_reviews),
+        "current_only": bool(current_only),
         "pending_count": counts["pending"],
         "in_review_count": counts["in_review"],
         "approved_count": counts["approved"],

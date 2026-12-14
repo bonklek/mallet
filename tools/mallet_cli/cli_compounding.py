@@ -473,13 +473,15 @@ def dispatch_compounding_command(
         from .orchestrator import compute_pulse
 
         res = compute_pulse(
-            repo=args.repo,
-            ambition=args.ambition,
-            strategy=args.strategy,
-            max_active_workers=args.max_active_workers,
-            state_dir=sd,
+            repo=args.repo, ambition=args.ambition, strategy=args.strategy,
+            max_active_workers=args.max_active_workers, state_dir=sd,
         )
-        _emit(res, args.format, _render_pulse_text)
+        def _render_pulse_with_hint(d: dict[str, Any]) -> str:
+            txt = _render_pulse_text(d)
+            if int(d.get("pending_reviews", 0)) > 0:
+                txt += "\nHint: run 'mallet roster review-queue' to inspect pending review(s)."
+            return txt
+        _emit(res, args.format, _render_pulse_with_hint)
         return 0
 
     if args.command == "roster":
@@ -503,7 +505,8 @@ def dispatch_compounding_command(
         if args.roster_cmd == "heartbeat":
             res = heartbeat_worker(
                 repo=args.repo, worker_id=args.worker_id, made_progress=args.progress,
-                metric_delta=args.metric_delta, summary=args.summary, state_dir=sd,
+                metric_delta=args.metric_delta, summary=args.summary,
+                artifact_digest=args.artifact_digest, state_dir=sd,
             )
             _emit(res, args.format, _render_roster_text)
             return 0
@@ -520,7 +523,7 @@ def dispatch_compounding_command(
             from .orchestrator_reviews import claim_review, list_reviews, record_review_verdict, render_reviews_text
 
             if args.roster_cmd == "review-queue":
-                res = list_reviews(repo=args.repo, status=args.status, state_dir=sd)
+                res = list_reviews(repo=args.repo, status=args.status, current_only=args.current_only, state_dir=sd)
                 _emit(res, args.format, render_reviews_text)
                 return 0
             if args.roster_cmd == "review-claim":
