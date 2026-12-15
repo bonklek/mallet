@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "run_id": "eval-split-mallet-docs-holdout-test",
+  "created_at": "2026-12-15T03:55:25Z",
+  "algorithm": "sha256",
+  "repo_root": ".",
+  "baseline_commit": "a7708b54286d154fa2b9b732e836584d67e291d6",
+  "baseline_dirty_files": [],
+  "baseline_dirty_hashes": {},
+  "files": {
+    ".mallet/evals/splits/mallet-docs-holdout.json": {
+      "sha256": "c72753c357708b7a869ee099edd73c40a6318203188b283b5ba50a518f8bf1ed",
+      "size_bytes": 6968
+    },
+    "docs/learnings/code-golf.md": {
+      "sha256": "8b46c524fe2533ab8a607576e9f86d5ff6d43a3da01b449fbb2eb96e9a38b349",
+      "size_bytes": 4812
+    },
+    "docs/learnings/exemplar-driven-critique.md": {
+      "sha256": "780b8b5a1485108c101b5f048c2fa52971839573a26fad315b6a59cf8fe93ff1",
+      "size_bytes": 6795
+    },
+    "docs/learnings/math-proof-harnesses.md": {
+      "sha256": "71604bfdb435015cce117f0ab759421f41d455836ea728babbf3fcf6854aacf4",
+      "size_bytes": 9101
+    },
+    "docs/learnings/security-and-sandboxing.md": {
+      "sha256": "71e244b724e5238edae5f85971c12417a6c2f496f29eb873e6eb2609468a0d04",
+      "size_bytes": 7981
+    }
+  }
+}

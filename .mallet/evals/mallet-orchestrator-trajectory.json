@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "repo": ".",
+  "eval_id": "mallet-orchestrator-trajectory",
+  "kind": "behavioral-trajectory",
+  "category": "reasoning-planning",
+  "primary_metric": "goal_step_accuracy",
+  "direction": "maximize",
+  "lock_id": "mallet-orchestrator-invariants",
+  "split": "heldout",
+  "guardrails": {
+    "checks_process": true
+  },
+  "judge_config": {},
+  "safety_floor": null,
+  "command": "python3 -m unittest tests/test_orchestrator.py tests/test_orchestrator_step.py",
+  "created_at": "2026-12-15T03:55:26Z",
+  "updated_at": "2026-12-15T03:55:26Z"
+}

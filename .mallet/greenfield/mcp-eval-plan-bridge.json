@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "opportunity_id": "mcp-eval-plan-bridge",
+  "title": "MCP Bridge for Eval, Plan, and Code Golf Control Plane",
+  "archetype": "ecosystem-bridge",
+  "status": "proposed",
+  "why_absent": "MCP server predated Wave A/B eval, pure-planning ticket tracker detection, and code-golf scoring engines.",
+  "orthogonal_to": "Existing 25 MCP tools cover audit, campaigns, and orchestrator pulse but cannot inspect 7x7 eval matrices, verify holdout splits, detect repo issue trackers, or score code-golf candidates.",
+  "user_value_hypothesis": "Expose 4 structured read/verify MCP tools (mallet_eval_matrix, mallet_eval_check_splits, mallet_plan_detect, mallet_golf_score) so MCP-native agents query eval health, split integrity, tracker adapters, and byte scores with zero shell scraping.",
+  "validation_spike": "Add tools/mallet_cli/mcp_eval_tools.py + mcp_server.py dispatch + tests/test_mcp_eval_plan.py passing 100% alongside locked tests/test_mcp_server.py.",
+  "kill_criteria": "Reject if any locked MCP server test regresses or any CLI module exceeds 700 LOC.",
+  "target_lenses": [
+    "architecture",
+    "eval-grind"
+  ],
+  "promoted_campaign_id": null,
+  "rejection_reason": null,
+  "dead_end_research_id": null,
+  "created_at": "2026-12-15T03:55:41Z",
+  "updated_at": "2026-12-15T03:55:41Z"
+}

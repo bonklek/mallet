@@ -125,6 +125,37 @@ class TestRepoHygieneOracles(unittest.TestCase):
         self.assertEqual(payload["finding_count"], 0)
         self.assertGreater(payload["files_scanned"], 50)
 
+    def test_goal_check_redacts_home_path_in_persisted_last_output(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+        from mallet_cli.orchestrator import check_goal, set_goal
+
+        with tempfile.TemporaryDirectory(prefix="mallet-goal-redact-") as tmp:
+            root = Path(tmp) / "repo"
+            state = Path(tmp) / "state"
+            root.mkdir()
+            state.mkdir()
+            home_str = str(Path.home())
+            set_goal(
+                root,
+                goal_id="goal-redact-home",
+                objective="Verify home path redaction in goal check output",
+                criteria=[
+                    {
+                        "id": "echo-home",
+                        "description": "Prints local home path",
+                        "check_cmd": "python3 -c 'from pathlib import Path; print(\"repo=\" + str(Path.home()) + \"/work\")'",
+                    }
+                ],
+                state_dir=state,
+            )
+            res = check_goal(root, state_dir=state)
+            self.assertEqual(res["status"], "satisfied")
+            raw_goal = (state / "orchestrator" / "goal.json").read_text(encoding="utf-8")
+            self.assertNotIn(home_str, raw_goal)
+            self.assertIn("~/work", raw_goal)
+
 
 if __name__ == "__main__":
     unittest.main()

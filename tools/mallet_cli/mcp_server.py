@@ -11,6 +11,11 @@ from .autocritique import generate_autocritique_dossier
 from .campaign import VALID_MILESTONE_STATUSES, get_campaign_status, update_milestone
 from .doctor import run_doctor
 from .git_audit import record_audit, scan_repo
+from .mcp_eval_tools import (
+    EVAL_PLAN_DISPATCH,
+    EVAL_PLAN_TOOLS,
+    dispatch_eval_plan_tool,
+)
 from .mcp_tools_compounding import (
     COMPOUNDING_DISPATCH,
     COMPOUNDING_TOOLS,
@@ -364,14 +369,17 @@ _CORE_TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_campaign_update_milestone": _dispatch_mallet_campaign_update_milestone,
 }
 
+EXTENDED_TOOL_DEFINITIONS: list[dict[str, Any]] = [*TOOL_DEFINITIONS, *EVAL_PLAN_TOOLS]
+
 _TOOL_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     **_CORE_TOOL_DISPATCH,
     **COMPOUNDING_DISPATCH,
+    **EVAL_PLAN_DISPATCH,
 }
 
 _TOOL_ALLOWED_KEYS: dict[str, frozenset[str]] = {
     td["name"]: frozenset(td["inputSchema"].get("properties", {}).keys())
-    for td in TOOL_DEFINITIONS
+    for td in EXTENDED_TOOL_DEFINITIONS
 }
 
 
@@ -416,9 +424,13 @@ def call_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str, A
             result = core_handler(args)
         else:
             comp_res = dispatch_compounding_tool(name, args)
-            if comp_res is None:
-                return _tool_result_payload({"error": f"Unknown tool: {name}"}, is_error=True)
-            result = comp_res
+            if comp_res is not None:
+                result = comp_res
+            else:
+                eval_res = dispatch_eval_plan_tool(name, args)
+                if eval_res is None:
+                    return _tool_result_payload({"error": f"Unknown tool: {name}"}, is_error=True)
+                result = eval_res
     except Exception as exc:
         return _tool_result_payload(
             {"error": str(exc), "error_type": type(exc).__name__},
@@ -455,7 +467,9 @@ def handle_jsonrpc_message(msg: Any) -> dict[str, Any] | None:
         return _jsonrpc_result(req_id, {}) if has_id else None
 
     if method == "tools/list":
-        return _jsonrpc_result(req_id, {"tools": TOOL_DEFINITIONS}) if has_id else None
+        include_ext = isinstance(params, dict) and params.get("include_extended") is True
+        tools_payload = EXTENDED_TOOL_DEFINITIONS if include_ext else TOOL_DEFINITIONS
+        return _jsonrpc_result(req_id, {"tools": tools_payload}) if has_id else None
 
     if method == "tools/call":
         if not isinstance(params, dict):

@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "id": "ci-perf/test-runner-profiling",
+  "domain": "ci-perf",
+  "slug": "test-runner-profiling",
+  "title": "Parallel Test Runner Profiling: PYTHONPYCACHEPREFIX Prewarm, Calibrated LPT Weights, and Tail Elimination",
+  "status": "active",
+  "summary": "Profiling tools/run_tests.py across 72-74 unittest modules exposed three bottlenecks: PYTHONDONTWRITEBYTECODE=1 forcing repeated AST compilation across hundreds of mallet.py subprocesses, stale LPT weights launching heavy modules late (test_verifier_and_issues.py=12.40s, test_orchestrator_step.py=5.74s), and a 0.0-weight tail placing test_loop_profiler.py (4.3s) alone after all other workers finished. Prewarming tools/ into an isolated temporary PYTHONPYCACHEPREFIX, recalibrating LPT weights (moving test_loop_profiler.py to mid-late weight 45.0), and scaling default workers to min(cpu_count, 12) reduced wall-clock time from 32.04s (72 modules, 88.9% utilization) to 26.72s (74 modules, 98.6% parallel utilization, -16.6%) with zero dropped tests and clean git status.",
+  "applicability_tags": [
+    "ci-perf",
+    "test-runner",
+    "lpt-scheduling",
+    "pycache",
+    "python"
+  ],
+  "aliases": [
+    "run-tests-lpt-calibration",
+    "pythonpycacheprefix-prewarm",
+    "unittest-tail-elimination"
+  ],
+  "sources": [
+    "Empirical wall-clock profiling of tools/run_tests.py across 72-74 Mallet unittest modules",
+    "Python 3.11+ PYTHONPYCACHEPREFIX and compileall stdlib documentation",
+    "Longest-Processing-Time-First (LPT) multiprocessor scheduling"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-14T20:00:00Z",
+      "summary": "Prewarming tools/ into an isolated TemporaryDirectory via PYTHONPYCACHEPREFIX (0.275s upfront) cut test_verifier_and_issues.py standalone runtime from 7.81s (PYTHONDONTWRITEBYTECODE=1) to 6.94s (-11.1%) without writing any __pycache__ files into the repository working tree.",
+      "source": "Controlled micro-benchmark on tests/test_verifier_and_issues.py"
+    },
+    {
+      "added_at": "2026-12-14T20:00:00Z",
+      "summary": "Baseline tools/run_tests.py ran 72 modules in 32.04s wall-clock (228.61s cumulative, 8 workers, 88.9% utilization) with test_verifier_and_issues.py (12.40s), test_orchestrator_step.py (5.74s), and test_loop_profiler.py (4.62s) inflating the tail.",
+      "source": "Baseline run_tests.py profile"
+    },
+    {
+      "added_at": "2026-12-14T20:00:00Z",
+      "summary": "After PYTHONPYCACHEPREFIX prewarming, full 74-module LPT recalibration (placing test_loop_profiler.py at mid-late weight 45.0), and default worker cap min(cpu_count, 12), tools/run_tests.py ran 74 modules in 26.72s wall-clock (263.58s cumulative, 10 workers, 98.6% parallel utilization, -16.6% wall-clock) with the final 10 modules all <= 0.53s.",
+      "source": "Post-optimization run_tests.py profile"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-14T20:00:00Z",
+      "approach": "Assigning weight 0.0 to timing-sensitive test_loop_profiler.py so it runs strictly last.",
+      "reason": "Placing a 4-6s module at weight 0.0 forces all other workers to sit idle for 4+ seconds at the end of every test run; a mid-late weight (45.0) avoids t=0 CPU spikes without creating a single-worker tail.",
+      "tested_at_commit": "HEAD",
+      "invalidated_when": "Only if test_loop_profiler.py is refactored to run in < 0.5s.",
+      "status": "active",
+      "lens": "ci-perf"
+    },
+    {
+      "added_at": "2026-12-14T20:00:00Z",
+      "approach": "Batching unrelated unittest modules into a single shared Python interpreter process to shave 0.2s of startup.",
+      "reason": "At 10 workers, the ~20 fast modules finish in < 0.5s wall-clock total; sharing sys.modules, os.environ, and cwd across test modules risks subtle cross-test contamination for negligible (< 1%) gain.",
+      "tested_at_commit": "HEAD",
+      "invalidated_when": "Only if module count grows past 200+ tiny (< 0.1s) pure-unit modules where interpreter startup dominates.",
+      "status": "active",
+      "lens": "ci-perf"
+    }
+  ],
+  "created_at": "2026-12-14T20:00:00Z",
+  "updated_at": "2026-12-14T20:00:00Z"
+}

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "repo": ".",
+  "eval_id": "mallet-docs-holdout-grounding",
+  "kind": "golden-dataset",
+  "category": "retrieval-grounding",
+  "primary_metric": "citation_schema_pass_rate",
+  "direction": "maximize",
+  "lock_id": "eval-split-mallet-docs-holdout-test",
+  "split": "heldout",
+  "guardrails": {},
+  "judge_config": {},
+  "safety_floor": null,
+  "command": "python3 -m unittest tests/test_docs_and_cli_parity.py tests/test_readme_flag_parity.py",
+  "created_at": "2026-12-15T03:55:26Z",
+  "updated_at": "2026-12-15T03:55:26Z"
+}
