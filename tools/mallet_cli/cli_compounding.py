@@ -257,12 +257,18 @@ def dispatch_compounding_command(
             _emit(res, args.format, _render_graph_text)
             return 0
         if args.graph_cmd == "context":
-            res = pack_graph_context(
-                repo=args.repo,
-                target=args.target,
-                budget_lines=args.budget_lines,
-                state_dir=sd,
-            )
+            import inspect
+
+            ctx_kw: dict[str, Any] = {"repo": args.repo, "target": args.target, "budget_lines": args.budget_lines, "state_dir": sd}
+            if getattr(args, "exclude_split", None):
+                sig = inspect.signature(pack_graph_context).parameters
+                if "exclude_split" in sig:
+                    ctx_kw["exclude_split"] = args.exclude_split
+                elif "exclude_paths" in sig:
+                    from .eval_splits import load_split_paths
+
+                    ctx_kw["exclude_paths"] = load_split_paths(args.repo or Path("."), args.exclude_split, state_dir=sd)
+            res = pack_graph_context(**ctx_kw)
             _emit(res, args.format, _render_graph_text)
             return 0
 
@@ -684,5 +690,10 @@ def dispatch_compounding_command(
         from .code_golf import handle_golf_command
 
         return handle_golf_command(args, getattr(args, "repo", None), sd)
+
+    if args.command == "eval":
+        from .eval_cli import handle_eval_command
+
+        return handle_eval_command(args, getattr(args, "repo", None), sd)
 
     return None

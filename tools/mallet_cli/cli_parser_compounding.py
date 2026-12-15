@@ -205,6 +205,7 @@ def register_compounding_subparsers(
         default=200,
         help="Maximum line budget for packed context slices (default: 200).",
     )
+    p_graph_ctx.add_argument("--exclude-split", default=None, help="Exclude held-out split paths (e.g. my-split:test).")
     add_common_state_args(p_graph_ctx)
 
     # mallet playbook
@@ -663,5 +664,7 @@ def register_compounding_subparsers(
     add_common_state_args(p_plan_lst)
 
     from .code_golf import register_golf_subparser
+    from .eval_cli import register_eval_subparser
 
     register_golf_subparser(subparsers)
+    register_eval_subparser(subparsers, add_common_state_args)

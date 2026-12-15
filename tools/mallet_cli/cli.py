@@ -189,6 +189,7 @@ def main(argv: list[str] | None = None) -> int:
                 ambition=args.ambition,
                 strategy=args.strategy,
                 allowed_lenses=getattr(args, "allowed_lenses", None),
+                exclude_split=getattr(args, "exclude_split", None),
             )
 
             def _render_next_with_warnings(d: dict[str, Any]) -> str:
@@ -263,6 +264,7 @@ def main(argv: list[str] | None = None) -> int:
                     precomputed_blobs=filtered_blobs,
                     snapshot=args.snapshot,
                     flow=getattr(args, "flow", None),
+                    exclude_split=getattr(args, "exclude_split", None),
                 )
                 res["owners"] = scoped_owners
                 res["unmatched_owners"] = unmatched_owners
@@ -279,6 +281,7 @@ def main(argv: list[str] | None = None) -> int:
                     history_depth=args.history_depth,
                     snapshot=args.snapshot,
                     flow=getattr(args, "flow", None),
+                    exclude_split=getattr(args, "exclude_split", None),
                 )
             _emit(res, args.format, _render_scan_text)
             return 0

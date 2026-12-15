@@ -598,6 +598,8 @@ def pack_graph_context(
     target: str,
     budget_lines: int = 200,
     state_dir: Path | None = None,
+    exclude_split: str | None = None,
+    exclude_paths: set[str] | None = None,
 ) -> dict[str, Any]:
     """Pack a minimal CoALA working-memory context slice for target + 1-hop imports/importers within budget_lines."""
     if not isinstance(target, str) or not target.strip():
@@ -607,10 +609,14 @@ def pack_graph_context(
 
     root = resolve_repo_root(repo, require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
+    from .git_audit import _resolve_excluded_paths
+    heldout = _resolve_excluded_paths(root, exclude_split, exclude_paths, resolved_state)
     graph = _load_or_build_graph(root, resolved_state)
     nodes: dict[str, dict[str, Any]] = graph.get("nodes", {})
 
     norm_target = _norm_rel(target)
+    if norm_target in heldout:
+        raise ValueError(f"Target file '{norm_target}' belongs to excluded held-out split.")
     full_target = root / norm_target
     if norm_target not in nodes and not full_target.is_file():
         raise FileNotFoundError(f"Target file not found in repository graph or worktree: {norm_target}")
@@ -627,26 +633,22 @@ def pack_graph_context(
     remaining = budget_lines
 
     # 1. Target file slice (hub-aware: reserve 45% for 1-hop neighbors on hubs, else 35%)
-    direct_imports = list(target_node.get("imports", []))
-    direct_importers = list(target_node.get("imported_by", []))
+    raw_imports = list(target_node.get("imports", []))
+    raw_importers = list(target_node.get("imported_by", []))
+    excluded_heldout = {p for p in (*raw_imports, *raw_importers) if p in heldout}
+    direct_imports = [p for p in raw_imports if p not in heldout]
+    direct_importers = [p for p in raw_importers if p not in heldout]
     has_neighbors = bool(direct_imports or direct_importers)
     is_hub = len(direct_importers) >= 3
     pct = 55 if is_hub else 65
     target_cap = max(1, (budget_lines * pct) // 100) if has_neighbors and budget_lines >= 10 else budget_lines
     target_take = min(remaining, target_cap, max(1, len(target_all_lines)))
     target_excerpt_lines = _pack_target_lines(target_all_lines, target_take, is_hub)
-    slices.append(
-        {
-            "path": norm_target,
-            "role": "target",
-            "line_count": len(target_excerpt_lines),
-            "symbols": {
-                "classes": list(target_node.get("classes", [])),
-                "functions": list(target_node.get("functions", [])),
-            },
-            "excerpt": "\n".join(target_excerpt_lines),
-        }
-    )
+    slices.append({
+        "path": norm_target, "role": "target", "line_count": len(target_excerpt_lines),
+        "symbols": {"classes": list(target_node.get("classes", [])), "functions": list(target_node.get("functions", []))},
+        "excerpt": "\n".join(target_excerpt_lines),
+    })
     remaining -= len(target_excerpt_lines)
 
     # 2. 1-hop direct imports & importers (adaptive per-neighbor line cap prevents hub importer truncation)
@@ -661,37 +663,21 @@ def pack_graph_context(
         summary_lines = _make_symbol_summary_lines(npath, imp_node, per_cap)
         if not summary_lines:
             continue
-        slices.append(
-            {
-                "path": npath,
-                "role": role,
-                "line_count": len(summary_lines),
-                "symbols": {
-                    "classes": list(imp_node.get("classes", [])),
-                    "functions": list(imp_node.get("functions", [])),
-                },
-                "excerpt": "\n".join(summary_lines),
-            }
-        )
+        slices.append({
+            "path": npath, "role": role, "line_count": len(summary_lines),
+            "symbols": {"classes": list(imp_node.get("classes", [])), "functions": list(imp_node.get("functions", []))},
+            "excerpt": "\n".join(summary_lines),
+        })
         remaining -= len(summary_lines)
 
     used_lines = sum(s["line_count"] for s in slices)
-    reduction_pct = (
-        round(((total_repo_lines - used_lines) / total_repo_lines) * 100.0, 2)
-        if total_repo_lines > 0
-        else 0.0
-    )
-    context_paths = [norm_target, *direct_imports, *direct_importers]
-    episodic_warnings = _safe_query_episodic_warnings(root, context_paths, resolved_state)
-
+    reduction_pct = round(((total_repo_lines - used_lines) / total_repo_lines) * 100.0, 2) if total_repo_lines > 0 else 0.0
+    episodic_warnings = _safe_query_episodic_warnings(root, [norm_target, *direct_imports, *direct_importers], resolved_state)
     return {
-        "repo": str(root),
-        "target": norm_target,
-        "budget_lines": budget_lines,
-        "used_lines": used_lines,
-        "total_repo_lines": total_repo_lines,
-        "reduction_pct": reduction_pct,
-        "hub_aware": is_hub,
-        "slices": slices,
-        "episodic_warnings": episodic_warnings,
+        "repo": str(root), "target": norm_target, "budget_lines": budget_lines, "used_lines": used_lines,
+        "total_repo_lines": total_repo_lines, "reduction_pct": reduction_pct, "hub_aware": is_hub,
+        "excluded_heldout_count": len(excluded_heldout), "slices": slices, "episodic_warnings": episodic_warnings,
     }
+
+
+pack_context = pack_graph_context
