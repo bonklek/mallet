@@ -151,6 +151,43 @@ class TestEvalMeta(unittest.TestCase):
         with self.assertRaises(ValueError):
             calibrate_judge_score(raw_pass_rate=0.5, n=0, tpr=0.9, tnr=0.9)
 
+    def test_cli_eval_meta_test_subcommand_end_to_end(self) -> None:
+        import subprocess
+        import tempfile
+
+        mallet_cli = Path(__file__).resolve().parent.parent / "tools" / "mallet.py"
+        with tempfile.TemporaryDirectory(prefix="mallet-meta-cli-") as td:
+            controls = Path(td) / "controls.jsonl"
+            rows = [
+                {"id": "p1", "expected": True, "input": "GOOD"},
+                {"id": "p2", "expected": True, "input": "GOOD"},
+                {"id": "n1", "expected": False, "input": "BAD"},
+                {"id": "n2", "expected": False, "input": "BAD"},
+            ]
+            controls.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+            good_cmd = "python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d[\"input\"]==\"GOOD\" else 1)'"
+            proc_ok = subprocess.run(
+                [sys.executable, str(mallet_cli), "eval", "meta-test", "--eval-cmd", good_cmd, "--controls", str(controls), "--format", "json"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_ok.returncode, 0, proc_ok.stderr)
+            doc_ok = json.loads(proc_ok.stdout)
+            self.assertTrue(doc_ok["ok"])
+            self.assertEqual(doc_ok["status"], "PASS")
+
+            proc_fail = subprocess.run(
+                [sys.executable, str(mallet_cli), "eval", "meta-test", "--eval-cmd", "true", "--controls", str(controls), "--format", "json"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_fail.returncode, 1)
+            doc_fail = json.loads(proc_fail.stdout)
+            self.assertFalse(doc_fail["ok"])
+            self.assertEqual(doc_fail["status"], "META_EVAL_FAILED")
+
 
 if __name__ == "__main__":
     unittest.main()

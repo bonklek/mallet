@@ -157,6 +157,25 @@ GOAL_TEMPLATES: dict[str, dict[str, Any]] = {
             },
         ],
     },
+    "meta-eval-gate": {
+        "template_id": "meta-eval-gate",
+        "title": "Meta-Eval Anti-Gaming & Playbook Gate",
+        "default_goal_id": "goal-meta-eval-gate",
+        "objective": "Enforce per-kind eval anti-gaming invariants and keep all registered procedural playbooks green.",
+        "tags": ["eval-grind", "meta-eval", "reliability"],
+        "criteria": [
+            {
+                "id": "eval-suites-valid",
+                "description": "All registered eval suites pass per-kind anti-gaming validation",
+                "check_cmd": "python3 tools/mallet.py eval validate --repo .",
+            },
+            {
+                "id": "playbooks-pass",
+                "description": "All registered procedural playbooks pass self-verification",
+                "check_cmd": "python3 tools/mallet.py playbook verify --repo .",
+            },
+        ],
+    },
 }
 
 

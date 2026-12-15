@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repo": ".",
-  "updated_at": "2026-12-15T03:25:42Z",
+  "updated_at": "2026-12-15T03:33:32Z",
   "workers": {
     "scout-1": {
       "worker_id": "scout-1",
@@ -1686,6 +1686,131 @@
       "retire_reason": "completed",
       "registered_at": "2026-12-15T03:24:29Z",
       "updated_at": "2026-12-15T03:25:42Z"
+    },
+    "wave-c-domain-packs": {
+      "worker_id": "wave-c-domain-packs",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "templates/lenses/meta_eval_code_standards.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T03:31:04Z",
+      "retired_at": "2026-12-15T03:31:04Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T03:28:31Z",
+      "updated_at": "2026-12-15T03:31:04Z"
+    },
+    "wave-c-research-skill": {
+      "worker_id": "wave-c-research-skill",
+      "role": "researcher",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "skills/mallet-meta-eval/SKILL.md"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T03:30:33Z",
+      "retired_at": "2026-12-15T03:30:33Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T03:28:31Z",
+      "updated_at": "2026-12-15T03:30:33Z"
+    },
+    "wave-c-template-dashboard": {
+      "worker_id": "wave-c-template-dashboard",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "tools/mallet_cli/dashboard.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T03:30:33Z",
+      "retired_at": "2026-12-15T03:30:33Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T03:28:31Z",
+      "updated_at": "2026-12-15T03:30:33Z"
+    },
+    "wave-c-demo-ci": {
+      "worker_id": "wave-c-demo-ci",
+      "role": "compounding-eng",
+      "objective_area": "compound",
+      "assigned_paths": [
+        "examples/meta-eval-demo/run_demo.sh"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T03:32:10Z",
+      "retired_at": "2026-12-15T03:32:10Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T03:28:31Z",
+      "updated_at": "2026-12-15T03:32:10Z"
+    },
+    "wave-c-fix-eval-cli": {
+      "worker_id": "wave-c-fix-eval-cli",
+      "role": "implementer",
+      "objective_area": "Fix --eval-cmd dest collision in eval_cli.py and add CLI regression test",
+      "assigned_paths": [
+        "tools/mallet_cli/eval_cli.py",
+        "tests/test_eval_meta.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T03:31:49Z",
+      "retired_at": "2026-12-15T03:31:49Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T03:30:56Z",
+      "updated_at": "2026-12-15T03:31:49Z"
+    },
+    "rev-wave-c": {
+      "worker_id": "rev-wave-c",
+      "role": "verifier-reviewer",
+      "objective_area": "Independent verification of Wave C (#96-#103) before PR #106",
+      "assigned_paths": [],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T03:33:32Z",
+      "retired_at": "2026-12-15T03:33:32Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T03:32:27Z",
+      "updated_at": "2026-12-15T03:33:32Z"
     }
   }
 }

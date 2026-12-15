@@ -37,6 +37,7 @@ Use this file as a **routing table**. Do not load every skill or doc upfront; re
 | Synthesize and check mathematical proofs in Lean 4 | [`skills/mallet-math-proof/SKILL.md`](skills/mallet-math-proof/SKILL.md) |
 | Discover edge-case bugs via property-based testing & fuzzing | [`skills/mallet-fuzz-pbt/SKILL.md`](skills/mallet-fuzz-pbt/SKILL.md) |
 | Grind prompt, eval, or agent-harness scores on locked held-out suites | [`skills/mallet-eval-grind/SKILL.md`](skills/mallet-eval-grind/SKILL.md) |
+| Meta-evaluate, blind-test, and calibrate evaluators (`mallet eval`) | [`skills/mallet-meta-eval/SKILL.md`](skills/mallet-meta-eval/SKILL.md) |
 | Shrink binary, JS bundle, Docker image size, RSS memory, or cold start | [`skills/mallet-size-mem-grind/SKILL.md`](skills/mallet-size-mem-grind/SKILL.md) |
 | Optimize SQL/ORM queries, `EXPLAIN ANALYZE` plans, indexes, and N+1s | [`skills/mallet-query-perf/SKILL.md`](skills/mallet-query-perf/SKILL.md) |
 | Audit API backward compatibility and zero-downtime DB migrations | [`skills/mallet-compat-audit/SKILL.md`](skills/mallet-compat-audit/SKILL.md) |
@@ -76,3 +77,4 @@ Use this file as a **routing table**. Do not load every skill or doc upfront; re
   - [`docs/learnings/exemplar-driven-critique.md`](docs/learnings/exemplar-driven-critique.md)
   - [`docs/learnings/self-dogfooding-report.md`](docs/learnings/self-dogfooding-report.md)
   - [`docs/learnings/code-golf.md`](docs/learnings/code-golf.md)
+  - [`docs/learnings/meta-evaluation.md`](docs/learnings/meta-evaluation.md)

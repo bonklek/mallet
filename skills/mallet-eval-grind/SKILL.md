@@ -23,7 +23,19 @@ Invoke this lens (**Continuous Metric Grinder** archetype) when optimizing measu
 
 ---
 
-## 2. Pre-flight (Lock the Eval Suite & Initialize Ledger)
+## 2. Pre-flight (Kind × Category, Meta-Eval & Lock Suite)
+
+Before hillclimbing a prompt or harness, validate the evaluator itself using [`mallet-meta-eval`](../mallet-meta-eval/SKILL.md) and [`docs/learnings/meta-evaluation.md`](../../docs/learnings/meta-evaluation.md):
+
+```bash
+# 0. Inspect 7x7 Category x Kind coverage, lock train/val/test splits, and meta-test the judge
+python3 <mallet>/tools/mallet.py eval matrix --repo . --format text
+python3 <mallet>/tools/mallet.py eval split --split-id <run-id> --inputs evals/dataset.jsonl --seed 42 --repo .
+python3 <mallet>/tools/mallet.py eval check-splits --split-id <run-id> --lock-test --repo .
+python3 <mallet>/tools/mallet.py eval meta-test --eval-cmd "bash evals/verifier.sh" --controls evals/controls.json --repo .
+```
+
+Calibrate any imperfect LLM-as-judge with `mallet eval calibrate --raw-pass-rate <p> --n <N> --tpr <tpr> --tnr <tnr>` before accepting a win.
 
 ```bash
 # 1. Check prior prompt/harness dead ends so you never retry failed prompt variants

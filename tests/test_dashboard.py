@@ -181,6 +181,11 @@ class TestMissionControlDashboard(unittest.TestCase):
             self.assertIn("pb-smoke", html_doc)
             self.assertIn("demo-lock", html_doc)
             self.assertIn("evo-demo", html_doc)
+            self.assertIn("Eval Health", html_doc)
+            data_snap = build_mission_control_data(root, state_dir=state)
+            self.assertEqual(data_snap["eval_summary"], {"suites_count": 0, "splits_count": 0, "valid": True})
+            md_snap = render_step_summary_markdown(data_snap)
+            self.assertIn("Eval Health", md_snap)
             # Zero home-path leakage
             self.assertNotIn("/Users/", html_doc)
             self.assertNotIn("/home/", html_doc)

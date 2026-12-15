@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "run_id": "20261215-architecture-9fc341",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-15T03:33:42Z",
+  "head_commit": "2b46c65afb07478364752d90afb206ac4d3dc078",
+  "files": {
+    "templates/lenses/meta_eval_anti_gaming.py": "3072983ae1332a6693f944093bd7e9cda4132ac6",
+    "templates/lenses/meta_eval_code_standards.py": "627eb2617c0c3d75baa8a9d194fa7e5bb5d6306a",
+    "templates/lenses/meta_eval_docs.py": "46591988f3a158810208b947ef5bd4c060f2d436",
+    "templates/lenses/meta_eval_security_bugs.py": "1db24086b6c4029edbf04cb1643f0ecee4a0564e",
+    "tools/mallet_cli/dashboard.py": "eb4b769acbd29f879678c80c4b377fd46d0ff331",
+    "tools/mallet_cli/eval_cli.py": "c8f963be3a9cbcef3ddbab9629262384a8cd62a9",
+    "tools/mallet_cli/orchestrator_templates.py": "b2b2f5d0de88e1d69f51e69e774c33684f2de9b3"
+  },
+  "findings_summary": "Wave C: cross-domain meta-eval packs, skill, learnings, dashboard eval panel, meta-eval-gate template, 17th CI demo (#96-#103)"
+}
