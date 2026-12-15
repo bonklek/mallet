@@ -2,6 +2,40 @@
 
 Use this file as a **routing table**. Do not load every skill or doc upfront; read only the skill(s) required for your current assignment.
 
+## Before committing or publishing
+
+1. Start from the current remote base. After a history rewrite, reapply
+   reviewed edits on a clean branch. Never merge the old history or push stale tags.
+2. Set `MALLET_STATE_DIR` to a private directory outside Git **before** running
+   Mallet on private work. Keep logs, dumps, manifests and local rules there.
+   Use portable `state://` references for approved audit trailers. Keep private
+   project names, identifiers and machine details out of filenames, commands,
+   notes, issues and PRs. Use synthetic fixtures, including in privacy tests.
+3. Stage named paths only. Review `git diff --cached` including deletions and
+   generated files. Run the owner's private identifier scan on tracked and staged
+   content, including scanners and their rules. Verify `git var GIT_AUTHOR_IDENT`
+   and `git var GIT_COMMITTER_IDENT` use the approved alias and no-reply email.
+4. For a shared verifier lock, require `repo_root` to be `.` and inspect all
+   nested paths and command arguments. Regenerate unsafe output at its source.
+   Never hand-edit a locked verifier. Run the index check below from the repo root.
+5. Before pushing, repeat the privacy and identity checks. Inspect every outgoing
+   commit with `git log -p` over the publication range, including author metadata,
+   messages and trailers. Review release archives separately. Local hooks are
+   absent in fresh clones. Stop on missing checks, errors or matches. Never
+   bypass hooks. If private data entered history, pause pushes and notify the
+   owner privately. A later deletion leaves older commits accessible.
+
+```sh
+python3 - <<'PYTHON'
+import json, subprocess
+def git(*args):
+    return subprocess.check_output(["git", *args])
+for path in git("ls-files", "-z", "--", ".mallet/locks/*.lock.json").split(b"\0"):
+    if path and json.loads(git("show", ":" + path.decode())).get("repo_root") != ".":
+        raise SystemExit("Unsafe lock root. Stop publication and review locally.")
+PYTHON
+```
+
 ## Non-Negotiable Invariants
 
 1. **Check readiness, policy, next action & scope first**: Onboard with `mallet init --detect --repo <target>` and `mallet doctor --repo <target>`. Inspect policy via `mallet ambition explain --repo <target>`. Start each fresh turn with `mallet next --ambition high --repo <target>` or `mallet autocritique --repo <target>`. Invoke `mallet` via `pip install -e <mallet>`, `uvx --from <mallet> mallet`, or `python3 <mallet>/tools/mallet.py`. Run `scan --lens <lens> --repo <target>` before auditing files and `research lookup` before exploring a topic. Never re-audit unchanged files, retry logged `dead_ends[]`, or waste tokens on marginal micro-nits below your active `ambition_policy` floor. Periodically compact long-running audit manifests with `mallet audit-compact --lens <lens>`.
@@ -9,7 +43,7 @@ Use this file as a **routing table**. Do not load every skill or doc upfront; re
 3. **One bounded task per fresh context**: Follow Ralph hygiene ([`docs/learnings/ralph-mode.md`](docs/learnings/ralph-mode.md)). Commit on verified win; revert on loss; log dead ends in `.mallet/research/`.
 4. **Always emit provenance**: Run `record-audit` and include the `Mallet-*` git trailers on every completed audit/PR commit ([`docs/audit-provenance.md`](docs/audit-provenance.md)).
 5. **Respect the 3-tier plateau escalation**: When progress stalls: (1) Prior-Art Research (`mallet-prior-art`) → (2) Island Branch (isolated structural hypothesis) → (3) Stop & Log Dead Ends.
-6. **Zero-Pollution Mode (`--state-dir`)**: In repos that disallow `.mallet/` in-tree, pass `--state-dir PATH` (or set `MALLET_STATE_DIR=PATH`) to every `mallet.py` command. Point it to a sibling dir or orphan branch `mallet-state` worktree so target `git status --porcelain` stays clean.
+6. **Zero-Pollution Mode (`--state-dir`)**: In repos that disallow `.mallet/` in-tree, pass `--state-dir PATH` (or set `MALLET_STATE_DIR=PATH`) to every `mallet.py` command. Use an owner-only directory outside any checkout for private state. Never push private state on a separate branch.
 7. **Reporting Friction & Feature Requests (Privacy-Safe)**: Report Mallet bugs, friction, or feature requests on `bonklek/mallet` via `gh issue create --repo bonklek/mallet --label bug|enhancement`. Strictly redact before filing: NEVER include private repo names, proprietary code, internal URLs, user data, local `$HOME` paths, tokens, or emails. Always sanitize into minimal synthetic reproduction steps.
 
 ## Route by Goal
