@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "run_id": "20261215-architecture-f227a3",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-15T04:04:55Z",
+  "head_commit": "a7708b54286d154fa2b9b732e836584d67e291d6",
+  "files": {
+    "tools/mallet_cli/mcp_eval_tools.py": "3674af09b2c7762a99b30f54d5cc973fb2a15cff",
+    "tools/mallet_cli/mcp_server.py": "e6c2578b11d192b853c99a0dfc3578e11618fa50",
+    "tools/mallet_cli/orchestrator.py": "b694f021365dce2ef57d935ceaeda2b01a86754a",
+    "tools/run_tests.py": "02764eaa59527dc748d975fa2abd95d082a8d3d6"
+  },
+  "findings_summary": "Dogfooded eval suites + MCP eval/plan/golf bridge + mutation hardening + test-runner acceleration + goal check home-path redaction"
+}

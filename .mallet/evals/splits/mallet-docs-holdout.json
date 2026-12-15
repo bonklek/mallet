@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "split_id": "mallet-docs-holdout",
+  "repo": ".",
+  "mode": "files",
+  "seed": 42,
+  "ratios": [
+    60,
+    20,
+    20
+  ],
+  "stratify_by": "",
+  "created_at": "2026-12-15T03:55:25Z",
+  "splits": {
+    "train": [
+      {
+        "key": "docs/learnings/ambition-and-work-generation.md",
+        "path": "docs/learnings/ambition-and-work-generation.md",
+        "sha256": "4645e51162aeb08b1396213248b2ac5c5eb69e9f2909f0885e9503e4b3cbe0c8",
+        "norm_sha256": "41ebbbe6c6ff730bcc33ebd133cdeb5f40e1403d272d3eb7fa4f0f34feb4537a",
+        "stratum": ""
+      },
+      {
+        "key": "docs/learnings/astra-persistent-mode.md",
+        "path": "docs/learnings/astra-persistent-mode.md",
+        "sha256": "8faaa75d79e59784b2df176d4ca4cd6e88e1924cd9f215e66965eedc00fb0035",
+        "norm_sha256": "c7788a43d513b000a954d775e8bdb9b0be30ff1b578b52cd743b67d140ecceec",
+        "stratum": ""
+      },
+      {
+        "key": "docs/learnings/benchmarks-and-evals.md",
+        "path": "docs/learnings/benchmarks-and-evals.md",
+        "sha256": "b3e32e448525e32f08ca6617532ae6d3b34b54f4948912f918e282b8bb286088",
+        "norm_sha256": "cf3fa60ed876c39633e4cd6a40a33f846a040049f8fff1e47db34f00c4ffe86b",
+        "stratum": ""
+      },
+      {
+        "key": "docs/learnings/ci-optimization.md",
+        "path": "docs/learnings/ci-optimization.md",
+        "sha256": "565a3876d5e890003b9666bf34e308cecc8007fe84589e4778bfe27c90b8a1eb",
+        "norm_sha256": "9e48a4e09793cedfae63168cce5891116d3d247d46e3210c11179fabe2c0f9e0",
+        "stratum": ""
+      },
+      {
+        "key": "docs/learnings/compounding-and-meta-hillclimbing.md",
+        "path": "docs/learnings/compounding-and-meta-hillclimbing.md",
+        "sha256": "bcdff537686828f658708b31355efa61d5ab700ba77f0d3ddf15873d693482c2",
+        "norm_sha256": "44e7e2d1553a2c092814fdc8f2572f129ad2410c5a2809df6061cf1ddbe80d82",
+        "stratum": ""
+      },
+      {
+        "key": "docs/learnings/meta-evaluation.md",
+        "path": "docs/learnings/meta-evaluation.md",
+        "sha256": "305bfb95b8879e4a2c12e3d980b2a047ebf80d626b4ca90726d508d5a5a86836",
+        "norm_sha256": "6a44878e9c6a377d43b7cc407f9314bb1f5d668cf970c18b8cc3be0ac7afc190",
+        "stratum": ""
+      },
+      {
+        "key": "docs/learnings/metric-grinders.md",
+        "path": "docs/learnings/metric-grinders.md",
+        "sha256": "52281b4da9dded9ef102072eb803b2355953be28863723a0ad9a2a3547c69d55",
+        "norm_sha256": "bb4a213bdb693161f8f4c98a3e55f894a5c004a3982f696fceb849ad5ab22456",
+        "stratum": ""
+      },
+      {
+        "key": "docs/learnings/multi-agent-coordination.md",
+        "path": "docs/learnings/multi-agent-coordination.md",
+        "sha256": "835767205c29ad720a61b86fefdc03b303591f756b361004cc505c42f05b35a5",
+        "norm_sha256": "efa58eef455e02f02dcf47569af3071828c80902d120e43518370dc06735e32b",
+        "stratum": ""
+      },
+      {
+        "key": "docs/learnings/orchestrator-goal-loop.md",
+        "path": "docs/learnings/orchestrator-goal-loop.md",
+        "sha256": "9a443a6de2514803895be3449dea1a3b36c63325c94aab1b85484dbf88dfed4e",
+        "norm_sha256": "c541ed27907c2cd11dc472be28af354fb1a0c2c4bd6fbc2d8420b3ae15ee1e3d",
+        "stratum": ""
+      },
+      {
+        "key": "docs/learnings/prose-and-loc-hillclimbing.md",
+        "path": "docs/learnings/prose-and-loc-hillclimbing.md",
+        "sha256": "79680e4c08fb8f84fc79aa6c1825bf808ccbfa552083de42cd9263827d199a60",
+        "norm_sha256": "11b57ee8641fa80914119d744f0e4a77e546a0975afb885819a4293dd4af27c8",
+        "stratum": ""
+      },
+      {
+        "key": "docs/learnings/self-dogfooding-report.md",
+        "path": "docs/learnings/self-dogfooding-report.md",
+        "sha256": "aa55e07b335ded94b61aea29a5bedaaad177c40012398ebb0649a6559a19891b",
+        "norm_sha256": "618301e1f9cfea939dc03342ce86b141fdba0f03588d22eb5e26132a6ade2f8a",
+        "stratum": ""
+      },
+      {
+        "key": "docs/learnings/token-roi-and-stopping.md",
+        "path": "docs/learnings/token-roi-and-stopping.md",
+        "sha256": "c97a374968fe0b81c8bb8d88c7cf44fa10b2839b6d9efc424d891ea6b912a16e",
+        "norm_sha256": "83b80ac3212c504a20ac4c70791c586088f5af64a8255dde1d1a13b4d2330cd3",
+        "stratum": ""
+      }
+    ],
+    "val": [
+      {
+        "key": "docs/learnings/expanded-domains.md",
+        "path": "docs/learnings/expanded-domains.md",
+        "sha256": "ee2115c52ee3259a8d390d38204e616fea48f170ce2c79b226e93809b368dacf",
+        "norm_sha256": "94bd71c33a36eda252c06712fa9aae3c13cb55cb0583c851764004fc2fe5657c",
+        "stratum": ""
+      },
+      {
+        "key": "docs/learnings/formal-verification.md",
+        "path": "docs/learnings/formal-verification.md",
+        "sha256": "60ee815d4986e884300fad77bf33f6bebff554097c2bfec9a1c4536e1c8596df",
+        "norm_sha256": "aad2bd048b451291d4768f2b17de10ea6faaeb2726ccb69a6eaadb7a73dab575",
+        "stratum": ""
+      },
+      {
+        "key": "docs/learnings/ralph-mode.md",
+        "path": "docs/learnings/ralph-mode.md",
+        "sha256": "4ab5fa26d0643c90f29628947ce2ff3aa5dca17eef1e24f313de3939ebbc3226",
+        "norm_sha256": "3227011b7dbc6a3d49853371414592e8a617d96460248ec442c0951e4747d1b9",
+        "stratum": ""
+      },
+      {
+        "key": "docs/learnings/yukon-regents-hills.md",
+        "path": "docs/learnings/yukon-regents-hills.md",
+        "sha256": "d7348262387994789c7a5193fef609a4eb60db991e87a58cf275e867f3f94511",
+        "norm_sha256": "ff84a5eb5e0c52489e107b265aedb24e125e68e767c30b5c05d63209915a4357",
+        "stratum": ""
+      }
+    ],
+    "test": [
+      {
+        "key": "docs/learnings/code-golf.md",
+        "path": "docs/learnings/code-golf.md",
+        "sha256": "8b46c524fe2533ab8a607576e9f86d5ff6d43a3da01b449fbb2eb96e9a38b349",
+        "norm_sha256": "92b75ed1faf9d36e32974e92ff1c84b0ed4f601fc76c4507959820cc2f044678",
+        "stratum": ""
+      },
+      {
+        "key": "docs/learnings/exemplar-driven-critique.md",
+        "path": "docs/learnings/exemplar-driven-critique.md",
+        "sha256": "780b8b5a1485108c101b5f048c2fa52971839573a26fad315b6a59cf8fe93ff1",
+        "norm_sha256": "63c5253b65b6aff433f7aa018761dbf6fe915801576f5110f62d7b727dc0176f",
+        "stratum": ""
+      },
+      {
+        "key": "docs/learnings/math-proof-harnesses.md",
+        "path": "docs/learnings/math-proof-harnesses.md",
+        "sha256": "71604bfdb435015cce117f0ab759421f41d455836ea728babbf3fcf6854aacf4",
+        "norm_sha256": "dacb45acdcc5924feb8913a48315685d110bac01b4c98f4c4c33e5182b4c1974",
+        "stratum": ""
+      },
+      {
+        "key": "docs/learnings/security-and-sandboxing.md",
+        "path": "docs/learnings/security-and-sandboxing.md",
+        "sha256": "71e244b724e5238edae5f85971c12417a6c2f496f29eb873e6eb2609468a0d04",
+        "norm_sha256": "78d513ded2593ce02bc1de6f84f51aff9f48a356468bd134eef5038bc50d5f3f",
+        "stratum": ""
+      }
+    ]
+  },
+  "test_lock_id": "eval-split-mallet-docs-holdout-test"
+}

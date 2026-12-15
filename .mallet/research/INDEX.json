@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "entry_count": 25,
+  "entry_count": 26,
   "aliases": {
     "ast-minifier-pitfalls": "code-golf/multilang-packers-and-ast-pitfalls",
     "blinded-ab-indistinguishability": "evals/blinded-indistinguishability-and-goodhart",
@@ -51,12 +51,15 @@
     "prose-audit/meaning-preservation": "oracles/meaning-preserving-prose-gates",
     "python-ast-minifier": "code-golf/compression-and-ast-minification",
     "python-u16-byte-trap": "code-golf/multilang-packers-and-ast-pitfalls",
+    "pythonpycacheprefix-prewarm": "ci-perf/test-runner-profiling",
     "rogan-gladen-calibration": "evals/meta-evaluation-and-calibration",
+    "run-tests-lpt-calibration": "ci-perf/test-runner-profiling",
     "security/empty-lock-contract": "security/verifier-lock-confinement",
     "security/lock-symlink-escape": "security/verifier-lock-confinement",
     "testing/monolith-split": "ci-perf/parallel-test-critical-path",
     "token-vs-byte-trap": "code-golf/two-phase-and-mdl-search",
     "two-phase-code-golf": "code-golf/two-phase-and-mdl-search",
+    "unittest-tail-elimination": "ci-perf/test-runner-profiling",
     "zlib-raw-deflate-wrapper": "code-golf/compression-and-ast-minification",
     "zopfli-code-golf": "code-golf/entropy-renaming-and-deflate-sweep"
   },
@@ -80,6 +83,27 @@
       "dead_ends_count": 1,
       "path": "ci-perf/parallel-test-critical-path.json",
       "updated_at": "2026-12-13T16:02:35Z"
+    },
+    {
+      "id": "ci-perf/test-runner-profiling",
+      "title": "Parallel Test Runner Profiling: PYTHONPYCACHEPREFIX Prewarm, Calibrated LPT Weights, and Tail Elimination",
+      "status": "active",
+      "aliases": [
+        "pythonpycacheprefix-prewarm",
+        "run-tests-lpt-calibration",
+        "unittest-tail-elimination"
+      ],
+      "applicability_tags": [
+        "ci-perf",
+        "lpt-scheduling",
+        "pycache",
+        "python",
+        "test-runner"
+      ],
+      "evidence_count": 3,
+      "dead_ends_count": 2,
+      "path": "ci-perf/test-runner-profiling.json",
+      "updated_at": "2026-12-14T20:00:00Z"
     },
     {
       "id": "code-golf/anti-gaming-and-language-idioms",
