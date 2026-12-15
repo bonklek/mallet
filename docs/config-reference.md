@@ -156,3 +156,9 @@ Configure `tracker` in `.mallet/config.json` so `mallet plan detect|generate|pub
   }
 }
 ```
+
+## Eval Suites, Locked Splits & Extended MCP Bridge
+
+- **7-Category Eval Matrix & Execution (`mallet eval run`)**: Register executable suites under `<state-dir>/evals/` covering all 7 categories (`mallet eval matrix`). Execute them directly with `mallet eval run [--suite ID...] [--all] [--category C] [--kind K] [--timeout N] [--record] [--format text|json]`.
+- **Locked Holdout Splits**: Partition datasets with `mallet eval split --split-id <id>` and enforce zero train/val/test leakage with `mallet eval check-splits --split-id <id> --lock-test`. Mallet dogfoods this workflow across its own 7-category eval matrix and locked docs holdout split.
+- **Extended MCP Bridge Tools**: `mallet-mcp` exposes 4 extended control-plane tools (`mallet_eval_matrix`, `mallet_eval_check_splits`, `mallet_plan_detect`, `mallet_golf_score`) via `tools/call` and `tools/list` when `include_extended=true`.

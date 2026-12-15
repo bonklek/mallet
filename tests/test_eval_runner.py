@@ -1,0 +1,159 @@
+"""Unit and CLI tests for `tools/mallet_cli/eval_runner.py` (`mallet eval run`)."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MALLET_CLI = ROOT / "tools" / "mallet.py"
+if str(ROOT / "tools") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tools"))
+
+from mallet_cli.eval_registry import register_eval_suite  # noqa: E402
+from mallet_cli.eval_runner import render_eval_run_text, run_eval_suites  # noqa: E402
+
+
+class TestEvalRunner(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="mallet-eval-runner-")
+        base = Path(self._tmp.name)
+        self.repo = base / "repo"
+        self.state = base / "state"
+        self.repo.mkdir()
+        self.state.mkdir()
+
+        register_eval_suite(
+            self.repo,
+            eval_id="suite-pass",
+            kind="deterministic-code",
+            category="correctness",
+            primary_metric="pass_rate",
+            command="python3 -c 'from pathlib import Path; print(\"ok home=\" + str(Path.home()) + \"/secret\")'",
+            state_dir=self.state,
+        )
+        register_eval_suite(
+            self.repo,
+            eval_id="suite-fail",
+            kind="adversarial-redteam",
+            category="safety-security",
+            primary_metric="tnr",
+            safety_floor=1.0,
+            command="python3 -c 'import sys; sys.stderr.write(\"boom\\n\"); sys.exit(3)'",
+            state_dir=self.state,
+        )
+        register_eval_suite(
+            self.repo,
+            eval_id="suite-slow",
+            kind="statistical-benchmark",
+            category="efficiency-cost",
+            primary_metric="latency_ms",
+            guardrails={"min_runs": 5, "interleaved": True},
+            command="python3 -c 'import time; time.sleep(5)'",
+            state_dir=self.state,
+        )
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_suite_selection_filtering_and_errors(self) -> None:
+        with self.assertRaises(ValueError):
+            run_eval_suites(self.repo, self.state)
+        with self.assertRaises(ValueError):
+            run_eval_suites(self.repo, self.state, suite_ids=["does-not-exist"])
+
+        res_cat = run_eval_suites(self.repo, self.state, category="correctness")
+        self.assertTrue(res_cat["passed"])
+        self.assertEqual(res_cat["total"], 1)
+        self.assertEqual(res_cat["results"][0]["suite_id"], "suite-pass")
+
+        res_kind = run_eval_suites(self.repo, self.state, kind="adversarial-redteam")
+        self.assertFalse(res_kind["passed"])
+        self.assertEqual(res_kind["failed_count"], 1)
+        self.assertEqual(res_kind["results"][0]["returncode"], 3)
+        self.assertIn("boom", res_kind["results"][0]["stderr_tail"])
+        self.assertIn("FAIL", render_eval_run_text(res_kind))
+
+    def test_timeout_handling(self) -> None:
+        res = run_eval_suites(self.repo, self.state, suite_ids=["suite-slow"], timeout_sec=1)
+        self.assertFalse(res["passed"])
+        self.assertEqual(res["failed_count"], 1)
+        item = res["results"][0]
+        self.assertTrue(item["timed_out"])
+        self.assertEqual(item["returncode"], 124)
+        self.assertIn("TIMEOUT", render_eval_run_text(res))
+
+    def test_record_jsonl_and_home_path_redaction(self) -> None:
+        home_str = str(Path.home())
+        res = run_eval_suites(self.repo, self.state, suite_ids=["suite-pass"], record=True)
+        self.assertTrue(res["passed"])
+        self.assertTrue(res["recorded"])
+        self.assertNotIn(home_str, res["results"][0]["stdout_tail"])
+        self.assertIn("~/secret", res["results"][0]["stdout_tail"])
+
+        runs_file = self.state / "evals" / "runs.jsonl"
+        self.assertTrue(runs_file.is_file())
+        raw = runs_file.read_text(encoding="utf-8")
+        self.assertNotIn(home_str, raw)
+        self.assertNotIn(str(self.repo), raw)
+        lines = [json.loads(ln) for ln in raw.splitlines() if ln.strip()]
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(lines[0]["passed_count"], 1)
+
+    def test_cli_eval_run_pass_and_fail_exit_codes(self) -> None:
+        proc_ok = subprocess.run(
+            [
+                sys.executable,
+                str(MALLET_CLI),
+                "eval",
+                "run",
+                "--repo",
+                str(self.repo),
+                "--state-dir",
+                str(self.state),
+                "--suite",
+                "suite-pass",
+                "--record",
+                "--format",
+                "json",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc_ok.returncode, 0, proc_ok.stderr)
+        doc_ok = json.loads(proc_ok.stdout)
+        self.assertTrue(doc_ok["passed"])
+        self.assertEqual(doc_ok["total"], 1)
+
+        proc_fail = subprocess.run(
+            [
+                sys.executable,
+                str(MALLET_CLI),
+                "eval",
+                "run",
+                "--repo",
+                str(self.repo),
+                "--state-dir",
+                str(self.state),
+                "--suite",
+                "suite-pass",
+                "--suite",
+                "suite-fail",
+                "--format",
+                "text",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc_fail.returncode, 1)
+        self.assertIn("Mallet Eval Run [FAIL]: 1/2 passed, 1 failed", proc_fail.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

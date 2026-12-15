@@ -14,13 +14,16 @@ description: Audit and calibrate evaluators themselves using 7x7 eval taxonomy c
 
 ## 2. Pre-flight (Taxonomy, Registration & Coverage Matrix)
 
-1. **Inspect the 7x7 Category × Kind taxonomy and current suite coverage**:
+1. **Inspect the 7x7 Category × Kind taxonomy, execute registered suites, and check matrix coverage**:
    ```bash
    python3 <mallet>/tools/mallet.py eval taxonomy --format text
    python3 <mallet>/tools/mallet.py eval list --repo <target> --format json
    python3 <mallet>/tools/mallet.py eval matrix --repo <target> --format text
    python3 <mallet>/tools/mallet.py eval validate --repo <target> --format json
+   python3 <mallet>/tools/mallet.py eval run --all --timeout 120 --record --repo <target> --format json
    ```
+   Filter execution with `--suite <id>`, `--category <cat>`, or `--kind <kind>` when running targeted checks. Mallet dogfoods this workflow with 7 executable suites covering all 7 categories and a locked docs holdout split under `.mallet/evals/`.
+   Over MCP (`mallet-mcp`), agents can invoke extended bridge tools (`mallet_eval_matrix`, `mallet_eval_check_splits`, `mallet_plan_detect`, `mallet_golf_score`) via `tools/call` and discover them via `tools/list` with `include_extended=true`.
 2. **Check prior eval dead ends** so you never repeat uncalibrated judges or leaky splits:
    ```bash
    python3 <mallet>/tools/mallet.py research lookup "evals" --repo <target>
@@ -70,6 +73,6 @@ An evaluator is **ONLY** cleared for hillclimbing when ALL of the following hold
 
 ## 5. Provenance & Multiplayer Exit
 
-1. **Validate all registered suites**: Run `mallet eval validate --repo <target>` and inspect `mallet eval matrix --repo <target>` for remaining blind spots.
+1. **Validate and execute all registered suites**: Run `mallet eval validate --repo <target>` and `mallet eval run --all --record --repo <target>`. Inspect `mallet eval matrix --repo <target>` for remaining blind spots.
 2. **Record audit provenance**: Run `mallet record-audit --lens meta-eval --files <eval_files...> --mode pr --repo <target>` and attach `Mallet-*` trailers.
 3. **Log evaluator dead ends**: Persist rejected rubrics or gaming vectors in `.mallet/research/` via `mallet research add`.

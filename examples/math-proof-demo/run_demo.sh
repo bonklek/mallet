@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+export PYTHONDONTWRITEBYTECODE=1
+
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 MALLET_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 MALLET_CLI="$MALLET_ROOT/tools/mallet.py"

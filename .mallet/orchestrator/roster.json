@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repo": ".",
-  "updated_at": "2026-12-15T04:04:54Z",
+  "updated_at": "2026-12-15T04:50:40Z",
   "workers": {
     "scout-1": {
       "worker_id": "scout-1",
@@ -1942,6 +1942,119 @@
       "retire_reason": "completed",
       "registered_at": "2026-12-15T04:02:20Z",
       "updated_at": "2026-12-15T04:03:59Z"
+    },
+    "eval-runner-engine": {
+      "worker_id": "eval-runner-engine",
+      "role": "implementer",
+      "objective_area": "Implement executable 'mallet eval run' subcommand with filtering, timeout, and redacted recording",
+      "assigned_paths": [
+        "tools/mallet_cli/eval_runner.py",
+        "tools/mallet_cli/eval_cli.py",
+        "tests/test_eval_runner.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T04:45:34Z",
+      "retired_at": "2026-12-15T04:45:34Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T04:43:53Z",
+      "updated_at": "2026-12-15T04:45:34Z"
+    },
+    "cli-debloat-699-cap": {
+      "worker_id": "cli-debloat-699-cap",
+      "role": "implementer",
+      "objective_area": "Decompose cli_compounding.py, orchestrator.py, dashboard.py so max CLI file LOC <= 550",
+      "assigned_paths": [
+        "tools/mallet_cli/cli_compounding.py",
+        "tools/mallet_cli/cli_compounding_handlers.py",
+        "tools/mallet_cli/orchestrator.py",
+        "tools/mallet_cli/orchestrator_goal_io.py",
+        "tools/mallet_cli/dashboard.py",
+        "tools/mallet_cli/dashboard_render.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T04:48:25Z",
+      "retired_at": "2026-12-15T04:48:25Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T04:43:53Z",
+      "updated_at": "2026-12-15T04:48:25Z"
+    },
+    "examples-security-bug-audit": {
+      "worker_id": "examples-security-bug-audit",
+      "role": "implementer",
+      "objective_area": "Audit and harden all 17 examples/ demos + add tests/test_examples_hygiene.py",
+      "assigned_paths": [
+        "examples",
+        "tests/test_examples_hygiene.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T04:45:34Z",
+      "retired_at": "2026-12-15T04:45:34Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T04:43:53Z",
+      "updated_at": "2026-12-15T04:45:34Z"
+    },
+    "docs-mcp-and-eval-run-parity": {
+      "worker_id": "docs-mcp-and-eval-run-parity",
+      "role": "researcher",
+      "objective_area": "Update README.md, docs/config-reference.md, and mallet-meta-eval skill for eval run & MCP bridge",
+      "assigned_paths": [
+        "README.md",
+        "docs/config-reference.md",
+        "skills/mallet-meta-eval/SKILL.md"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T04:45:23Z",
+      "retired_at": "2026-12-15T04:45:23Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T04:43:53Z",
+      "updated_at": "2026-12-15T04:45:23Z"
+    },
+    "rev-eval-runner-debloat": {
+      "worker_id": "rev-eval-runner-debloat",
+      "role": "verifier-reviewer",
+      "objective_area": "Independent verification of goal-eval-runner-hygiene-and-debloat before PR #108",
+      "assigned_paths": [],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T04:50:39Z",
+      "retired_at": "2026-12-15T04:50:40Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T04:49:11Z",
+      "updated_at": "2026-12-15T04:50:40Z"
     }
   }
 }
