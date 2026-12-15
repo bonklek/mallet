@@ -125,6 +125,15 @@ def register_eval_subparser(subparsers: Any, add_common_state_args: Any = None) 
     p_cal.add_argument("--val-neg", type=int, default=50, help="Negative calibration sample count (default: 50).")
     p_cal.add_argument("--format", choices=("text", "json"), default="text")
 
+    p_run = esub.add_parser("run", help="Execute registered eval suites with filtering, timeout, and JSONL recording.")
+    p_run.add_argument("--suite", dest="suites", action="append", default=[], help="Registered eval suite ID to run (repeatable).")
+    p_run.add_argument("--all", dest="run_all", action="store_true", default=False, help="Run all registered eval suites.")
+    p_run.add_argument("--category", default=None, help="Filter suites by eval category.")
+    p_run.add_argument("--kind", default=None, help="Filter suites by eval kind.")
+    p_run.add_argument("--timeout", type=int, default=120, help="Per-suite execution timeout in seconds (default: 120).")
+    p_run.add_argument("--record", action="store_true", default=False, help="Append redacted run record to <state-dir>/evals/runs.jsonl.")
+    _add_state_args(p_run, add_common_state_args)
+
 
 def _parse_ratios(raw: str) -> tuple[int, int, int]:
     parts = [p.strip() for p in str(raw).split(",") if p.strip()]
@@ -365,5 +374,21 @@ def handle_eval_command(args: Any, repo: Optional[Path] = None, state_dir: Optio
         )
         print(json.dumps(res, indent=2) if fmt == "json" else f"Mallet Calibrate: raw={res.get('raw_pass_rate')} -> calibrated={res.get('calibrated_pass_rate')} (95% CI [{res.get('ci_low')}, {res.get('ci_high')}])")
         return 0
+
+    if args.eval_cmd == "run":
+        from .eval_runner import render_eval_run_text, run_eval_suites
+
+        res = run_eval_suites(
+            repo_root=use_repo,
+            state_dir=use_state,
+            suite_ids=list(args.suites or []),
+            run_all=bool(args.run_all),
+            category=args.category,
+            kind=args.kind,
+            timeout_sec=args.timeout,
+            record=bool(args.record),
+        )
+        print(json.dumps(res, indent=2) if fmt == "json" else render_eval_run_text(res))
+        return 0 if res.get("passed") else 1
 
     raise ValueError(f"Unsupported eval subcommand: {args.eval_cmd!r}")

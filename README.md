@@ -78,12 +78,12 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 - **Git Pre-Push Hook**: [`templates/ci/pre-push-mallet.sh`](templates/ci/pre-push-mallet.sh) — copy to `.git/hooks/pre-push` for local pre-push enforcement.
 - **Ralph Outer-Loop Runner**: [`templates/loops/ralph-loop.sh`](templates/loops/ralph-loop.sh) runs bounded fresh-context iterations with `mallet doctor`, `MAX_CONSECUTIVE_FAILURES`, `MALLET_AMBITION`, `MALLET_STRATEGY`, `MALLET_OWNER`, and `mallet verify-lock check`.
 - **Harness Integrations**: [`integrations/README.md`](integrations/README.md) ships adapters for Claude Code, Gemini CLI, Codex/Astra, Python 3 ([`integrations/generic/run-mallet-loop.py`](integrations/generic/run-mallet-loop.py)), GitHub Actions, and parallel swarms.
-- **Native MCP Server (26 Tools)**: [`integrations/mcp/README.md`](integrations/mcp/README.md) exposes 26 planning, discovery, compounding, resource-matching, kickoff, dashboard, goal-contract, and verification tools over stdio JSON-RPC 2.0 via `mallet-mcp`.
+- **Native MCP Server (26 Core + 4 Extended Tools)**: [`integrations/mcp/README.md`](integrations/mcp/README.md) exposes planning, discovery, compounding, kickoff, dashboard, and verification tools over stdio JSON-RPC 2.0 via `mallet-mcp`. Extended tools (`mallet_eval_matrix`, `mallet_eval_check_splits`, `mallet_plan_detect`, `mallet_golf_score`) are available via `tools/call` and `tools/list` with `include_extended=true`.
 - **Runnable Examples**: [`examples/README.md`](examples/README.md) ships zero-dependency sandboxes including `audit-demo`, `metric-grind-demo`, [`formal-verify-demo`](examples/formal-verify-demo/README.md), [`math-proof-demo`](examples/math-proof-demo/README.md), [`multiplayer-swarm-demo`](examples/multiplayer-swarm-demo/README.md), and [`security-and-mutation-demo`](examples/security-and-mutation-demo/README.md).
 
-## Skill Catalog (32 Skills)
+## Skill Catalog (33 Skills)
 
-### Orchestration, Exploration & Meta-Compounding Skills (8)
+### Orchestration, Exploration & Meta-Compounding Skills (9)
 - [`skills/mallet-goal-loop/SKILL.md`](skills/mallet-goal-loop/SKILL.md) — Core thin-orchestrator backbone (`mallet pulse`, elastic worker rosters with hysteresis, strict 10-line Summary Envelopes, and review separation).
 - [`skills/mallet-bootstrap/SKILL.md`](skills/mallet-bootstrap/SKILL.md) — Onboard any target repo, choose archetype and lens, and launch the first loop.
 - [`skills/mallet-autocritique/SKILL.md`](skills/mallet-autocritique/SKILL.md) — AREAS-only strategic critic that zooms out to surface 3–5 structural 10x reward opportunities.
@@ -91,6 +91,7 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 - [`skills/mallet-compounding/SKILL.md`](skills/mallet-compounding/SKILL.md) — Second-order meta-hillclimbing (`d²Q/dt²`) using Wright's Law telemetry, graphs, playbooks, and GEPA Pareto evolution.
 - [`skills/mallet-campaign/SKILL.md`](skills/mallet-campaign/SKILL.md) — Converts a strategic AREA into a tracked multi-milestone campaign (`mallet campaign`) passing `min_impact_tier`.
 - [`skills/mallet-ticket-planner/SKILL.md`](skills/mallet-ticket-planner/SKILL.md) — Pure-planning, zero-execution ticket generator (`mallet plan`) publishing deduplicated tickets to GitHub, Linear, PaperTiger, Jira, `local-json`, or a custom CLI.
+- [`skills/mallet-meta-eval/SKILL.md`](skills/mallet-meta-eval/SKILL.md) — Audits and calibrates evaluators using the 7×7 eval matrix, locked holdout splits, blinded Goodhart checks, `mallet eval run`, and Rogan-Gladen calibration.
 - [`skills/mallet-multiplayer/SKILL.md`](skills/mallet-multiplayer/SKILL.md) — Dual-Mode Issues ↔ PRs coordination protocol for swarms.
 
 ### 24 Improvement & Explainer Lenses
@@ -232,6 +233,7 @@ python3 <mallet>/tools/mallet.py eval taxonomy [--format text|json]
 python3 <mallet>/tools/mallet.py eval register --eval-id ID --kind KIND --category CATEGORY --primary-metric METRIC [--direction maximize|minimize] [--lock-id ID] [--split dev|heldout|calibration] [--safety-floor F] [--min-runs N] [--interleaved] [--judge-model M] [--calibration-min-kappa K] [--checks-process] [--blinded] [--command CMD] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py eval list [--kind KIND] [--category CATEGORY] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py eval validate [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py eval run [--suite ID...] [--all] [--category CATEGORY] [--kind KIND] [--timeout 120] [--record] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py eval matrix [--repo PATH] [--state-dir PATH] [--format text|json|markdown]
 python3 <mallet>/tools/mallet.py eval split --split-id ID --inputs PATTERN... [--seed 42] [--ratios 60,20,20] [--stratify-by FIELD] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py eval check-splits --split-id ID [--lock-test] [--repo PATH] [--state-dir PATH] [--format text|json]

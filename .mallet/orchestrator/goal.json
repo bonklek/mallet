@@ -1,8 +1,8 @@
 {
   "version": 1,
   "repo": ".",
-  "goal_id": "goal-dogfood-eval-mcp-and-speed",
-  "objective": "Dogfood Mallet's Eval & Meta-Eval system on Mallet itself (all 7 categories + 4th strict lock), ship ecosystem-bridge MCP tools for eval/plan/golf, harden eval engines via AST mutation testing, and cut test-runner wall-clock latency.",
+  "goal_id": "goal-eval-runner-hygiene-and-debloat",
+  "objective": "Ship executable 'mallet eval run' runner, debloat 3 near-cap CLI modules (cli_compounding.py, orchestrator.py, dashboard.py <= 550 LOC), audit & harden all 17 examples/ demos with static hygiene tests, and sync README/docs/skills parity.",
   "status": "satisfied",
   "max_cycles": 6,
   "max_stalled_cycles": 3,
@@ -12,40 +12,40 @@
   "stop_reason": "goal_satisfied",
   "success_criteria": [
     {
-      "id": "dogfood-eval-matrix",
-      "description": "All 7 eval categories covered (0 missing, 0 blind spots), locked holdout split passes, 5 strict locks intact",
-      "check_cmd": "python3 -c 'import json,subprocess; r=json.loads(subprocess.check_output([\"python3\",\"tools/mallet.py\",\"eval\",\"matrix\",\"--repo\",\".\",\"--format\",\"json\"],text=True)); assert r[\"total_suites\"]>=7 and not r[\"missing_categories\"] and not r[\"blind_spots\"], r' && python3 tools/mallet.py eval check-splits --repo . --split-id mallet-docs-holdout --lock-test && python3 tools/mallet.py doctor --repo . --strict-locks",
+      "id": "eval-runner-live",
+      "description": "mallet eval run executes registered suites with filtering, timeout, and redacted recording",
+      "check_cmd": "python3 -m unittest tests/test_eval_runner.py && python3 tools/mallet.py eval run --repo . --suite mallet-docs-prose-visual-ux --suite mallet-anti-gaming-redteam",
       "passed": true,
-      "last_checked_at": "2026-12-15T04:03:01Z",
-      "last_output": "Mallet Eval Split Check [PASS]: mallet-docs-holdout | exact_overlaps=0, near_dupes=0, test_lock_ok=True\nMallet doctor: OK (repo=., state_dir=./.mallet)\n  [PASS] python_version: 3.15.0\n  [PASS] git_cli: git version 2.54.0 (Apple Git-157)\n  [PASS] git_repo: . (shallow=False)\n  [PASS] state_dir_writabl"
+      "last_checked_at": "2026-12-15T04:48:25Z",
+      "last_output": "Mallet Eval Run [PASS]: 2/2 passed, 0 failed (1.2588s)\n  - [OK] mallet-docs-prose-visual-ux (deterministic-code / ux-a11y-prose) rc=0 (0.0616s)\n  - [OK] mallet-anti-gaming-redteam (adversarial-redteam / safety-security) rc=0 (1.197s)\n\n....\n------------------------------------------------------------"
     },
     {
-      "id": "mcp-eval-plan-bridge",
-      "description": "MCP server exposes eval/plan/golf tools with passing unit tests and greenfield proposal recorded",
-      "check_cmd": "python3 -m unittest tests/test_mcp_eval_plan.py tests/test_mcp_server.py",
+      "id": "cli-debloat-headroom",
+      "description": "cli_compounding.py, orchestrator.py, and dashboard.py each <= 550 LOC (down from 699/695/688) with all tests green",
+      "check_cmd": "python3 -c 'import pathlib; bad=[(f,len(pathlib.Path(\"tools/mallet_cli\",f).read_text().splitlines())) for f in (\"cli_compounding.py\",\"orchestrator.py\",\"dashboard.py\") if len(pathlib.Path(\"tools/mallet_cli\",f).read_text().splitlines())>550]; assert not bad, bad' && python3 -m unittest tests/test_orchestrator.py tests/test_dashboard.py tests/test_evolve.py tests/test_portfolio.py",
       "passed": true,
-      "last_checked_at": "2026-12-15T04:03:01Z",
-      "last_output": ".....\n----------------------------------------------------------------------\nRan 5 tests in 1.515s\n\nOK"
+      "last_checked_at": "2026-12-15T04:48:25Z",
+      "last_output": ".................\n----------------------------------------------------------------------\nRan 17 tests in 3.174s\n\nOK"
     },
     {
-      "id": "eval-mutation-hardening",
-      "description": "New mutation-hardening tests for eval engines pass with >=80% kill rate on eval_splits/eval_blind/eval_meta",
-      "check_cmd": "python3 -m unittest tests/test_eval_mutation_hardening.py",
+      "id": "examples-hygiene-audit",
+      "description": "All 17 examples/*/run_demo.sh pass bash -n, strict-mode, and cleanup hygiene tests",
+      "check_cmd": "python3 -m unittest tests/test_examples_hygiene.py",
       "passed": true,
-      "last_checked_at": "2026-12-15T04:03:01Z",
-      "last_output": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.490s\n\nOK"
+      "last_checked_at": "2026-12-15T04:48:25Z",
+      "last_output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.047s\n\nOK"
     },
     {
-      "id": "playbooks-and-full-suite",
-      "description": "All 5 playbooks PASS (<=700 LOC, 0 leaks) and full test suite passes",
-      "check_cmd": "python3 tools/mallet.py playbook verify --repo . && python3 tools/run_tests.py",
+      "id": "docs-playbooks-and-full-suite",
+      "description": "Prose/visual oracles 0 issues, 5/5 playbooks PASS, 5/5 strict locks intact, full test suite PASS",
+      "check_cmd": "python3 templates/lenses/readme_visual_oracle.py README.md && python3 templates/lenses/prose_audit_oracle.py docs/config-reference.md skills/mallet-meta-eval/SKILL.md && python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py doctor --repo . --strict-locks && python3 tools/run_tests.py",
       "passed": true,
-      "last_checked_at": "2026-12-15T04:03:01Z",
-      "last_output": "Mallet Playbook Verify [PASS]: 5/5 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.0624s)\n  - [OK] cli-loc-cap-guard (rc=0, 0.0645s)\n  - [OK] home-path-leak-guard (rc=0, 0.1007s)\n  - [OK] py311-fstring-guard (rc=0, 0.787s)\n  - [OK] readme-visual-guard (rc=0, 0.0351s)\n[PASS]  7.55s  tests/test_ve"
+      "last_checked_at": "2026-12-15T04:48:25Z",
+      "last_output": "README visual oracle: OK (0 issue(s) across 1 file(s))\n  README.md: visuals=2, quickstart=True, issues=0\ndocs/config-reference.md: sentences=25 mean_words=18.52 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\nskills/mallet-meta-eval/SKILL.md: sentences=32 mean_words=14.81 over_limit=0 h"
     }
   ],
-  "created_at": "2026-12-15T04:00:29Z",
-  "updated_at": "2026-12-15T04:03:01Z",
+  "created_at": "2026-12-15T04:44:22Z",
+  "updated_at": "2026-12-15T04:48:25Z",
   "closed_at": null,
   "close_reason": null
 }

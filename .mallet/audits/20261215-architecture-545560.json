@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "run_id": "20261215-architecture-545560",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-15T04:50:40Z",
+  "head_commit": "63bb36d90c77b1add69350390943ce597c661122",
+  "files": {
+    "tools/mallet_cli/cli_compounding.py": "27b02e66ea929bc6daec5591a7b3009a2babf76d",
+    "tools/mallet_cli/cli_compounding_handlers.py": "b8a2e03b217d87e9195aa814d9684d84d80c31f0",
+    "tools/mallet_cli/dashboard.py": "d37992f0f9d9b044aad44c5292741664ab5cac90",
+    "tools/mallet_cli/dashboard_render.py": "a94c0b7be1823ccfabf3549ff13bc471d65580ee",
+    "tools/mallet_cli/eval_cli.py": "9ddd6b0255c5017a7528fcdd02e7419d2a4813b5",
+    "tools/mallet_cli/eval_runner.py": "2cc30f4a3f17bdd93cc37388c665d40eb892ce4f",
+    "tools/mallet_cli/orchestrator.py": "04626367bdf3d8abfe67084eb1b8620983e6dced",
+    "tools/mallet_cli/orchestrator_goal_io.py": "fa335255e45bf7b45c4ab3474a903d6851ca7cac"
+  },
+  "findings_summary": "Executable mallet eval run, CLI debloat (<=550 LOC), 17-demo examples hygiene audit & docs parity"
+}
