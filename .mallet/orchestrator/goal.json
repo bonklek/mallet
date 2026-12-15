@@ -1,8 +1,8 @@
 {
   "version": 1,
   "repo": ".",
-  "goal_id": "goal-eval-wave-b-blind-and-meta",
-  "objective": "Ship Wave B of the Eval & Meta-Evaluation Program (closing #88-#95): blinded indistinguishability pack/lint/score + Goodhart-gap detector, sensitivity/specificity/kappa meta-test, position-swap & invariance bias audits, and Rogan-Gladen statistical calibration.",
+  "goal_id": "goal-eval-wave-c-packs-skills-and-demo",
+  "objective": "Ship Wave C (final 8 issues: #96-#103): 4 cross-domain meta-eval packs (code standards, docs, security/bugs, anti-gaming), 2 RemiSpec research entries + docs/learnings/meta-evaluation.md, skills/mallet-meta-eval/SKILL.md, meta-eval-gate Goal Template + dashboard eval panel, and 17th CI demo examples/meta-eval-demo/run_demo.sh.",
   "status": "satisfied",
   "max_cycles": 8,
   "max_stalled_cycles": 3,
@@ -12,40 +12,40 @@
   "stop_reason": "goal_satisfied",
   "success_criteria": [
     {
-      "id": "wave-b-blind-and-goodhart",
-      "description": "blind-pack, blind-lint, blind-score (binomial CI), and goodhart-check pass unit tests",
-      "check_cmd": "python3 -m unittest tests/test_eval_blind.py",
+      "id": "wave-c-domain-packs",
+      "description": "All 4 cross-domain meta-eval packs pass unit tests",
+      "check_cmd": "python3 -m unittest tests/test_meta_eval_packs.py",
       "passed": true,
-      "last_checked_at": "2026-12-15T03:24:19Z",
-      "last_output": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.080s\n\nOK"
+      "last_checked_at": "2026-12-15T03:32:11Z",
+      "last_output": "....\n----------------------------------------------------------------------\nRan 4 tests in 1.042s\n\nOK"
     },
     {
-      "id": "wave-b-meta-bias-and-calibrate",
-      "description": "meta-test (TPR/TNR/kappa), bias-check (--swap & --invariance), and Rogan-Gladen calibrate pass unit tests",
-      "check_cmd": "python3 -m unittest tests/test_eval_meta.py",
+      "id": "wave-c-research-skill-docs",
+      "description": "2 meta-eval research entries, docs/learnings/meta-evaluation.md, skills/mallet-meta-eval/SKILL.md, AGENTS parity & 0 prose/visual issues",
+      "check_cmd": "python3 -m unittest tests/test_schemas.py tests/test_docs_and_cli_parity.py && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md examples/README.md --fail-on-issues && python3 templates/lenses/readme_visual_oracle.py README.md docs/architecture.md docs/walkthrough.md docs/config-reference.md --min-visuals 1 --fail-on-issues",
       "passed": true,
-      "last_checked_at": "2026-12-15T03:24:19Z",
-      "last_output": "....\n----------------------------------------------------------------------\nRan 4 tests in 0.604s\n\nOK"
+      "last_checked_at": "2026-12-15T03:32:11Z",
+      "last_output": "README.md: sentences=71 mean_words=12.1 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\nAGENTS.md: sentences=46 mean_words=9.57 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\ndocs/architecture.md: sentences=72 mean_words=17.42 over_limit=0 hedges=0 ambiguous_modals=0 unbal"
     },
     {
-      "id": "wave-b-cli-readme-and-oracles",
-      "description": "mallet eval blind-pack|blind-lint|blind-score|goodhart-check|meta-test|bias-check|calibrate CLI wired, README parity & 0 prose/visual issues",
-      "check_cmd": "python3 tools/mallet.py eval calibrate --raw-pass-rate 0.8 --n 100 --tpr 0.9 --tnr 0.9 --format json >/dev/null && python3 -m unittest tests/test_cli_readme_parity.py tests/test_readme_flag_parity.py && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md --fail-on-issues",
+      "id": "wave-c-template-and-dashboard",
+      "description": "7th built-in meta-eval-gate Goal Template & dashboard eval panel pass unit tests + goal-loop demo",
+      "check_cmd": "python3 -m unittest tests/test_orchestrator_templates.py tests/test_dashboard.py && bash examples/orchestrator-goal-loop-demo/run_demo.sh",
       "passed": true,
-      "last_checked_at": "2026-12-15T03:24:19Z",
-      "last_output": "README.md: sentences=71 mean_words=12.1 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\nAGENTS.md: sentences=45 mean_words=9.69 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\ndocs/architecture.md: sentences=72 mean_words=17.42 over_limit=0 hedges=0 ambiguous_modals=0 unbal"
+      "last_checked_at": "2026-12-15T03:32:11Z",
+      "last_output": "==> Scaffolding minimal repo in /var/folders/w5/kzs4szwx7ws_knj5rfdb__nc0000gp/T//mallet-goal-loop-demo.K8sIwu/repo\n==> 1. mallet init (zero-pollution --state-dir)\nInitialized mallet in /private/var/folders/w5/kzs4szwx7ws_knj5rfdb__nc0000gp/T/mallet-goal-loop-demo.K8sIwu/repo (state_dir=/private/var"
     },
     {
-      "id": "playbooks-and-strict-locks",
-      "description": "5/5 playbooks PASS (<=700 LOC) and 3/3 strict verifier locks PASS",
-      "check_cmd": "python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo .",
+      "id": "wave-c-meta-eval-demo-and-locks",
+      "description": "17th meta-eval-demo passes, 5/5 playbooks PASS (<=700 LOC), and 3/3 strict locks PASS",
+      "check_cmd": "bash examples/meta-eval-demo/run_demo.sh && python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo .",
       "passed": true,
-      "last_checked_at": "2026-12-15T03:24:19Z",
-      "last_output": "Mallet Playbook Verify [PASS]: 5/5 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.0937s)\n  - [OK] cli-loc-cap-guard (rc=0, 0.0553s)\n  - [OK] home-path-leak-guard (rc=0, 0.0991s)\n  - [OK] py311-fstring-guard (rc=0, 0.7071s)\n  - [OK] readme-visual-guard (rc=0, 0.0305s)\nOK: checked 3 verifier lock"
+      "last_checked_at": "2026-12-15T03:32:11Z",
+      "last_output": "==> 1. mallet eval split + check-splits --lock-test (zero-leakage held-out lock)\nOK: eval split -> counts={'train': 6, 'val': 2, 'test': 2}\nOK: eval check-splits --lock-test -> ok=True, overlap=0\n==> 2. mallet eval blind-pack + blind-lint + blind-score (50/50 indistinguishable) + goodhart-check\nOK: "
     }
   ],
-  "created_at": "2026-12-15T03:21:56Z",
-  "updated_at": "2026-12-15T03:24:19Z",
+  "created_at": "2026-12-15T03:28:31Z",
+  "updated_at": "2026-12-15T03:32:11Z",
   "closed_at": null,
   "close_reason": null
 }

@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "generated_at": "2026-12-15T03:25:43Z",
+  "generated_at": "2026-12-15T03:33:32Z",
   "repo": ".",
-  "file_count": 167,
-  "edge_count": 364,
-  "total_lines": 53530,
+  "file_count": 171,
+  "edge_count": 371,
+  "total_lines": 54627,
   "nodes": {
     "examples/audit-demo/src/__init__.py": {
       "path": "examples/audit-demo/src/__init__.py",
@@ -950,7 +950,7 @@
       "path": "tests/test_dashboard.py",
       "language": "python",
       "is_test": true,
-      "line_count": 360,
+      "line_count": 365,
       "classes": [
         "TestMissionControlDashboard"
       ],
@@ -1092,6 +1092,30 @@
       "imported_by": [],
       "related_tests": []
     },
+    "tests/test_eval_blind.py": {
+      "path": "tests/test_eval_blind.py",
+      "language": "python",
+      "is_test": true,
+      "line_count": 151,
+      "classes": [
+        "TestEvalBlind"
+      ],
+      "functions": [],
+      "raw_imports": [
+        "__future__",
+        "json",
+        "sys",
+        "tempfile",
+        "unittest",
+        "pathlib",
+        "mallet_cli.eval_blind"
+      ],
+      "imports": [
+        "tools/mallet_cli/eval_blind.py"
+      ],
+      "imported_by": [],
+      "related_tests": []
+    },
     "tests/test_eval_isolation.py": {
       "path": "tests/test_eval_isolation.py",
       "language": "python",
@@ -1121,6 +1145,31 @@
         "tools/mallet_cli/git_audit.py",
         "tools/mallet_cli/next_action.py",
         "tools/mallet_cli/repo_graph.py"
+      ],
+      "imported_by": [],
+      "related_tests": []
+    },
+    "tests/test_eval_meta.py": {
+      "path": "tests/test_eval_meta.py",
+      "language": "python",
+      "is_test": true,
+      "line_count": 193,
+      "classes": [
+        "TestEvalMeta"
+      ],
+      "functions": [],
+      "raw_imports": [
+        "__future__",
+        "json",
+        "sys",
+        "tempfile",
+        "unittest",
+        "pathlib",
+        "mallet_cli.eval_meta",
+        "subprocess"
+      ],
+      "imports": [
+        "tools/mallet_cli/eval_meta.py"
       ],
       "imported_by": [],
       "related_tests": []
@@ -1979,7 +2028,7 @@
       "path": "tests/test_orchestrator_templates.py",
       "language": "python",
       "is_test": true,
-      "line_count": 272,
+      "line_count": 285,
       "classes": [
         "TestOrchestratorTemplatesAndHistory"
       ],
@@ -3580,7 +3629,7 @@
       "path": "tools/mallet_cli/dashboard.py",
       "language": "python",
       "is_test": false,
-      "line_count": 668,
+      "line_count": 688,
       "classes": [],
       "functions": [
         "_esc",
@@ -3588,6 +3637,7 @@
         "_summarize_locks",
         "_summarize_evolve",
         "_summarize_playbooks",
+        "_summarize_evals",
         "build_mission_control_data",
         "_safe_int",
         "_fmt_num",
@@ -3615,9 +3665,11 @@
         ".playbooks",
         ".redact",
         ".verifier_guard",
+        ".eval_registry",
         ".orchestrator_templates"
       ],
       "imports": [
+        "tools/mallet_cli/eval_registry.py",
         "tools/mallet_cli/evolve.py",
         "tools/mallet_cli/git_audit.py",
         "tools/mallet_cli/orchestrator.py",
@@ -3729,6 +3781,50 @@
         "tests/test_repo_graph.py"
       ]
     },
+    "tools/mallet_cli/eval_blind.py": {
+      "path": "tools/mallet_cli/eval_blind.py",
+      "language": "python",
+      "is_test": false,
+      "line_count": 379,
+      "classes": [],
+      "functions": [
+        "_validate_pack_id",
+        "_sha256_text",
+        "_load_source_items",
+        "_strip_identifying_cues",
+        "_key_path",
+        "create_blind_pack",
+        "lint_blind_pack",
+        "_exact_two_sided_binomial_p",
+        "_wilson_ci_95",
+        "score_blind_pack",
+        "detect_goodhart_gap"
+      ],
+      "raw_imports": [
+        "__future__",
+        "hashlib",
+        "json",
+        "math",
+        "random",
+        "re",
+        "uuid",
+        "collections",
+        "pathlib",
+        "typing",
+        ".",
+        ".git_audit"
+      ],
+      "imports": [
+        "tools/mallet_cli/git_audit.py"
+      ],
+      "imported_by": [
+        "tests/test_eval_blind.py",
+        "tools/mallet_cli/eval_cli.py"
+      ],
+      "related_tests": [
+        "tests/test_eval_blind.py"
+      ]
+    },
     "tools/mallet_cli/eval_cli.py": {
       "path": "tools/mallet_cli/eval_cli.py",
       "language": "python",
@@ -3758,6 +3854,8 @@
         ".eval_meta"
       ],
       "imports": [
+        "tools/mallet_cli/eval_blind.py",
+        "tools/mallet_cli/eval_meta.py",
         "tools/mallet_cli/eval_registry.py",
         "tools/mallet_cli/eval_splits.py"
       ],
@@ -3766,6 +3864,43 @@
         "tools/mallet_cli/cli_parser_compounding.py"
       ],
       "related_tests": []
+    },
+    "tools/mallet_cli/eval_meta.py": {
+      "path": "tools/mallet_cli/eval_meta.py",
+      "language": "python",
+      "is_test": false,
+      "line_count": 317,
+      "classes": [],
+      "functions": [
+        "_check_prob",
+        "_check_pos_int",
+        "_load_controls_jsonl",
+        "run_meta_eval_controls",
+        "_norm_winner",
+        "check_position_swap_bias",
+        "check_invariance_bias",
+        "calibrate_judge_score"
+      ],
+      "raw_imports": [
+        "__future__",
+        "json",
+        "math",
+        "subprocess",
+        "tempfile",
+        "pathlib",
+        "typing",
+        ".git_audit"
+      ],
+      "imports": [
+        "tools/mallet_cli/git_audit.py"
+      ],
+      "imported_by": [
+        "tests/test_eval_meta.py",
+        "tools/mallet_cli/eval_cli.py"
+      ],
+      "related_tests": [
+        "tests/test_eval_meta.py"
+      ]
     },
     "tools/mallet_cli/eval_registry.py": {
       "path": "tools/mallet_cli/eval_registry.py",
@@ -3800,9 +3935,11 @@
       ],
       "imported_by": [
         "tests/test_eval_registry.py",
+        "tools/mallet_cli/dashboard.py",
         "tools/mallet_cli/eval_cli.py"
       ],
       "related_tests": [
+        "tests/test_dashboard.py",
         "tests/test_eval_registry.py"
       ]
     },
@@ -4093,6 +4230,8 @@
         "tools/mallet_cli/dashboard.py",
         "tools/mallet_cli/doctor.py",
         "tools/mallet_cli/episodic_memory.py",
+        "tools/mallet_cli/eval_blind.py",
+        "tools/mallet_cli/eval_meta.py",
         "tools/mallet_cli/eval_registry.py",
         "tools/mallet_cli/eval_splits.py",
         "tools/mallet_cli/evolve.py",
@@ -4138,7 +4277,9 @@
         "tests/test_dashboard.py",
         "tests/test_e2e_lifecycle.py",
         "tests/test_episodic_memory.py",
+        "tests/test_eval_blind.py",
         "tests/test_eval_isolation.py",
+        "tests/test_eval_meta.py",
         "tests/test_eval_registry.py",
         "tests/test_eval_splits.py",
         "tests/test_evolve.py",
@@ -5291,7 +5432,7 @@
       "path": "tools/mallet_cli/orchestrator_templates.py",
       "language": "python",
       "is_test": false,
-      "line_count": 319,
+      "line_count": 338,
       "classes": [],
       "functions": [
         "_goal_history_path",

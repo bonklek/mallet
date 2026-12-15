@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "id": "evals/blinded-indistinguishability-and-goodhart",
+  "domain": "evals",
+  "slug": "blinded-indistinguishability-and-goodhart",
+  "title": "Blinded Indistinguishability Testing and Goodhart Gap Detection",
+  "status": "active",
+  "summary": "Detect Goodhart's Law early by pairing held-out gold exemplars with candidate outputs in a sealed, cue-linted blinded A/B review pack (`mallet eval blind-pack` + `blind-lint`), scoring human or senior-reviewer guesses against 50/50 chance (`blind-score`), and flagging divergence between high automated pass rates and poor blind indistinguishability (`goodhart-check`).",
+  "applicability_tags": [
+    "meta-eval",
+    "goodhart",
+    "blind-review",
+    "indistinguishability",
+    "code-standards",
+    "docs"
+  ],
+  "aliases": [
+    "blinded-ab-indistinguishability",
+    "goodhart-gap-check",
+    "cue-leakage-lint"
+  ],
+  "sources": [
+    "Goodhart's Law in automated proxy optimization",
+    "Blinded Turing-style indistinguishability testing for code style and documentation quality",
+    "Binomial hypothesis testing against p=0.5 chance baseline"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-14T19:30:00Z",
+      "summary": "When automated proxy scores exceed 90% while blind reviewers easily distinguish candidate outputs from held-out gold exemplars, `goodhart-check` surfaces proxy gaming before bad patterns spread.",
+      "source": "Mallet Goodhart gap detection protocol"
+    },
+    {
+      "added_at": "2026-12-14T19:30:00Z",
+      "summary": "Running `blind-lint` before review catches filename hints, author banners, timestamps, and local home-path cues that would otherwise invalidate blinded scoring.",
+      "source": "Mallet blind-pack cue-leakage linter"
+    },
+    {
+      "added_at": "2026-12-14T19:30:00Z",
+      "summary": "Storing the answer key outside the reviewer-visible pack prevents accidental leakage while enabling deterministic `blind-score` binomial p-value calculation.",
+      "source": "Mallet sealed answer-key design"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-14T19:30:00Z",
+      "approach": "Running unblinded side-by-side reviews where candidate files retain generator comments, paths, or ordering cues.",
+      "reason": "Reviewers key on surface cues instead of intrinsic quality, invalidating indistinguishability results.",
+      "tested_at_commit": "HEAD",
+      "invalidated_when": "Only after passing `mallet eval blind-lint` with zero cue-leakage findings and a sealed external answer key.",
+      "status": "active",
+      "lens": "meta-eval"
+    },
+    {
+      "added_at": "2026-12-14T19:30:00Z",
+      "approach": "Optimizing automated style or prose proxy scores indefinitely without periodic blinded indistinguishability checks.",
+      "reason": "Proxy metrics diverge from true human quality (Goodhart's Law), producing stilted or over-engineered artifacts that still pass lint rules.",
+      "tested_at_commit": "HEAD",
+      "invalidated_when": "Only when paired with `mallet eval goodhart-check` against blinded gold/candidate packs.",
+      "status": "active",
+      "lens": "meta-eval"
+    }
+  ],
+  "created_at": "2026-12-14T19:30:00Z",
+  "updated_at": "2026-12-14T19:30:00Z"
+}

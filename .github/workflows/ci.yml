@@ -48,7 +48,7 @@ jobs:
           mallet-mcp --version
           mallet doctor --repo . --format json
 
-      - name: Run all 16 zero-dependency runnable demos (parallel)
+      - name: Run all 17 zero-dependency runnable demos (parallel)
         run: |
           set -euo pipefail
           pids=()
@@ -69,6 +69,7 @@ jobs:
             examples/ticket-planner-demo/run_demo.sh
             examples/code-golf-demo/run_demo.sh
             examples/eval-taxonomy-demo/run_demo.sh
+            examples/meta-eval-demo/run_demo.sh
           )
           for demo in "${demos[@]}"; do
             "$demo" > "/tmp/$(basename "$(dirname "$demo")").log" 2>&1 &
