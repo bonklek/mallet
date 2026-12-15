@@ -1,8 +1,8 @@
 {
   "version": 1,
   "repo": ".",
-  "goal_id": "goal-eval-wave-a-taxonomy-and-splits",
-  "objective": "Ship Wave A of the Eval & Meta-Evaluation Program (closing #79, #80, #84, #85, #86, #87): 7x7 Eval Categories & Kinds registry + coverage matrix, deterministic train/val/test splitter + leakage guard + JSON schemas, split-aware context isolation, CLI wiring, and CI demo.",
+  "goal_id": "goal-eval-wave-b-blind-and-meta",
+  "objective": "Ship Wave B of the Eval & Meta-Evaluation Program (closing #88-#95): blinded indistinguishability pack/lint/score + Goodhart-gap detector, sensitivity/specificity/kappa meta-test, position-swap & invariance bias audits, and Rogan-Gladen statistical calibration.",
   "status": "satisfied",
   "max_cycles": 8,
   "max_stalled_cycles": 3,
@@ -12,40 +12,40 @@
   "stop_reason": "goal_satisfied",
   "success_criteria": [
     {
-      "id": "wave-a-eval-registry-and-matrix",
-      "description": "Eval Categories x Kinds registry, schema, per-kind validation, and coverage matrix pass unit tests",
-      "check_cmd": "python3 -m unittest tests/test_eval_registry.py tests/test_schemas.py",
+      "id": "wave-b-blind-and-goodhart",
+      "description": "blind-pack, blind-lint, blind-score (binomial CI), and goodhart-check pass unit tests",
+      "check_cmd": "python3 -m unittest tests/test_eval_blind.py",
       "passed": true,
-      "last_checked_at": "2026-12-15T03:18:28Z",
-      "last_output": ".......\n----------------------------------------------------------------------\nRan 7 tests in 0.301s\n\nOK"
+      "last_checked_at": "2026-12-15T03:24:19Z",
+      "last_output": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.080s\n\nOK"
     },
     {
-      "id": "wave-a-eval-splits-and-leakage",
-      "description": "Deterministic train/val/test splitter, overlap/near-dup leakage guard, and split schema pass unit tests",
-      "check_cmd": "python3 -m unittest tests/test_eval_splits.py",
+      "id": "wave-b-meta-bias-and-calibrate",
+      "description": "meta-test (TPR/TNR/kappa), bias-check (--swap & --invariance), and Rogan-Gladen calibrate pass unit tests",
+      "check_cmd": "python3 -m unittest tests/test_eval_meta.py",
       "passed": true,
-      "last_checked_at": "2026-12-15T03:18:28Z",
-      "last_output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.188s\n\nOK"
+      "last_checked_at": "2026-12-15T03:24:19Z",
+      "last_output": "....\n----------------------------------------------------------------------\nRan 4 tests in 0.604s\n\nOK"
     },
     {
-      "id": "wave-a-split-context-isolation",
-      "description": "--exclude-split test excludes held-out files from scan, graph context, and next",
-      "check_cmd": "python3 -m unittest tests/test_eval_isolation.py",
+      "id": "wave-b-cli-readme-and-oracles",
+      "description": "mallet eval blind-pack|blind-lint|blind-score|goodhart-check|meta-test|bias-check|calibrate CLI wired, README parity & 0 prose/visual issues",
+      "check_cmd": "python3 tools/mallet.py eval calibrate --raw-pass-rate 0.8 --n 100 --tpr 0.9 --tnr 0.9 --format json >/dev/null && python3 -m unittest tests/test_cli_readme_parity.py tests/test_readme_flag_parity.py && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md --fail-on-issues",
       "passed": true,
-      "last_checked_at": "2026-12-15T03:18:28Z",
-      "last_output": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.514s\n\nOK"
+      "last_checked_at": "2026-12-15T03:24:19Z",
+      "last_output": "README.md: sentences=71 mean_words=12.1 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\nAGENTS.md: sentences=45 mean_words=9.69 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\ndocs/architecture.md: sentences=72 mean_words=17.42 over_limit=0 hedges=0 ambiguous_modals=0 unbal"
     },
     {
-      "id": "wave-a-cli-demo-playbooks-and-locks",
-      "description": "mallet eval CLI, eval-taxonomy-demo, README parity, 5/5 playbooks (<=700 LOC), and 3/3 strict locks PASS",
-      "check_cmd": "python3 tools/mallet.py eval taxonomy --format json >/dev/null && bash examples/eval-taxonomy-demo/run_demo.sh && python3 -m unittest tests/test_cli_readme_parity.py tests/test_readme_flag_parity.py && python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo .",
+      "id": "playbooks-and-strict-locks",
+      "description": "5/5 playbooks PASS (<=700 LOC) and 3/3 strict verifier locks PASS",
+      "check_cmd": "python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo .",
       "passed": true,
-      "last_checked_at": "2026-12-15T03:18:28Z",
-      "last_output": "==> 1. mallet eval taxonomy (7 kinds x 7 categories)\nOK: eval taxonomy -> 7 kinds x 7 categories\n==> 2. mallet eval register uncalibrated rubric-llm-judge -> validate MUST fail\nOK: uncalibrated rubric-llm-judge rejected by eval validate (exit 1)\n==> 3. Re-register calibrated judge + deterministic-co"
+      "last_checked_at": "2026-12-15T03:24:19Z",
+      "last_output": "Mallet Playbook Verify [PASS]: 5/5 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.0937s)\n  - [OK] cli-loc-cap-guard (rc=0, 0.0553s)\n  - [OK] home-path-leak-guard (rc=0, 0.0991s)\n  - [OK] py311-fstring-guard (rc=0, 0.7071s)\n  - [OK] readme-visual-guard (rc=0, 0.0305s)\nOK: checked 3 verifier lock"
     }
   ],
-  "created_at": "2026-12-15T03:15:27Z",
-  "updated_at": "2026-12-15T03:18:28Z",
+  "created_at": "2026-12-15T03:21:56Z",
+  "updated_at": "2026-12-15T03:24:19Z",
   "closed_at": null,
   "close_reason": null
 }

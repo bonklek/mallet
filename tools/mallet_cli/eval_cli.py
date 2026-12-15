@@ -69,6 +69,62 @@ def register_eval_subparser(subparsers: Any, add_common_state_args: Any = None) 
     p_chk.add_argument("--lock-test", action="store_true", default=False, help="Create or verify a verifier lock on the split.")
     _add_state_args(p_chk, add_common_state_args)
 
+    p_bp = esub.add_parser("blind-pack", help="Create a blinded A/B review pack with a sealed external answer key.")
+    p_bp.add_argument("--gold", type=Path, required=True, help="Gold reference directory or JSONL file.")
+    p_bp.add_argument("--candidates", type=Path, required=True, help="Candidate output directory or JSONL file.")
+    p_bp.add_argument("--output", type=Path, required=True, help="Reviewer-facing blinded output directory.")
+    p_bp.add_argument("--seed", type=int, default=42, help="Deterministic A/B shuffle seed (default: 42).")
+    p_bp.add_argument("--pack-id", default=None, help="Optional blind pack ID.")
+    _add_state_args(p_bp, add_common_state_args)
+
+    p_bl = esub.add_parser("blind-lint", help="Lint a blinded review pack for identifying cues or home-path leaks.")
+    p_bl.add_argument("--pack", type=Path, required=True, help="Blinded pack directory to lint.")
+    p_bl.add_argument("--forbidden-term", dest="forbidden_terms", action="append", default=[], help="Extra forbidden term (repeatable).")
+    p_bl.add_argument("--format", choices=("text", "json"), default="text")
+
+    p_bs = esub.add_parser("blind-score", help="Score reviewer blind guesses against the sealed answer key.")
+    p_bs.add_argument("--pack-id", required=True, help="Blind pack ID to score.")
+    p_bs.add_argument("--guesses", type=Path, required=True, help="JSON or JSONL file of reviewer guesses.")
+    p_bs.add_argument("--alpha", type=float, default=0.05, help="Two-sided binomial significance level (default: 0.05).")
+    p_bs.add_argument("--pack", type=Path, default=None, help="Optional pack dir to verify SHA-256 item digests.")
+    _add_state_args(p_bs, add_common_state_args)
+
+    p_gh = esub.add_parser("goodhart-check", help="Detect Goodhart gap between automated pass rate and blind human score.")
+    p_gh.add_argument("--auto-scores", type=Path, required=True, help="JSON file of automated evaluation scores.")
+    p_gh.add_argument("--blind-result", type=Path, required=True, help="JSON file from 'mallet eval blind-score'.")
+    p_gh.add_argument("--auto-threshold", type=float, default=0.80, help="Automated pass-rate threshold (default: 0.80).")
+    p_gh.add_argument("--format", choices=("text", "json"), default="text")
+
+    p_mt = esub.add_parser("meta-test", help="Meta-evaluate an evaluator command on labeled positive/negative controls.")
+    p_mt.add_argument("--eval-cmd", required=True, help="Shell command for the evaluator under test.")
+    p_mt.add_argument("--controls", type=Path, required=True, help="JSONL file of labeled control cases.")
+    p_mt.add_argument("--min-kappa", type=float, default=0.6, help="Minimum Cohen's kappa (default: 0.6).")
+    p_mt.add_argument("--min-tpr", type=float, default=0.8, help="Minimum true-positive rate (default: 0.8).")
+    p_mt.add_argument("--min-tnr", type=float, default=0.8, help="Minimum true-negative rate (default: 0.8).")
+    p_mt.add_argument("--repo", type=Path, default=None, help="Target repository path (default: cwd).")
+    p_mt.add_argument("--format", choices=("text", "json"), default="text")
+
+    p_bc = esub.add_parser("bias-check", help="Audit an evaluator for position-swap or invariance bias.")
+    bc_grp = p_bc.add_mutually_exclusive_group(required=True)
+    bc_grp.add_argument("--swap", action="store_true", default=False, help="Run A/B vs B/A position-swap bias audit.")
+    bc_grp.add_argument("--invariance", action="store_true", default=False, help="Run baseline vs perturbed invariance audit.")
+    p_bc.add_argument("--results-ab", type=Path, default=None, help="JSON/JSONL file of A/B pairwise results (--swap).")
+    p_bc.add_argument("--results-ba", type=Path, default=None, help="JSON/JSONL file of B/A pairwise results (--swap).")
+    p_bc.add_argument("--max-bias", type=float, default=0.10, help="Max allowed swap inconsistency/position bias (default: 0.10).")
+    p_bc.add_argument("--baseline-scores", type=Path, default=None, help="JSON/JSONL baseline scores (--invariance).")
+    p_bc.add_argument("--perturbed-scores", type=Path, default=None, help="JSON/JSONL perturbed scores (--invariance).")
+    p_bc.add_argument("--max-drift", type=float, default=0.05, help="Max allowed mean drift or flip rate (default: 0.05).")
+    p_bc.add_argument("--format", choices=("text", "json"), default="text")
+
+    p_cal = esub.add_parser("calibrate", help="Compute Rogan-Gladen bias-corrected pass rate and 95%% CI.")
+    p_cal.add_argument("--raw-pass-rate", type=float, required=True, help="Observed raw pass rate in [0, 1].")
+    p_cal.add_argument("--n", type=int, required=True, help="Evaluation sample size (> 0).")
+    p_cal.add_argument("--tpr", type=float, required=True, help="Judge true-positive rate on calibration set.")
+    p_cal.add_argument("--tnr", type=float, required=True, help="Judge true-negative rate on calibration set.")
+    p_cal.add_argument("--val-pos", type=int, default=50, help="Positive calibration sample count (default: 50).")
+    p_cal.add_argument("--val-neg", type=int, default=50, help="Negative calibration sample count (default: 50).")
+    p_cal.add_argument("--format", choices=("text", "json"), default="text")
+
 
 def _parse_ratios(raw: str) -> tuple[int, int, int]:
     parts = [p.strip() for p in str(raw).split(",") if p.strip()]
@@ -76,6 +132,23 @@ def _parse_ratios(raw: str) -> tuple[int, int, int]:
         raise ValueError(f"--ratios must be 3 comma-separated integers (train,val,test), got {raw!r}")
     vals = tuple(int(p) for p in parts)
     return (vals[0], vals[1], vals[2])
+
+
+def _load_records(path: Path) -> list[dict[str, Any]]:
+    text = path.read_text(encoding="utf-8").strip()
+    if not text:
+        return []
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        return [json.loads(ln) for ln in text.splitlines() if ln.strip()]
+    if isinstance(parsed, list):
+        return [x for x in parsed if isinstance(x, dict)]
+    if isinstance(parsed, dict):
+        for key in ("guesses", "results", "scores", "items"):
+            if isinstance(parsed.get(key), list):
+                return [x for x in parsed[key] if isinstance(x, dict)]
+    raise ValueError(f"Expected JSON array or JSONL records in {path}")
 
 
 def _render_taxonomy_text(data: dict[str, Any]) -> str:
@@ -222,5 +295,75 @@ def handle_eval_command(args: Any, repo: Optional[Path] = None, state_dir: Optio
         res = check_eval_splits(use_repo, split_id=args.split_id, lock_test=args.lock_test, state_dir=use_state)
         print(json.dumps(res, indent=2) if fmt == "json" else _render_check_splits_text(res))
         return 0 if res.get("ok") else 1
+
+    if args.eval_cmd == "blind-pack":
+        from .eval_blind import create_blind_pack
+
+        res = create_blind_pack(
+            use_repo, gold_source=args.gold, candidate_source=args.candidates,
+            output_dir=args.output, seed=args.seed, pack_id=args.pack_id, state_dir=use_state,
+        )
+        print(json.dumps(res, indent=2) if fmt == "json" else f"Mallet Blind Pack: {res.get('pack_id')} (pairs={res.get('pair_count', len(res.get('pairs') or []))})")
+        return 0
+
+    if args.eval_cmd == "blind-lint":
+        from .eval_blind import lint_blind_pack
+
+        res = lint_blind_pack(args.pack, forbidden_terms=args.forbidden_terms or None)
+        st = "PASS" if res.get("ok") else "FAIL"
+        print(json.dumps(res, indent=2) if fmt == "json" else f"Mallet Blind Lint [{st}]: checked={res.get('checked_items', 0)}, findings={len(res.get('findings') or [])}")
+        return 0 if res.get("ok") else 1
+
+    if args.eval_cmd == "blind-score":
+        from .eval_blind import score_blind_pack
+
+        guesses = _load_records(args.guesses)
+        res = score_blind_pack(use_repo, pack_id=args.pack_id, guesses=guesses, alpha=args.alpha, pack_dir=args.pack, state_dir=use_state)
+        print(json.dumps(res, indent=2) if fmt == "json" else f"Mallet Blind Score: {res.get('classification')} (acc={res.get('accuracy')}, p={res.get('p_value')})")
+        return 0
+
+    if args.eval_cmd == "goodhart-check":
+        from .eval_blind import detect_goodhart_gap
+
+        auto_doc = json.loads(args.auto_scores.read_text(encoding="utf-8"))
+        blind_doc = json.loads(args.blind_result.read_text(encoding="utf-8"))
+        res = detect_goodhart_gap(auto_doc, blind_doc, auto_threshold=args.auto_threshold)
+        print(json.dumps(res, indent=2) if fmt == "json" else f"Mallet Goodhart Check: {res.get('status')} (gap={res.get('goodhart_gap')})")
+        return 1 if res.get("goodhart_gap") else 0
+
+    if args.eval_cmd == "meta-test":
+        from .eval_meta import run_meta_eval_controls
+
+        res = run_meta_eval_controls(
+            eval_cmd=args.eval_cmd, controls_path=args.controls,
+            min_kappa=args.min_kappa, min_tpr=args.min_tpr, min_tnr=args.min_tnr, repo=use_repo,
+        )
+        print(json.dumps(res, indent=2) if fmt == "json" else f"Mallet Meta-Test [{res.get('status')}]: kappa={res.get('kappa')}, tpr={res.get('tpr')}, tnr={res.get('tnr')}")
+        return 0 if res.get("ok") else 1
+
+    if args.eval_cmd == "bias-check":
+        from .eval_meta import check_invariance_bias, check_position_swap_bias
+
+        if args.swap:
+            if args.results_ab is None or args.results_ba is None:
+                raise ValueError("--swap requires both --results-ab and --results-ba.")
+            res = check_position_swap_bias(_load_records(args.results_ab), _load_records(args.results_ba), max_bias=args.max_bias)
+        else:
+            if args.baseline_scores is None or args.perturbed_scores is None:
+                raise ValueError("--invariance requires both --baseline-scores and --perturbed-scores.")
+            res = check_invariance_bias(_load_records(args.baseline_scores), _load_records(args.perturbed_scores), max_drift=args.max_drift)
+        st = "PASS" if res.get("ok") else "FAIL"
+        print(json.dumps(res, indent=2) if fmt == "json" else f"Mallet Bias Check [{st}]: {res}")
+        return 0 if res.get("ok") else 1
+
+    if args.eval_cmd == "calibrate":
+        from .eval_meta import calibrate_judge_score
+
+        res = calibrate_judge_score(
+            raw_pass_rate=args.raw_pass_rate, n=args.n, tpr=args.tpr, tnr=args.tnr,
+            val_pos=args.val_pos, val_neg=args.val_neg,
+        )
+        print(json.dumps(res, indent=2) if fmt == "json" else f"Mallet Calibrate: raw={res.get('raw_pass_rate')} -> calibrated={res.get('calibrated_pass_rate')} (95% CI [{res.get('ci_low')}, {res.get('ci_high')}])")
+        return 0
 
     raise ValueError(f"Unsupported eval subcommand: {args.eval_cmd!r}")
