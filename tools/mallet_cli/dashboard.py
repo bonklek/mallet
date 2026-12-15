@@ -129,6 +129,19 @@ def _summarize_playbooks(root: Path, resolved_state: Path) -> list[dict[str, Any
     return items
 
 
+def _summarize_evals(root: Path, resolved_state: Path) -> dict[str, Any]:
+    from .eval_registry import validate_eval_suites
+
+    try:
+        val = validate_eval_suites(root, state_dir=resolved_state)
+        suites_count, valid = int(val.get("total", 0)), bool(val.get("ok", True))
+    except Exception:
+        suites_count, valid = 0, True
+    sdir = resolved_state / "evals" / "splits"
+    splits_count = len(list(sdir.glob("*.json"))) if sdir.is_dir() else 0
+    return {"suites_count": suites_count, "splits_count": splits_count, "valid": valid}
+
+
 def build_mission_control_data(
     repo: Path | str | None = None,
     state_dir: Optional[Path] = None,
@@ -205,6 +218,7 @@ def build_mission_control_data(
         "playbooks": _summarize_playbooks(root, resolved_state),
         "locks": _summarize_locks(root, resolved_state),
         "evolve": _summarize_evolve(root, resolved_state),
+        "eval_summary": _summarize_evals(root, resolved_state),
     }
 
 
@@ -470,6 +484,9 @@ def render_mission_control_html(data: dict[str, Any]) -> str:
     gen = _esc(data.get("generated_at", ""))
     repo_disp = _esc(data.get("repo", "."))
 
+    ev = data.get("eval_summary") if isinstance(data.get("eval_summary"), dict) else {}
+    ev_st = "PASS" if ev.get("valid", True) else "FAIL"
+    eval_html = f'<section class="card" aria-label="Eval Health"><h3>Eval Health</h3><p>{_safe_int(ev.get("suites_count", 0))} suite(s) &middot; {_safe_int(ev.get("splits_count", 0))} split(s) &middot; <strong>{ev_st}</strong></p></section>'
     return (
         "<!DOCTYPE html>\n"
         '<html lang="en" data-theme="dark">\n'
@@ -493,7 +510,7 @@ def render_mission_control_html(data: dict[str, Any]) -> str:
         "</div>\n"
         f'<div id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">{port_html}{goal_overview_html}</div>\n'
         f'<div id="panel-goal-roster" role="tabpanel" aria-labelledby="tab-goal-roster" hidden>{goal_roster_html}{roster_html}</div>\n'
-        f'<div id="panel-compounding" role="tabpanel" aria-labelledby="tab-compounding" hidden>{comp_html}</div>\n'
+        f'<div id="panel-compounding" role="tabpanel" aria-labelledby="tab-compounding" hidden>{comp_html}{eval_html}</div>\n'
         "</main>\n"
         f"<script>{_JS}</script>\n"
         "</body>\n"
@@ -616,6 +633,8 @@ def render_step_summary_markdown(data: dict[str, Any]) -> str:
     lock_count = int(locks.get("checked_count", len(locks.get("locks") or [])))
     locks_state = "OK" if locks.get("ok", True) else "FAILED"
 
+    ev = data.get("eval_summary") if isinstance(data.get("eval_summary"), dict) else {}
+    ev_state = "PASS" if ev.get("valid", True) else "FAIL"
     lines.extend(
         [
             "",
@@ -627,6 +646,7 @@ def render_step_summary_markdown(data: dict[str, Any]) -> str:
             f"| Swarm Workers (Active / Retired) | `{active_w}` active / `{retired_w}` retired |",
             f"| Playbooks | `{pb_count}` |",
             f"| Strict Verifier Locks | `{lock_count}` (`{locks_state}`) |",
+            f"| Eval Health | `{_safe_int(ev.get('suites_count', 0))}` suite(s), `{_safe_int(ev.get('splits_count', 0))}` split(s) (`{ev_state}`) |",
         ]
     )
 

@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "id": "evals/meta-evaluation-and-calibration",
+  "domain": "evals",
+  "slug": "meta-evaluation-and-calibration",
+  "title": "Meta-Evaluation of Automated Judges, Train/Val/Test Isolation, and Rogan-Gladen Calibration",
+  "status": "active",
+  "summary": "Every automated evaluator (unit oracle, static linter, benchmark script, or LLM-as-judge) must itself be meta-evaluated on labeled positive and negative controls (TPR, TNR, Cohen's kappa), audited for position-swap and invariance bias, isolated via locked train/val/test splits, and bias-corrected with Rogan-Gladen prevalence calibration before trusting raw pass rates.",
+  "applicability_tags": [
+    "meta-eval",
+    "eval-grind",
+    "calibration",
+    "rogan-gladen",
+    "cohens-kappa",
+    "anti-gaming"
+  ],
+  "aliases": [
+    "rogan-gladen-calibration",
+    "evaluator-meta-testing",
+    "judge-bias-audit"
+  ],
+  "sources": [
+    "Rogan & Gladen (1978) true prevalence estimation from imperfect diagnostic tests",
+    "Cohen's kappa inter-rater agreement for binary evaluator validation",
+    "LLM-as-a-Judge position bias and verbosity/formatting invariance studies"
+  ],
+  "evidence": [
+    {
+      "added_at": "2026-12-14T19:30:00Z",
+      "summary": "Evaluating an oracle against labeled positive and negative controls catches rubber-stamp always-pass evaluators immediately (TNR=0, kappa=0 -> META_EVAL_FAILED).",
+      "source": "Mallet meta-eval control-corpus protocol"
+    },
+    {
+      "added_at": "2026-12-14T19:30:00Z",
+      "summary": "Rogan-Gladen adjustment theta_hat = (p_raw + TNR - 1) / (TPR + TNR - 1) corrects raw automated pass rates for finite sensitivity and specificity, exposing inflated gains from noisy judges.",
+      "source": "Rogan & Gladen (1978)"
+    },
+    {
+      "added_at": "2026-12-14T19:30:00Z",
+      "summary": "Deterministic train/val/test splits with zero cross-split overlap and SHA-256 locked test manifests prevent iterative hillclimbing from memorizing the evaluation set.",
+      "source": "Mallet eval split & check-splits invariants"
+    }
+  ],
+  "dead_ends": [
+    {
+      "added_at": "2026-12-14T19:30:00Z",
+      "approach": "Using an uncalibrated LLM-as-judge raw pass rate as the primary hillclimb objective without measuring TPR/TNR or swap/invariance bias.",
+      "reason": "Uncalibrated judges exhibit position preference, verbosity bias, and high false-positive rates that inflate raw pass rates while true quality stalls or regresses.",
+      "tested_at_commit": "HEAD",
+      "invalidated_when": "Only after passing `mallet eval meta-test`, `mallet eval bias-check`, and `mallet eval calibrate` on held-out controls.",
+      "status": "active",
+      "lens": "meta-eval"
+    },
+    {
+      "added_at": "2026-12-14T19:30:00Z",
+      "approach": "Tuning prompts, heuristics, or rules on a single dev split without a separate locked held-out test split.",
+      "reason": "Repeated hillclimb iterations overfit dev-set quirks and fail to generalize on unseen inputs.",
+      "tested_at_commit": "HEAD",
+      "invalidated_when": "Only when `mallet eval split` and `mallet eval check-splits --lock-test` enforce zero leakage.",
+      "status": "active",
+      "lens": "meta-eval"
+    }
+  ],
+  "created_at": "2026-12-14T19:30:00Z",
+  "updated_at": "2026-12-14T19:30:00Z"
+}

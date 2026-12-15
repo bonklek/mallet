@@ -1,8 +1,9 @@
 {
   "version": 1,
-  "entry_count": 23,
+  "entry_count": 25,
   "aliases": {
     "ast-minifier-pitfalls": "code-golf/multilang-packers-and-ast-pitfalls",
+    "blinded-ab-indistinguishability": "evals/blinded-indistinguishability-and-goodhart",
     "ci-perf/lpt-test-sharding": "ci-perf/parallel-test-critical-path",
     "code-golf-anti-gaming": "code-golf/anti-gaming-and-language-idioms",
     "code-golf-idioms": "code-golf/anti-gaming-and-language-idioms",
@@ -22,18 +23,22 @@
     "concurrency/issue-claim-locks": "concurrency/cross-tmpdir-issue-locks",
     "correctness-before-bytes": "code-golf/anti-gaming-and-language-idioms",
     "critique/anchored-rubrics": "exemplars/rubric-anchored-self-refine",
+    "cue-leakage-lint": "evals/blinded-indistinguishability-and-goodhart",
     "deflate-strategy-sweep": "code-golf/entropy-renaming-and-deflate-sweep",
     "discovery/negative-space": "greenfield/negative-space-vs-autocritique",
     "docs/four-quadrant-taxonomy": "exemplars/diataxis-and-devex-docs",
     "entropy-identifier-renaming": "code-golf/entropy-renaming-and-deflate-sweep",
+    "evaluator-meta-testing": "evals/meta-evaluation-and-calibration",
     "exemplars/diataxis": "exemplars/diataxis-and-devex-docs",
     "exemplars/domain-catalog": "exemplars/cross-domain-engineering-exemplars",
     "exemplars/dual-coding": "exemplars/visual-first-pedagogy-and-dual-coding",
     "exemplars/engineering-standards": "exemplars/cross-domain-engineering-exemplars",
     "exemplars/self-refine": "exemplars/rubric-anchored-self-refine",
     "exemplars/visual-pedagogy": "exemplars/visual-first-pedagogy-and-dual-coding",
+    "goodhart-gap-check": "evals/blinded-indistinguishability-and-goodhart",
     "greenfield/explore-vs-exploit": "greenfield/negative-space-vs-autocritique",
     "js-packers-regpack-roadroller": "code-golf/multilang-packers-and-ast-pitfalls",
+    "judge-bias-audit": "evals/meta-evaluation-and-calibration",
     "mdl-code-golf": "code-golf/two-phase-and-mdl-search",
     "multiplayer/lease-mutex": "concurrency/cross-tmpdir-issue-locks",
     "oracles/anti-goodhart-prose": "oracles/meaning-preserving-prose-gates",
@@ -46,6 +51,7 @@
     "prose-audit/meaning-preservation": "oracles/meaning-preserving-prose-gates",
     "python-ast-minifier": "code-golf/compression-and-ast-minification",
     "python-u16-byte-trap": "code-golf/multilang-packers-and-ast-pitfalls",
+    "rogan-gladen-calibration": "evals/meta-evaluation-and-calibration",
     "security/empty-lock-contract": "security/verifier-lock-confinement",
     "security/lock-symlink-escape": "security/verifier-lock-confinement",
     "testing/monolith-split": "ci-perf/parallel-test-critical-path",
@@ -331,6 +337,50 @@
       "dead_ends_count": 1,
       "path": "concurrency/cross-tmpdir-issue-locks.json",
       "updated_at": "2026-12-13T05:45:17Z"
+    },
+    {
+      "id": "evals/blinded-indistinguishability-and-goodhart",
+      "title": "Blinded Indistinguishability Testing and Goodhart Gap Detection",
+      "status": "active",
+      "aliases": [
+        "blinded-ab-indistinguishability",
+        "cue-leakage-lint",
+        "goodhart-gap-check"
+      ],
+      "applicability_tags": [
+        "blind-review",
+        "code-standards",
+        "docs",
+        "goodhart",
+        "indistinguishability",
+        "meta-eval"
+      ],
+      "evidence_count": 3,
+      "dead_ends_count": 2,
+      "path": "evals/blinded-indistinguishability-and-goodhart.json",
+      "updated_at": "2026-12-14T19:30:00Z"
+    },
+    {
+      "id": "evals/meta-evaluation-and-calibration",
+      "title": "Meta-Evaluation of Automated Judges, Train/Val/Test Isolation, and Rogan-Gladen Calibration",
+      "status": "active",
+      "aliases": [
+        "evaluator-meta-testing",
+        "judge-bias-audit",
+        "rogan-gladen-calibration"
+      ],
+      "applicability_tags": [
+        "anti-gaming",
+        "calibration",
+        "cohens-kappa",
+        "eval-grind",
+        "meta-eval",
+        "rogan-gladen"
+      ],
+      "evidence_count": 3,
+      "dead_ends_count": 2,
+      "path": "evals/meta-evaluation-and-calibration.json",
+      "updated_at": "2026-12-14T19:30:00Z"
     },
     {
       "id": "exemplars/cross-domain-engineering-exemplars",

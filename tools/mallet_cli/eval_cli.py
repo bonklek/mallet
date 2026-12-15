@@ -96,7 +96,7 @@ def register_eval_subparser(subparsers: Any, add_common_state_args: Any = None) 
     p_gh.add_argument("--format", choices=("text", "json"), default="text")
 
     p_mt = esub.add_parser("meta-test", help="Meta-evaluate an evaluator command on labeled positive/negative controls.")
-    p_mt.add_argument("--eval-cmd", required=True, help="Shell command for the evaluator under test.")
+    p_mt.add_argument("--eval-cmd", dest="meta_eval_cmd", required=True, help="Shell command for the evaluator under test.")
     p_mt.add_argument("--controls", type=Path, required=True, help="JSONL file of labeled control cases.")
     p_mt.add_argument("--min-kappa", type=float, default=0.6, help="Minimum Cohen's kappa (default: 0.6).")
     p_mt.add_argument("--min-tpr", type=float, default=0.8, help="Minimum true-positive rate (default: 0.8).")
@@ -335,7 +335,7 @@ def handle_eval_command(args: Any, repo: Optional[Path] = None, state_dir: Optio
         from .eval_meta import run_meta_eval_controls
 
         res = run_meta_eval_controls(
-            eval_cmd=args.eval_cmd, controls_path=args.controls,
+            eval_cmd=args.meta_eval_cmd, controls_path=args.controls,
             min_kappa=args.min_kappa, min_tpr=args.min_tpr, min_tnr=args.min_tnr, repo=use_repo,
         )
         print(json.dumps(res, indent=2) if fmt == "json" else f"Mallet Meta-Test [{res.get('status')}]: kappa={res.get('kappa')}, tpr={res.get('tpr')}, tnr={res.get('tnr')}")
