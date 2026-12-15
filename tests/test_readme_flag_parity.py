@@ -31,6 +31,20 @@ TARGET_COMMANDS: tuple[tuple[str, ...], ...] = (
     ("verify-lock", "run"),
     ("verify-lock", "bench"),
     ("verify-lock", "compare"),
+    ("eval", "taxonomy"),
+    ("eval", "register"),
+    ("eval", "list"),
+    ("eval", "validate"),
+    ("eval", "matrix"),
+    ("eval", "split"),
+    ("eval", "check-splits"),
+    ("eval", "blind-pack"),
+    ("eval", "blind-lint"),
+    ("eval", "blind-score"),
+    ("eval", "goodhart-check"),
+    ("eval", "meta-test"),
+    ("eval", "bias-check"),
+    ("eval", "calibrate"),
 )
 
 
