@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mallet.local/schemas/eval-split.schema.json",
+  "title": "Mallet Deterministic Eval Split Manifest",
+  "description": "Deterministic train/val/test split manifest with SHA-256 and whitespace-normalized content hashes for leakage prevention.",
+  "type": "object",
+  "required": [
+    "version",
+    "split_id",
+    "repo",
+    "mode",
+    "seed",
+    "ratios",
+    "stratify_by",
+    "created_at",
+    "splits",
+    "test_lock_id"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "split_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "repo": {
+      "type": "string",
+      "const": "."
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["files", "jsonl"]
+    },
+    "seed": {
+      "type": "integer"
+    },
+    "ratios": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "stratify_by": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "test_lock_id": {
+      "type": ["string", "null"]
+    },
+    "splits": {
+      "type": "object",
+      "required": ["train", "val", "test"],
+      "additionalProperties": false,
+      "properties": {
+        "train": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/split_item" }
+        },
+        "val": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/split_item" }
+        },
+        "test": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/split_item" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "split_item": {
+      "type": "object",
+      "required": ["key", "path", "sha256", "norm_sha256", "stratum"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "type": "string", "minLength": 1 },
+        "path": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "minLength": 64 },
+        "norm_sha256": { "type": "string", "minLength": 64 },
+        "stratum": { "type": "string" }
+      }
+    }
+  }
+}

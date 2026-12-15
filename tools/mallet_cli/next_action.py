@@ -118,27 +118,25 @@ def compute_next_action(
     ambition: str | None = None,
     strategy: str | None = None,
     allowed_lenses: list[str] | None = None,
+    exclude_split: str | None = None,
+    exclude_paths: set[str] | None = None,
 ) -> dict[str, Any]:
     if mode not in VALID_NEXT_MODES:
         raise ValueError(f"Unsupported mode {mode!r}; expected one of {VALID_NEXT_MODES}")
     if isinstance(max_age_days, bool) or not isinstance(max_age_days, int) or max_age_days < 0:
         raise ValueError(f"max_age_days must be an integer >= 0, got {max_age_days!r}")
-
     root = resolve_repo_root(repo, require_git=True)
     resolved_state = resolve_state_dir(root, state_dir)
     raw_cfg = load_config(root, state_dir=resolved_state)
     cfg: dict[str, Any] = raw_cfg if isinstance(raw_cfg, dict) else {}
     resolved_snapshot = resolve_snapshot(snapshot, cfg)
     last_audit_snapshot = _detect_last_audit_snapshot(resolved_state)
-
-    def _route() -> dict[str, Any]:
-        return _compute_next_action_body(
-            lens, lenses, mode, paths, owners, forge_json, prs_json,
-            root, resolved_state, cfg, resolved_snapshot, max_age_days,
-            min_lens_version, ambition, strategy, allowed_lenses,
-        )
-
-    return _finalize_next_result(_route(), resolved_snapshot, last_audit_snapshot)
+    res = _compute_next_action_body(
+        lens, lenses, mode, paths, owners, forge_json, prs_json,
+        root, resolved_state, cfg, resolved_snapshot, max_age_days,
+        min_lens_version, ambition, strategy, allowed_lenses, exclude_split, exclude_paths,
+    )
+    return _finalize_next_result(res, resolved_snapshot, last_audit_snapshot)
 
 
 determine_next_action = compute_next_action
@@ -150,6 +148,7 @@ def _compute_next_action_body(
     root: Path, resolved_state: Path, cfg: dict[str, Any], resolved_snapshot: str,
     max_age_days: int, min_lens_version: int | None, ambition: str | None,
     strategy: str | None, allowed_lenses: list[str] | None,
+    exclude_split: str | None = None, exclude_paths: set[str] | None = None,
 ) -> dict[str, Any]:
 
     scoped_paths = [p.strip() for p in (paths or []) if isinstance(p, str) and p.strip()]
@@ -615,18 +614,15 @@ def _compute_next_action_body(
         )
         else 0
     )
+    excluded_heldout_count = 0
     for candidate_lens in lens_queue:
         checked_lenses.append(candidate_lens)
         scan = scan_repo(
-            repo=root,
-            lens=candidate_lens,
-            paths=paths,
-            min_lens_version=resolved_min_lv,
-            state_dir=resolved_state,
-            precomputed_blobs=shared_blobs,
-            precomputed_churn=shared_churn,
-            snapshot=resolved_snapshot,
+            repo=root, lens=candidate_lens, paths=paths, min_lens_version=resolved_min_lv,
+            state_dir=resolved_state, precomputed_blobs=shared_blobs, precomputed_churn=shared_churn,
+            snapshot=resolved_snapshot, exclude_split=exclude_split, exclude_paths=exclude_paths,
         )
+        excluded_heldout_count = scan.get("excluded_heldout_count", 0)
         last_summary = scan["summary"]
         candidates = [item for item in scan["files"] if item["path"] not in open_pr_files]
         filtered_by_churn = 0
@@ -647,28 +643,22 @@ def _compute_next_action_body(
             cmd = f"mallet scan --lens {candidate_lens}{lv_flag}{snap_flag}" + (f" {extra_flags}" if extra_flags else "")
             return _attach_episodic_warnings(
                 {
-                    "action": "audit_files",
-                    "lens": candidate_lens,
+                    "action": "audit_files", "lens": candidate_lens,
                     "mode": mode if (budget["ok"] or mode == "pr") else "pr",
-                    "ambition": resolved_ambition,
-                    "ambition_policy": policy,
+                    "ambition": resolved_ambition, "ambition_policy": policy,
+                    "excluded_heldout_count": excluded_heldout_count,
                     "reason": (
                         f"{len(candidates)} actionable file(s) for lens '{candidate_lens}' "
                         f"(top: {candidates[0]['path']} [{candidates[0]['status']}])."
                     ),
-                    "targets": top_targets,
-                    "recommended_command": cmd,
-                    "warnings": warnings,
+                    "targets": top_targets, "recommended_command": cmd, "warnings": warnings,
                     "details": _scope_meta(
-                        summary=scan["summary"],
-                        checked_lenses=checked_lenses,
+                        summary=scan["summary"], checked_lenses=checked_lenses,
                         filtered_by_open_prs=len(scan["files"]) - len(candidates) - filtered_by_churn,
                         filtered_by_min_churn=filtered_by_churn,
                     ),
                 },
-                root=root,
-                state_dir=resolved_state,
-                target_paths=top_targets,
+                root=root, state_dir=resolved_state, target_paths=top_targets,
             )
 
     status_cmd = f"mallet status{snap_flag}"
@@ -689,10 +679,10 @@ def _compute_next_action_body(
             f"All tracked files across lens(es) {', '.join(checked_lenses)} "
             "are up_to_date or covered by open PRs."
         )
-    return _stop_action(
-        stop_reason,
-        checked=checked_lenses,
+    stop_res = _stop_action(
+        stop_reason, checked=checked_lenses,
         scope_complete_only=bool(scoped_paths or scoped_owners) and not no_files_matched,
-        include_policy=False,
-        extra_details={"summary": last_summary},
+        include_policy=False, extra_details={"summary": last_summary},
     )
+    stop_res["excluded_heldout_count"] = excluded_heldout_count
+    return stop_res

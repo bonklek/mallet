@@ -22,6 +22,7 @@ All demos use **pure Python 3 stdlib + POSIX shell** (zero external dependencies
 | [`mutation-oracle-demo/`](mutation-oracle-demo/run_demo.sh) | Isolated AST Mutation Oracle (`mutation_oracle.py`) | Zero-pollution sandbox exercising AST mutant injection, kill-rate threshold enforcement, and isolated temp-dir execution without dirtying the working tree. | `./examples/mutation-oracle-demo/run_demo.sh` |
 | [`ticket-planner-demo/`](ticket-planner-demo/run_demo.sh) | Pure-Planning Ticket Mode (`mallet plan`) | Zero-execution sandbox exercising multi-tracker detection (`.github/`, `.papertiger/`, custom CLI), ticket plan generation, `--dry-run` preview, idempotent `--apply`, and clean target `git status`. | `./examples/ticket-planner-demo/run_demo.sh` |
 | [`code-golf-demo/`](code-golf-demo/run_demo.sh) | Code Golf Byte Optimization (`mallet golf`) | Zero-pollution sandbox exercising exact UTF-8 byte scoring, AST minification with scope-aware `--mangle`, `--try-zlib` raw-DEFLATE compression, locked test oracles, and language idioms. | `./examples/code-golf-demo/run_demo.sh` |
+| [`eval-taxonomy-demo/`](eval-taxonomy-demo/run_demo.sh) | Eval Taxonomy & Leakage-Free Splits (`mallet eval`) | Zero-pollution sandbox exercising the 7×7 eval taxonomy, anti-gaming validation (rejecting uncalibrated LLM judges), coverage matrix, deterministic splits, and zero-leakage checks. | `./examples/eval-taxonomy-demo/run_demo.sh` |
 
 ## Prerequisites
 

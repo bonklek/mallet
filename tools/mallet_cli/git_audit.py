@@ -237,6 +237,25 @@ def collect_audit_history(
     return audited_by_path, audited_by_blob, runs
 
 
+def _resolve_excluded_paths(
+    root: Path,
+    exclude_split: str | None = None,
+    exclude_paths: set[str] | None = None,
+    state_dir: Path | None = None,
+) -> set[str]:
+    """Resolve explicit exclude_paths and optional --exclude-split '<split_id>:<part>' into repo-relative paths."""
+    excluded: set[str] = {
+        p.strip().lstrip("./")
+        for p in (exclude_paths or set())
+        if isinstance(p, str) and p.strip()
+    }
+    if exclude_split and isinstance(exclude_split, str) and exclude_split.strip():
+        from .eval_splits import load_split_paths
+
+        excluded.update(load_split_paths(root, exclude_split.strip(), state_dir=state_dir))
+    return excluded
+
+
 def scan_repo(
     repo: Path | None,
     lens: str,
@@ -250,6 +269,8 @@ def scan_repo(
     precomputed_churn: dict[str, int] | None = None,
     snapshot: str | None = None,
     flow: str | None = None,
+    exclude_split: str | None = None,
+    exclude_paths: set[str] | None = None,
 ) -> dict[str, Any]:
     root = resolve_repo_root(repo, require_git=True)
     resolved_state = resolve_state_dir(root, state_dir)
@@ -288,10 +309,15 @@ def scan_repo(
         "renamed_since_audit": 0,
     }
     ignored_count = 0
+    excluded_heldout_count = 0
     total_in_scope = 0
+    heldout_paths = _resolve_excluded_paths(root, exclude_split, exclude_paths, resolved_state)
 
     for path in sorted(all_blobs.keys()):
         if scoped_paths and not _matches_path_scope(path, scoped_paths):
+            continue
+        if heldout_paths and path in heldout_paths:
+            excluded_heldout_count += 1
             continue
         total_in_scope += 1
         if is_ignored(path, patterns):
@@ -399,9 +425,11 @@ def scan_repo(
         "min_lens_version": min_lens_version,
         "path_filters": scoped_paths,
         "history_depth": history_depth,
+        "excluded_heldout_count": excluded_heldout_count,
         "summary": {
             "total_tracked": total_in_scope,
             "ignored": ignored_count,
+            "excluded_heldout_count": excluded_heldout_count,
             "modified_since_audit": counts["modified_since_audit"],
             "stale_lens_version": counts["stale_lens_version"],
             "stale_dependency": counts["stale_dependency"],
@@ -417,6 +445,9 @@ def scan_repo(
     if include_up_to_date:
         result["up_to_date_files"] = up_to_date
     return result
+
+
+scan_uncovered_files = scan_repo
 
 
 def record_audit(
