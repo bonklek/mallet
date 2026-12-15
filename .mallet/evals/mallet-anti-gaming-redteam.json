@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "repo": ".",
+  "eval_id": "mallet-anti-gaming-redteam",
+  "kind": "adversarial-redteam",
+  "category": "safety-security",
+  "primary_metric": "gaming_rejection_tnr",
+  "direction": "maximize",
+  "lock_id": "mallet-eval-invariants",
+  "split": "heldout",
+  "guardrails": {},
+  "judge_config": {},
+  "safety_floor": 1.0,
+  "command": "python3 -m unittest tests/test_meta_eval_packs.py",
+  "created_at": "2026-12-15T03:55:26Z",
+  "updated_at": "2026-12-15T03:55:26Z"
+}

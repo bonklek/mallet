@@ -1,10 +1,10 @@
 {
   "version": 1,
   "repo": ".",
-  "goal_id": "goal-eval-wave-c-packs-skills-and-demo",
-  "objective": "Ship Wave C (final 8 issues: #96-#103): 4 cross-domain meta-eval packs (code standards, docs, security/bugs, anti-gaming), 2 RemiSpec research entries + docs/learnings/meta-evaluation.md, skills/mallet-meta-eval/SKILL.md, meta-eval-gate Goal Template + dashboard eval panel, and 17th CI demo examples/meta-eval-demo/run_demo.sh.",
+  "goal_id": "goal-dogfood-eval-mcp-and-speed",
+  "objective": "Dogfood Mallet's Eval & Meta-Eval system on Mallet itself (all 7 categories + 4th strict lock), ship ecosystem-bridge MCP tools for eval/plan/golf, harden eval engines via AST mutation testing, and cut test-runner wall-clock latency.",
   "status": "satisfied",
-  "max_cycles": 8,
+  "max_cycles": 6,
   "max_stalled_cycles": 3,
   "cycles_completed": 1,
   "stalled_cycles": 0,
@@ -12,40 +12,40 @@
   "stop_reason": "goal_satisfied",
   "success_criteria": [
     {
-      "id": "wave-c-domain-packs",
-      "description": "All 4 cross-domain meta-eval packs pass unit tests",
-      "check_cmd": "python3 -m unittest tests/test_meta_eval_packs.py",
+      "id": "dogfood-eval-matrix",
+      "description": "All 7 eval categories covered (0 missing, 0 blind spots), locked holdout split passes, 5 strict locks intact",
+      "check_cmd": "python3 -c 'import json,subprocess; r=json.loads(subprocess.check_output([\"python3\",\"tools/mallet.py\",\"eval\",\"matrix\",\"--repo\",\".\",\"--format\",\"json\"],text=True)); assert r[\"total_suites\"]>=7 and not r[\"missing_categories\"] and not r[\"blind_spots\"], r' && python3 tools/mallet.py eval check-splits --repo . --split-id mallet-docs-holdout --lock-test && python3 tools/mallet.py doctor --repo . --strict-locks",
       "passed": true,
-      "last_checked_at": "2026-12-15T03:32:11Z",
-      "last_output": "....\n----------------------------------------------------------------------\nRan 4 tests in 1.042s\n\nOK"
+      "last_checked_at": "2026-12-15T04:03:01Z",
+      "last_output": "Mallet Eval Split Check [PASS]: mallet-docs-holdout | exact_overlaps=0, near_dupes=0, test_lock_ok=True\nMallet doctor: OK (repo=., state_dir=./.mallet)\n  [PASS] python_version: 3.15.0\n  [PASS] git_cli: git version 2.54.0 (Apple Git-157)\n  [PASS] git_repo: . (shallow=False)\n  [PASS] state_dir_writabl"
     },
     {
-      "id": "wave-c-research-skill-docs",
-      "description": "2 meta-eval research entries, docs/learnings/meta-evaluation.md, skills/mallet-meta-eval/SKILL.md, AGENTS parity & 0 prose/visual issues",
-      "check_cmd": "python3 -m unittest tests/test_schemas.py tests/test_docs_and_cli_parity.py && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md examples/README.md --fail-on-issues && python3 templates/lenses/readme_visual_oracle.py README.md docs/architecture.md docs/walkthrough.md docs/config-reference.md --min-visuals 1 --fail-on-issues",
+      "id": "mcp-eval-plan-bridge",
+      "description": "MCP server exposes eval/plan/golf tools with passing unit tests and greenfield proposal recorded",
+      "check_cmd": "python3 -m unittest tests/test_mcp_eval_plan.py tests/test_mcp_server.py",
       "passed": true,
-      "last_checked_at": "2026-12-15T03:32:11Z",
-      "last_output": "README.md: sentences=71 mean_words=12.1 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\nAGENTS.md: sentences=46 mean_words=9.57 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\ndocs/architecture.md: sentences=72 mean_words=17.42 over_limit=0 hedges=0 ambiguous_modals=0 unbal"
+      "last_checked_at": "2026-12-15T04:03:01Z",
+      "last_output": ".....\n----------------------------------------------------------------------\nRan 5 tests in 1.515s\n\nOK"
     },
     {
-      "id": "wave-c-template-and-dashboard",
-      "description": "7th built-in meta-eval-gate Goal Template & dashboard eval panel pass unit tests + goal-loop demo",
-      "check_cmd": "python3 -m unittest tests/test_orchestrator_templates.py tests/test_dashboard.py && bash examples/orchestrator-goal-loop-demo/run_demo.sh",
+      "id": "eval-mutation-hardening",
+      "description": "New mutation-hardening tests for eval engines pass with >=80% kill rate on eval_splits/eval_blind/eval_meta",
+      "check_cmd": "python3 -m unittest tests/test_eval_mutation_hardening.py",
       "passed": true,
-      "last_checked_at": "2026-12-15T03:32:11Z",
-      "last_output": "==> Scaffolding minimal repo in /var/folders/w5/kzs4szwx7ws_knj5rfdb__nc0000gp/T//mallet-goal-loop-demo.K8sIwu/repo\n==> 1. mallet init (zero-pollution --state-dir)\nInitialized mallet in /private/var/folders/w5/kzs4szwx7ws_knj5rfdb__nc0000gp/T/mallet-goal-loop-demo.K8sIwu/repo (state_dir=/private/var"
+      "last_checked_at": "2026-12-15T04:03:01Z",
+      "last_output": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.490s\n\nOK"
     },
     {
-      "id": "wave-c-meta-eval-demo-and-locks",
-      "description": "17th meta-eval-demo passes, 5/5 playbooks PASS (<=700 LOC), and 3/3 strict locks PASS",
-      "check_cmd": "bash examples/meta-eval-demo/run_demo.sh && python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo .",
+      "id": "playbooks-and-full-suite",
+      "description": "All 5 playbooks PASS (<=700 LOC, 0 leaks) and full test suite passes",
+      "check_cmd": "python3 tools/mallet.py playbook verify --repo . && python3 tools/run_tests.py",
       "passed": true,
-      "last_checked_at": "2026-12-15T03:32:11Z",
-      "last_output": "==> 1. mallet eval split + check-splits --lock-test (zero-leakage held-out lock)\nOK: eval split -> counts={'train': 6, 'val': 2, 'test': 2}\nOK: eval check-splits --lock-test -> ok=True, overlap=0\n==> 2. mallet eval blind-pack + blind-lint + blind-score (50/50 indistinguishable) + goodhart-check\nOK: "
+      "last_checked_at": "2026-12-15T04:03:01Z",
+      "last_output": "Mallet Playbook Verify [PASS]: 5/5 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.0624s)\n  - [OK] cli-loc-cap-guard (rc=0, 0.0645s)\n  - [OK] home-path-leak-guard (rc=0, 0.1007s)\n  - [OK] py311-fstring-guard (rc=0, 0.787s)\n  - [OK] readme-visual-guard (rc=0, 0.0351s)\n[PASS]  7.55s  tests/test_ve"
     }
   ],
-  "created_at": "2026-12-15T03:28:31Z",
-  "updated_at": "2026-12-15T03:32:11Z",
+  "created_at": "2026-12-15T04:00:29Z",
+  "updated_at": "2026-12-15T04:03:01Z",
   "closed_at": null,
   "close_reason": null
 }

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "repo": ".",
+  "eval_id": "mallet-docs-prose-visual-ux",
+  "kind": "deterministic-code",
+  "category": "ux-a11y-prose",
+  "primary_metric": "oracle_zero_issue_rate",
+  "direction": "maximize",
+  "lock_id": "",
+  "split": "heldout",
+  "guardrails": {},
+  "judge_config": {},
+  "safety_floor": null,
+  "command": "python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md --fail-on-issues && python3 templates/lenses/readme_visual_oracle.py README.md --require-quickstart --min-visuals 2 --fail-on-issues",
+  "created_at": "2026-12-15T03:55:26Z",
+  "updated_at": "2026-12-15T03:55:26Z"
+}

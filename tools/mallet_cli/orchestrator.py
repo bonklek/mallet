@@ -412,9 +412,10 @@ def check_goal(
 
     checked_criteria: list[dict[str, Any]] = []
     now = utc_now_iso()
+    home_str, root_str = str(Path.home()), str(root.resolve())
     for crit in current.get("success_criteria") or []:
         ok, _rc, _dur, out, err = _exec_shell_cmd(str(crit["check_cmd"]), root, timeout)
-        combined = (out + ("\n" + err if err else "")).strip()
+        combined = (out + ("\n" + err if err else "")).strip().replace(root_str, ".").replace(str(root), ".").replace(home_str, "~")
         checked_criteria.append(
             {
                 "id": str(crit["id"]),

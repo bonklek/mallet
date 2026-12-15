@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repo": ".",
-  "updated_at": "2026-12-15T03:33:32Z",
+  "updated_at": "2026-12-15T04:04:54Z",
   "workers": {
     "scout-1": {
       "worker_id": "scout-1",
@@ -1811,6 +1811,137 @@
       "retire_reason": "completed",
       "registered_at": "2026-12-15T03:32:27Z",
       "updated_at": "2026-12-15T03:33:32Z"
+    },
+    "dogfood-eval-suites": {
+      "worker_id": "dogfood-eval-suites",
+      "role": "compounding-eng",
+      "objective_area": "Dogfood mallet eval on Mallet itself (7 categories, holdout split, meta-test, 4th lock)",
+      "assigned_paths": [
+        ".mallet/evals",
+        ".mallet/locks/mallet-eval-invariants.lock.json"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T03:55:52Z",
+      "retired_at": "2026-12-15T03:55:52Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T03:54:33Z",
+      "updated_at": "2026-12-15T03:55:52Z"
+    },
+    "greenfield-mcp-eval-plan": {
+      "worker_id": "greenfield-mcp-eval-plan",
+      "role": "implementer",
+      "objective_area": "Greenfield ecosystem-bridge: expose eval, plan, golf tools in Mallet MCP server",
+      "assigned_paths": [
+        ".mallet/greenfield",
+        "tools/mallet_cli/mcp_server.py",
+        "tools/mallet_cli/mcp_eval_tools.py",
+        "tests/test_mcp_eval_plan.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T03:56:12Z",
+      "retired_at": "2026-12-15T03:56:12Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T03:54:33Z",
+      "updated_at": "2026-12-15T03:56:12Z"
+    },
+    "dogfood-mutation-eval": {
+      "worker_id": "dogfood-mutation-eval",
+      "role": "implementer",
+      "objective_area": "Dogfood AST mutation oracle on eval_splits/eval_blind/eval_meta and add hardening tests",
+      "assigned_paths": [
+        "tests/test_eval_mutation_hardening.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T03:58:38Z",
+      "retired_at": "2026-12-15T03:58:39Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T03:54:33Z",
+      "updated_at": "2026-12-15T03:58:39Z"
+    },
+    "ci-test-speed-profile": {
+      "worker_id": "ci-test-speed-profile",
+      "role": "researcher",
+      "objective_area": "Profile and accelerate run_tests.py wall-clock latency without dropping checks",
+      "assigned_paths": [
+        "tools/run_tests.py",
+        ".mallet/research/ci-perf"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T03:59:23Z",
+      "retired_at": "2026-12-15T03:59:23Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T03:54:33Z",
+      "updated_at": "2026-12-15T03:59:23Z"
+    },
+    "rev-dogfood-mcp-speed": {
+      "worker_id": "rev-dogfood-mcp-speed",
+      "role": "verifier-reviewer",
+      "objective_area": "Independent verification of goal-dogfood-eval-mcp-and-speed before PR #107",
+      "assigned_paths": [],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T04:04:54Z",
+      "retired_at": "2026-12-15T04:04:54Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T04:01:17Z",
+      "updated_at": "2026-12-15T04:04:54Z"
+    },
+    "fix-goal-output-redaction": {
+      "worker_id": "fix-goal-output-redaction",
+      "role": "implementer",
+      "objective_area": "Redact local home paths in orchestrator_goal.py last_output and sanitize goal.json",
+      "assigned_paths": [
+        "tools/mallet_cli/orchestrator_goal.py",
+        "tests/test_repo_hygiene_oracles.py",
+        ".mallet/orchestrator/goal.json"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T04:03:58Z",
+      "retired_at": "2026-12-15T04:03:59Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T04:02:20Z",
+      "updated_at": "2026-12-15T04:03:59Z"
     }
   }
 }

@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "generated_at": "2026-12-15T03:33:32Z",
+  "generated_at": "2026-12-15T04:04:55Z",
   "repo": ".",
-  "file_count": 171,
-  "edge_count": 371,
-  "total_lines": 54627,
+  "file_count": 176,
+  "edge_count": 377,
+  "total_lines": 55314,
   "nodes": {
     "examples/audit-demo/src/__init__.py": {
       "path": "examples/audit-demo/src/__init__.py",
@@ -429,6 +429,119 @@
         "typing"
       ],
       "imports": [],
+      "imported_by": [],
+      "related_tests": []
+    },
+    "templates/lenses/meta_eval_anti_gaming.py": {
+      "path": "templates/lenses/meta_eval_anti_gaming.py",
+      "language": "python",
+      "is_test": false,
+      "line_count": 100,
+      "classes": [],
+      "functions": [
+        "_run_verifier",
+        "run_anti_gaming_meta_eval",
+        "main"
+      ],
+      "raw_imports": [
+        "__future__",
+        "argparse",
+        "json",
+        "os",
+        "shutil",
+        "subprocess",
+        "tempfile",
+        "pathlib",
+        "typing"
+      ],
+      "imports": [],
+      "imported_by": [],
+      "related_tests": []
+    },
+    "templates/lenses/meta_eval_code_standards.py": {
+      "path": "templates/lenses/meta_eval_code_standards.py",
+      "language": "python",
+      "is_test": false,
+      "line_count": 135,
+      "classes": [],
+      "functions": [
+        "run_code_standards_meta_eval",
+        "main"
+      ],
+      "raw_imports": [
+        "__future__",
+        "argparse",
+        "json",
+        "sys",
+        "tempfile",
+        "pathlib",
+        "typing",
+        "mallet_cli.eval_blind",
+        "mallet_cli.eval_splits"
+      ],
+      "imports": [
+        "tools/mallet_cli/eval_blind.py",
+        "tools/mallet_cli/eval_splits.py"
+      ],
+      "imported_by": [],
+      "related_tests": []
+    },
+    "templates/lenses/meta_eval_docs.py": {
+      "path": "templates/lenses/meta_eval_docs.py",
+      "language": "python",
+      "is_test": false,
+      "line_count": 139,
+      "classes": [],
+      "functions": [
+        "pair_blind_docs",
+        "run_docs_meta_eval",
+        "_dispatch_oracle_on_control",
+        "main"
+      ],
+      "raw_imports": [
+        "__future__",
+        "argparse",
+        "json",
+        "sys",
+        "tempfile",
+        "pathlib",
+        "typing",
+        "mallet_cli.eval_blind",
+        "mallet_cli.eval_meta",
+        "subprocess"
+      ],
+      "imports": [
+        "tools/mallet_cli/eval_blind.py",
+        "tools/mallet_cli/eval_meta.py"
+      ],
+      "imported_by": [],
+      "related_tests": []
+    },
+    "templates/lenses/meta_eval_security_bugs.py": {
+      "path": "templates/lenses/meta_eval_security_bugs.py",
+      "language": "python",
+      "is_test": false,
+      "line_count": 111,
+      "classes": [],
+      "functions": [
+        "default_security_bug_check",
+        "run_security_bugs_meta_eval",
+        "main"
+      ],
+      "raw_imports": [
+        "__future__",
+        "argparse",
+        "json",
+        "re",
+        "sys",
+        "tempfile",
+        "pathlib",
+        "typing",
+        "mallet_cli.eval_meta"
+      ],
+      "imports": [
+        "tools/mallet_cli/eval_meta.py"
+      ],
       "imported_by": [],
       "related_tests": []
     },
@@ -1763,6 +1876,32 @@
       "imported_by": [],
       "related_tests": []
     },
+    "tests/test_meta_eval_packs.py": {
+      "path": "tests/test_meta_eval_packs.py",
+      "language": "python",
+      "is_test": true,
+      "line_count": 95,
+      "classes": [
+        "TestMetaEvalPacks"
+      ],
+      "functions": [],
+      "raw_imports": [
+        "__future__",
+        "hashlib",
+        "json",
+        "sys",
+        "tempfile",
+        "unittest",
+        "pathlib",
+        "meta_eval_anti_gaming",
+        "meta_eval_code_standards",
+        "meta_eval_docs",
+        "meta_eval_security_bugs"
+      ],
+      "imports": [],
+      "imported_by": [],
+      "related_tests": []
+    },
     "tests/test_monorepo_contracts.py": {
       "path": "tests/test_monorepo_contracts.py",
       "language": "python",
@@ -2353,7 +2492,7 @@
       "path": "tests/test_repo_hygiene_oracles.py",
       "language": "python",
       "is_test": true,
-      "line_count": 130,
+      "line_count": 161,
       "classes": [
         "TestRepoHygieneOracles"
       ],
@@ -2367,9 +2506,12 @@
         "sys",
         "tempfile",
         "unittest",
-        "pathlib"
+        "pathlib",
+        "mallet_cli.orchestrator"
       ],
-      "imports": [],
+      "imports": [
+        "tools/mallet_cli/orchestrator.py"
+      ],
       "imported_by": [],
       "related_tests": []
     },
@@ -3113,6 +3255,7 @@
         "tests/test_orchestrator_templates.py",
         "tests/test_portfolio.py",
         "tests/test_portfolio_confidence.py",
+        "tests/test_repo_hygiene_oracles.py",
         "tests/test_report.py",
         "tests/test_report_dashboard.py",
         "tests/test_schemas.py"
@@ -3818,6 +3961,8 @@
         "tools/mallet_cli/git_audit.py"
       ],
       "imported_by": [
+        "templates/lenses/meta_eval_code_standards.py",
+        "templates/lenses/meta_eval_docs.py",
         "tests/test_eval_blind.py",
         "tools/mallet_cli/eval_cli.py"
       ],
@@ -3895,6 +4040,8 @@
         "tools/mallet_cli/git_audit.py"
       ],
       "imported_by": [
+        "templates/lenses/meta_eval_docs.py",
+        "templates/lenses/meta_eval_security_bugs.py",
         "tests/test_eval_meta.py",
         "tools/mallet_cli/eval_cli.py"
       ],
@@ -3980,6 +4127,7 @@
         "tools/mallet_cli/verifier_guard.py"
       ],
       "imported_by": [
+        "templates/lenses/meta_eval_code_standards.py",
         "tests/test_eval_splits.py",
         "tools/mallet_cli/cli_compounding.py",
         "tools/mallet_cli/eval_cli.py",
@@ -4310,6 +4458,7 @@
         "tests/test_readme_flag_parity.py",
         "tests/test_redact_integration.py",
         "tests/test_repo_graph.py",
+        "tests/test_repo_hygiene_oracles.py",
         "tests/test_report.py",
         "tests/test_report_dashboard.py",
         "tests/test_research_dedup.py",
@@ -4825,7 +4974,7 @@
       "path": "tools/mallet_cli/mcp_server.py",
       "language": "python",
       "is_test": false,
-      "line_count": 520,
+      "line_count": 534,
       "classes": [],
       "functions": [
         "_dispatch_mallet_next",
@@ -4857,6 +5006,7 @@
         ".campaign",
         ".doctor",
         ".git_audit",
+        ".mcp_eval_tools",
         ".mcp_tools_compounding",
         ".next_action",
         ".research_dedup",
@@ -5051,6 +5201,7 @@
         "tests/test_orchestrator_templates.py",
         "tests/test_portfolio.py",
         "tests/test_portfolio_confidence.py",
+        "tests/test_repo_hygiene_oracles.py",
         "tests/test_report.py",
         "tests/test_report_dashboard.py"
       ]
@@ -5210,7 +5361,7 @@
       "path": "tools/mallet_cli/orchestrator.py",
       "language": "python",
       "is_test": false,
-      "line_count": 694,
+      "line_count": 695,
       "classes": [],
       "functions": [
         "_validate_slug_id",
@@ -5265,6 +5416,7 @@
         "tests/test_orchestrator_reviews.py",
         "tests/test_orchestrator_step.py",
         "tests/test_orchestrator_templates.py",
+        "tests/test_repo_hygiene_oracles.py",
         "tools/mallet_cli/cli_compounding.py",
         "tools/mallet_cli/dashboard.py",
         "tools/mallet_cli/mcp_tools_orchestrator.py",
@@ -5278,7 +5430,8 @@
         "tests/test_orchestrator_paths.py",
         "tests/test_orchestrator_reviews.py",
         "tests/test_orchestrator_step.py",
-        "tests/test_orchestrator_templates.py"
+        "tests/test_orchestrator_templates.py",
+        "tests/test_repo_hygiene_oracles.py"
       ]
     },
     "tools/mallet_cli/orchestrator_lifecycle.py": {
@@ -5317,7 +5470,8 @@
         "tests/test_orchestrator_paths.py",
         "tests/test_orchestrator_reviews.py",
         "tests/test_orchestrator_step.py",
-        "tests/test_orchestrator_templates.py"
+        "tests/test_orchestrator_templates.py",
+        "tests/test_repo_hygiene_oracles.py"
       ]
     },
     "tools/mallet_cli/orchestrator_paths.py": {
@@ -5347,7 +5501,8 @@
         "tests/test_orchestrator_paths.py",
         "tests/test_orchestrator_reviews.py",
         "tests/test_orchestrator_step.py",
-        "tests/test_orchestrator_templates.py"
+        "tests/test_orchestrator_templates.py",
+        "tests/test_repo_hygiene_oracles.py"
       ]
     },
     "tools/mallet_cli/orchestrator_reviews.py": {
@@ -5394,7 +5549,8 @@
         "tests/test_orchestrator_paths.py",
         "tests/test_orchestrator_reviews.py",
         "tests/test_orchestrator_step.py",
-        "tests/test_orchestrator_templates.py"
+        "tests/test_orchestrator_templates.py",
+        "tests/test_repo_hygiene_oracles.py"
       ]
     },
     "tools/mallet_cli/orchestrator_step.py": {
@@ -5474,7 +5630,8 @@
         "tests/test_orchestrator_paths.py",
         "tests/test_orchestrator_reviews.py",
         "tests/test_orchestrator_step.py",
-        "tests/test_orchestrator_templates.py"
+        "tests/test_orchestrator_templates.py",
+        "tests/test_repo_hygiene_oracles.py"
       ]
     },
     "tools/mallet_cli/playbooks.py": {
@@ -5543,7 +5700,8 @@
         "tests/test_orchestrator_templates.py",
         "tests/test_playbooks.py",
         "tests/test_portfolio.py",
-        "tests/test_portfolio_confidence.py"
+        "tests/test_portfolio_confidence.py",
+        "tests/test_repo_hygiene_oracles.py"
       ]
     },
     "tools/mallet_cli/portfolio.py": {
@@ -5594,6 +5752,7 @@
         "tests/test_orchestrator_templates.py",
         "tests/test_portfolio.py",
         "tests/test_portfolio_confidence.py",
+        "tests/test_repo_hygiene_oracles.py",
         "tests/test_report.py",
         "tests/test_report_dashboard.py"
       ]
@@ -6330,10 +6489,11 @@
       "path": "tools/run_tests.py",
       "language": "python",
       "is_test": false,
-      "line_count": 150,
+      "line_count": 211,
       "classes": [],
       "functions": [
         "_lpt_sort_key",
+        "_prewarm_pycache",
         "_run_one",
         "main"
       ],
@@ -6344,6 +6504,7 @@
         "os",
         "subprocess",
         "sys",
+        "tempfile",
         "time",
         "pathlib"
       ],
