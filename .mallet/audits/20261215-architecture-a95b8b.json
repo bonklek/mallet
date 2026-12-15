@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "run_id": "20261215-architecture-a95b8b",
+  "lens": "architecture",
+  "lens_version": 1,
+  "scope_type": "file",
+  "mode": "pr",
+  "snapshot": "worktree",
+  "created_at": "2026-12-15T03:25:43Z",
+  "head_commit": "a115a84159aeb37f4355f7a4cedc376c337f51cd",
+  "files": {
+    "README.md": "da2a9d40db1abc9fc730fcfb9143601e931e595d",
+    "tests/test_eval_blind.py": "dd3e16b8f8d026b6f0628e1ad7a0fa948754f572",
+    "tests/test_eval_meta.py": "47054484675f3f53d9a42b907b88eec08f9b3366",
+    "tests/test_readme_flag_parity.py": "d0fdc6361a5b08fde04441ad67e7fd752cfcf351",
+    "tools/mallet_cli/eval_blind.py": "c7166670937f69e2c637fa3d953d6f6d8ddb27e7",
+    "tools/mallet_cli/eval_cli.py": "bd2006ba5fa8d91dd85da346fbb65fc79cceae4b",
+    "tools/mallet_cli/eval_meta.py": "d7c87b4bd365cdadcef825dbf9df941ebaddc938"
+  },
+  "contract_blobs": {
+    "tools/mallet_cli/cli.py": "d01bb7326737a53151c394df3886629a32698c04",
+    "tools/mallet_cli/cli_parser.py": "3ac2ed5bb6877375ee66d910eaa0eee9c870f9b0"
+  },
+  "findings_summary": "Wave B Meta-Eval core: blinded indistinguishability pack/lint/score, Goodhart-gap detector, TPR/TNR/kappa meta-test, swap/invariance bias checks, Rogan-Gladen calibration"
+}

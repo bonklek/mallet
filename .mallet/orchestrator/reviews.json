@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repo": ".",
-  "updated_at": "2026-12-15T03:18:27Z",
+  "updated_at": "2026-12-15T03:24:19Z",
   "reviews": [
     {
       "review_id": "rev-fix-terminal-pulse-and-p-6114ad3b",
@@ -593,6 +593,66 @@
       "execution_receipt": null,
       "created_at": "2026-12-15T03:18:27Z",
       "updated_at": "2026-12-15T03:18:27Z"
+    },
+    {
+      "review_id": "rev-wave-b-eval-blind-2c3ce9fe",
+      "status": "pending",
+      "worker_id": "wave-b-eval-blind",
+      "assigned_paths": [
+        "tools/mallet_cli/eval_blind.py"
+      ],
+      "artifact_digest": "",
+      "campaign_id": "",
+      "milestone_index": null,
+      "supersedes_review_id": null,
+      "reviewer_id": null,
+      "verdict": null,
+      "notes": "",
+      "execution_scope": "",
+      "static_verdict": "",
+      "execution_receipt": null,
+      "created_at": "2026-12-15T03:24:03Z",
+      "updated_at": "2026-12-15T03:24:03Z"
+    },
+    {
+      "review_id": "rev-wave-b-eval-meta-cef596f1",
+      "status": "pending",
+      "worker_id": "wave-b-eval-meta",
+      "assigned_paths": [
+        "tools/mallet_cli/eval_meta.py"
+      ],
+      "artifact_digest": "",
+      "campaign_id": "",
+      "milestone_index": null,
+      "supersedes_review_id": null,
+      "reviewer_id": null,
+      "verdict": null,
+      "notes": "",
+      "execution_scope": "",
+      "static_verdict": "",
+      "execution_receipt": null,
+      "created_at": "2026-12-15T03:24:03Z",
+      "updated_at": "2026-12-15T03:24:03Z"
+    },
+    {
+      "review_id": "rev-wave-b-eval-cli-docs-b6ab6d32",
+      "status": "pending",
+      "worker_id": "wave-b-eval-cli-docs",
+      "assigned_paths": [
+        "tools/mallet_cli/eval_cli.py"
+      ],
+      "artifact_digest": "",
+      "campaign_id": "",
+      "milestone_index": null,
+      "supersedes_review_id": null,
+      "reviewer_id": null,
+      "verdict": null,
+      "notes": "",
+      "execution_scope": "",
+      "static_verdict": "",
+      "execution_receipt": null,
+      "created_at": "2026-12-15T03:24:19Z",
+      "updated_at": "2026-12-15T03:24:19Z"
     }
   ]
 }
