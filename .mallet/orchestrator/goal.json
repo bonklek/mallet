@@ -1,8 +1,8 @@
 {
   "version": 1,
   "repo": ".",
-  "goal_id": "goal-track-b-field-bugfixes",
-  "objective": "Fix all 5 fresh Dec 13-14 field-reported bugs: (1) --sidecar on verify-lock run preflight+postflight, (2) preserve campaign_id & milestone_index (incl. 0) in auto-enqueued reviews, (3) fix README/skill CLI flag drift + help-driven parity test, (4) add --sample-kind repeated_runs|paired_domains on verify-lock compare, (5) add --artifact-digest on roster heartbeat and supersedes_review_id + --current-only on review-queue.",
+  "goal_id": "goal-eval-wave-a-taxonomy-and-splits",
+  "objective": "Ship Wave A of the Eval & Meta-Evaluation Program (closing #79, #80, #84, #85, #86, #87): 7x7 Eval Categories & Kinds registry + coverage matrix, deterministic train/val/test splitter + leakage guard + JSON schemas, split-aware context isolation, CLI wiring, and CI demo.",
   "status": "satisfied",
   "max_cycles": 8,
   "max_stalled_cycles": 3,
@@ -12,40 +12,40 @@
   "stop_reason": "goal_satisfied",
   "success_criteria": [
     {
-      "id": "bug1-bug4-sidecar-run-and-sample-kind",
-      "description": "verify-lock run supports --sidecar preflight+postflight and verify-lock compare supports --sample-kind repeated_runs|paired_domains",
-      "check_cmd": "python3 -m unittest tests/test_verifier_and_issues.py",
+      "id": "wave-a-eval-registry-and-matrix",
+      "description": "Eval Categories x Kinds registry, schema, per-kind validation, and coverage matrix pass unit tests",
+      "check_cmd": "python3 -m unittest tests/test_eval_registry.py tests/test_schemas.py",
       "passed": true,
-      "last_checked_at": "2026-12-14T22:18:01Z",
-      "last_output": "..............\n----------------------------------------------------------------------\nRan 14 tests in 5.611s\n\nOK"
+      "last_checked_at": "2026-12-15T03:18:28Z",
+      "last_output": ".......\n----------------------------------------------------------------------\nRan 7 tests in 0.301s\n\nOK"
     },
     {
-      "id": "bug2-bug5-review-campaign-and-digest",
-      "description": "auto-enqueued reviews preserve campaign_id & milestone_index (0 and 1), heartbeat accepts --artifact-digest, and review-queue supports supersedes_review_id + --current-only",
-      "check_cmd": "python3 -m unittest tests/test_orchestrator_reviews.py tests/test_orchestrator.py tests/test_orchestrator_step.py",
+      "id": "wave-a-eval-splits-and-leakage",
+      "description": "Deterministic train/val/test splitter, overlap/near-dup leakage guard, and split schema pass unit tests",
+      "check_cmd": "python3 -m unittest tests/test_eval_splits.py",
       "passed": true,
-      "last_checked_at": "2026-12-14T22:18:01Z",
-      "last_output": "..................\n----------------------------------------------------------------------\nRan 18 tests in 5.004s\n\nOK"
+      "last_checked_at": "2026-12-15T03:18:28Z",
+      "last_output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.188s\n\nOK"
     },
     {
-      "id": "bug3-readme-flag-parity-and-docs",
-      "description": "README/skill CLI flags match live --help via test_readme_flag_parity.py and 0 prose/visual issues",
-      "check_cmd": "python3 -m unittest tests/test_readme_flag_parity.py tests/test_cli_readme_parity.py tests/test_docs_and_cli_parity.py && python3 templates/lenses/prose_audit_oracle.py README.md AGENTS.md docs/*.md docs/learnings/*.md skills/*/SKILL.md --fail-on-issues && python3 templates/lenses/readme_visual_oracle.py README.md docs/architecture.md docs/walkthrough.md docs/config-reference.md --min-visuals 1 --fail-on-issues",
+      "id": "wave-a-split-context-isolation",
+      "description": "--exclude-split test excludes held-out files from scan, graph context, and next",
+      "check_cmd": "python3 -m unittest tests/test_eval_isolation.py",
       "passed": true,
-      "last_checked_at": "2026-12-14T22:18:01Z",
-      "last_output": "README.md: sentences=71 mean_words=12.1 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\nAGENTS.md: sentences=45 mean_words=9.69 over_limit=0 hedges=0 ambiguous_modals=0 unbalanced_fences=0\ndocs/architecture.md: sentences=72 mean_words=17.42 over_limit=0 hedges=0 ambiguous_modals=0 unbal"
+      "last_checked_at": "2026-12-15T03:18:28Z",
+      "last_output": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.514s\n\nOK"
     },
     {
-      "id": "playbooks-and-strict-locks",
-      "description": "5/5 playbooks PASS (incl. <=700 LOC cap) and 3/3 strict verifier locks PASS",
-      "check_cmd": "python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo .",
+      "id": "wave-a-cli-demo-playbooks-and-locks",
+      "description": "mallet eval CLI, eval-taxonomy-demo, README parity, 5/5 playbooks (<=700 LOC), and 3/3 strict locks PASS",
+      "check_cmd": "python3 tools/mallet.py eval taxonomy --format json >/dev/null && bash examples/eval-taxonomy-demo/run_demo.sh && python3 -m unittest tests/test_cli_readme_parity.py tests/test_readme_flag_parity.py && python3 tools/mallet.py playbook verify --repo . && python3 tools/mallet.py verify-lock check-all --strict --require-lock mallet-core-invariants --require-lock mallet-compounding-invariants --require-lock mallet-orchestrator-invariants --repo .",
       "passed": true,
-      "last_checked_at": "2026-12-14T22:18:01Z",
-      "last_output": "Mallet Playbook Verify [PASS]: 5/5 passed, 0 failed\n  - [OK] bsd-mktemp-guard (rc=0, 0.0622s)\n  - [OK] cli-loc-cap-guard (rc=0, 0.0667s)\n  - [OK] home-path-leak-guard (rc=0, 0.0928s)\n  - [OK] py311-fstring-guard (rc=0, 0.7247s)\n  - [OK] readme-visual-guard (rc=0, 0.0391s)\nOK: checked 3 verifier lock"
+      "last_checked_at": "2026-12-15T03:18:28Z",
+      "last_output": "==> 1. mallet eval taxonomy (7 kinds x 7 categories)\nOK: eval taxonomy -> 7 kinds x 7 categories\n==> 2. mallet eval register uncalibrated rubric-llm-judge -> validate MUST fail\nOK: uncalibrated rubric-llm-judge rejected by eval validate (exit 1)\n==> 3. Re-register calibrated judge + deterministic-co"
     }
   ],
-  "created_at": "2026-12-14T22:16:10Z",
-  "updated_at": "2026-12-14T22:18:01Z",
+  "created_at": "2026-12-15T03:15:27Z",
+  "updated_at": "2026-12-15T03:18:28Z",
   "closed_at": null,
   "close_reason": null
 }

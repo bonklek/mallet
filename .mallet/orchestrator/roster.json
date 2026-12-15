@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repo": ".",
-  "updated_at": "2026-12-14T22:19:38Z",
+  "updated_at": "2026-12-15T03:20:05Z",
   "workers": {
     "scout-1": {
       "worker_id": "scout-1",
@@ -1497,6 +1497,111 @@
       "retire_reason": "completed",
       "registered_at": "2026-12-14T22:18:26Z",
       "updated_at": "2026-12-14T22:19:38Z"
+    },
+    "wave-a-eval-registry": {
+      "worker_id": "wave-a-eval-registry",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "tools/mallet_cli/eval_registry.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T03:17:39Z",
+      "retired_at": "2026-12-15T03:17:39Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T03:15:27Z",
+      "updated_at": "2026-12-15T03:17:39Z"
+    },
+    "wave-a-eval-splits": {
+      "worker_id": "wave-a-eval-splits",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "tools/mallet_cli/eval_splits.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T03:18:14Z",
+      "retired_at": "2026-12-15T03:18:14Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T03:15:27Z",
+      "updated_at": "2026-12-15T03:18:14Z"
+    },
+    "wave-a-eval-isolation": {
+      "worker_id": "wave-a-eval-isolation",
+      "role": "compounding-eng",
+      "objective_area": "compound",
+      "assigned_paths": [
+        "tools/mallet_cli/git_audit.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T03:18:27Z",
+      "retired_at": "2026-12-15T03:18:27Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T03:15:27Z",
+      "updated_at": "2026-12-15T03:18:27Z"
+    },
+    "wave-a-eval-cli-demo": {
+      "worker_id": "wave-a-eval-cli-demo",
+      "role": "implementer",
+      "objective_area": "explore",
+      "assigned_paths": [
+        "tools/mallet_cli/eval_cli.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T03:18:27Z",
+      "retired_at": "2026-12-15T03:18:27Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T03:15:27Z",
+      "updated_at": "2026-12-15T03:18:27Z"
+    },
+    "rev-wave-a": {
+      "worker_id": "rev-wave-a",
+      "role": "verifier-reviewer",
+      "objective_area": "verify",
+      "assigned_paths": [
+        "tools/mallet_cli/eval_registry.py"
+      ],
+      "metric_watch": "verified_wins",
+      "retirement_threshold": 3,
+      "status": "retired",
+      "cycles_without_progress": 0,
+      "progress_events": 1,
+      "retirement_recommended": false,
+      "last_metric_delta": null,
+      "last_summary": "",
+      "last_heartbeat_at": "2026-12-15T03:20:05Z",
+      "retired_at": "2026-12-15T03:20:05Z",
+      "retire_reason": "completed",
+      "registered_at": "2026-12-15T03:18:44Z",
+      "updated_at": "2026-12-15T03:20:05Z"
     }
   }
 }

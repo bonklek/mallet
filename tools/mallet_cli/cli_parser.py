@@ -226,6 +226,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Restrict routing strictly to these lenses (bypasses global campaign/autocritique routing).",
     )
+    p_next.add_argument(
+        "--exclude-split",
+        dest="exclude_split",
+        default=None,
+        help="Exclude held-out eval split paths (e.g. <split-id>:test) from next-action targets.",
+    )
     _add_forge_prs_args(p_next)
     p_next.add_argument("--max-age-days", type=int, default=90)
     _add_common_state_args(p_next)
@@ -242,6 +248,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_scan.add_argument("--history-depth", type=int, default=200, help="Max commits to inspect for Mallet-* trailers (0 skips git log walk; default: 200).")
     p_scan.add_argument("--min-lens-version", type=int, default=1, help="Re-queue files whose latest audit manifest has lens_version < N.")
     p_scan.add_argument("--flow", default=None, help="Optional partial-file flow identifier (matches whole-file or same-flow audits).")
+    p_scan.add_argument("--exclude-split", dest="exclude_split", default=None, help="Exclude held-out eval split paths (e.g. <split-id>:test).")
     _add_snapshot_arg(p_scan)
     p_scan.add_argument("--include-up-to-date", action="store_true", help="Include up_to_date_files list in JSON output.")
     _add_common_state_args(p_scan)

@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "generated_at": "2026-12-14T22:19:39Z",
+  "generated_at": "2026-12-15T03:20:05Z",
   "repo": ".",
-  "file_count": 160,
-  "edge_count": 348,
-  "total_lines": 51790,
+  "file_count": 161,
+  "edge_count": 349,
+  "total_lines": 51930,
   "nodes": {
     "examples/audit-demo/src/__init__.py": {
       "path": "examples/audit-demo/src/__init__.py",
@@ -2087,6 +2087,35 @@
       "imported_by": [],
       "related_tests": []
     },
+    "tests/test_readme_flag_parity.py": {
+      "path": "tests/test_readme_flag_parity.py",
+      "language": "python",
+      "is_test": true,
+      "line_count": 109,
+      "classes": [
+        "TestReadmeFlagParity"
+      ],
+      "functions": [
+        "_resolve_subparser",
+        "_extract_flags",
+        "_find_readme_command_lines",
+        "find_flag_drift"
+      ],
+      "raw_imports": [
+        "__future__",
+        "argparse",
+        "re",
+        "sys",
+        "unittest",
+        "pathlib",
+        "mallet_cli.cli"
+      ],
+      "imports": [
+        "tools/mallet_cli/cli.py"
+      ],
+      "imported_by": [],
+      "related_tests": []
+    },
     "tests/test_readme_visual_oracle.py": {
       "path": "tests/test_readme_visual_oracle.py",
       "language": "python",
@@ -2793,6 +2822,7 @@
         "tests/test_partial_flow_audit.py",
         "tests/test_portfolio.py",
         "tests/test_portfolio_confidence.py",
+        "tests/test_readme_flag_parity.py",
         "tests/test_repo_graph.py",
         "tests/test_schemas.py",
         "tests/test_ticket_planner.py"
@@ -2953,7 +2983,7 @@
       "path": "tools/mallet_cli/cli.py",
       "language": "python",
       "is_test": false,
-      "line_count": 393,
+      "line_count": 396,
       "classes": [],
       "functions": [
         "_emit",
@@ -2998,18 +3028,20 @@
       "imported_by": [
         "tests/test_cli_readme_parity.py",
         "tests/test_e2e_lifecycle.py",
+        "tests/test_readme_flag_parity.py",
         "tools/mallet.py"
       ],
       "related_tests": [
         "tests/test_cli_readme_parity.py",
-        "tests/test_e2e_lifecycle.py"
+        "tests/test_e2e_lifecycle.py",
+        "tests/test_readme_flag_parity.py"
       ]
     },
     "tools/mallet_cli/cli_compounding.py": {
       "path": "tools/mallet_cli/cli_compounding.py",
       "language": "python",
       "is_test": false,
-      "line_count": 688,
+      "line_count": 699,
       "classes": [],
       "functions": [
         "_emit",
@@ -3039,12 +3071,14 @@
         ".dashboard",
         ".ticket_planner",
         ".code_golf",
+        ".eval_cli",
         "inspect",
         ".episodic_memory",
         ".portfolio",
         ".orchestrator_reviews",
         ".orchestrator_templates",
-        ".orchestrator_step"
+        ".orchestrator_step",
+        ".eval_splits"
       ],
       "imports": [
         "tools/mallet_cli/ambition_policy.py",
@@ -3074,7 +3108,8 @@
       ],
       "related_tests": [
         "tests/test_cli_readme_parity.py",
-        "tests/test_e2e_lifecycle.py"
+        "tests/test_e2e_lifecycle.py",
+        "tests/test_readme_flag_parity.py"
       ]
     },
     "tools/mallet_cli/cli_ops.py": {
@@ -3114,14 +3149,15 @@
       ],
       "related_tests": [
         "tests/test_cli_readme_parity.py",
-        "tests/test_e2e_lifecycle.py"
+        "tests/test_e2e_lifecycle.py",
+        "tests/test_readme_flag_parity.py"
       ]
     },
     "tools/mallet_cli/cli_parser.py": {
       "path": "tools/mallet_cli/cli_parser.py",
       "language": "python",
       "is_test": false,
-      "line_count": 588,
+      "line_count": 595,
       "classes": [],
       "functions": [
         "_add_common_state_args",
@@ -3160,14 +3196,15 @@
       ],
       "related_tests": [
         "tests/test_cli_readme_parity.py",
-        "tests/test_e2e_lifecycle.py"
+        "tests/test_e2e_lifecycle.py",
+        "tests/test_readme_flag_parity.py"
       ]
     },
     "tools/mallet_cli/cli_parser_compounding.py": {
       "path": "tools/mallet_cli/cli_parser_compounding.py",
       "language": "python",
       "is_test": false,
-      "line_count": 667,
+      "line_count": 670,
       "classes": [],
       "functions": [
         "register_compounding_subparsers"
@@ -3178,7 +3215,8 @@
         "pathlib",
         "typing",
         ".greenfield",
-        ".code_golf"
+        ".code_golf",
+        ".eval_cli"
       ],
       "imports": [
         "tools/mallet_cli/code_golf.py",
@@ -3247,6 +3285,7 @@
       "related_tests": [
         "tests/test_cli_readme_parity.py",
         "tests/test_e2e_lifecycle.py",
+        "tests/test_readme_flag_parity.py",
         "tests/test_verifier_and_issues.py"
       ]
     },
@@ -3440,7 +3479,8 @@
         "tests/test_cli_readme_parity.py",
         "tests/test_codeowners.py",
         "tests/test_e2e_lifecycle.py",
-        "tests/test_fuzz_parsers.py"
+        "tests/test_fuzz_parsers.py",
+        "tests/test_readme_flag_parity.py"
       ]
     },
     "tools/mallet_cli/dashboard.py": {
@@ -3545,7 +3585,8 @@
         "tests/test_e2e_lifecycle.py",
         "tests/test_fuzz_parsers.py",
         "tests/test_kickoff.py",
-        "tests/test_mcp_server.py"
+        "tests/test_mcp_server.py",
+        "tests/test_readme_flag_parity.py"
       ]
     },
     "tools/mallet_cli/episodic_memory.py": {
@@ -3755,13 +3796,14 @@
       "path": "tools/mallet_cli/git_audit.py",
       "language": "python",
       "is_test": false,
-      "line_count": 563,
+      "line_count": 594,
       "classes": [],
       "functions": [
         "init_repo",
         "_normalize_flow",
         "_manifest_matches_flow",
         "collect_audit_history",
+        "_resolve_excluded_paths",
         "scan_repo",
         "record_audit",
         "collect_audit_status"
@@ -3780,7 +3822,8 @@
         ".audit_manifests",
         ".git_audit_helpers",
         ".git_snapshot",
-        ".autocritique"
+        ".autocritique",
+        ".eval_splits"
       ],
       "imports": [
         "tools/mallet_cli/audit_manifests.py",
@@ -3883,6 +3926,7 @@
         "tests/test_playbooks.py",
         "tests/test_portfolio.py",
         "tests/test_portfolio_confidence.py",
+        "tests/test_readme_flag_parity.py",
         "tests/test_redact_integration.py",
         "tests/test_repo_graph.py",
         "tests/test_report.py",
@@ -4667,7 +4711,7 @@
       "path": "tools/mallet_cli/next_action.py",
       "language": "python",
       "is_test": false,
-      "line_count": 698,
+      "line_count": 688,
       "classes": [],
       "functions": [
         "_detect_last_audit_snapshot",
@@ -4716,7 +4760,8 @@
         "tests/test_kickoff.py",
         "tests/test_mcp_server.py",
         "tests/test_next_action.py",
-        "tests/test_next_scope_and_snapshot.py"
+        "tests/test_next_scope_and_snapshot.py",
+        "tests/test_readme_flag_parity.py"
       ]
     },
     "tools/mallet_cli/next_action_helpers.py": {
@@ -5211,7 +5256,7 @@
       "path": "tools/mallet_cli/repo_graph.py",
       "language": "python",
       "is_test": false,
-      "line_count": 697,
+      "line_count": 683,
       "classes": [],
       "functions": [
         "_graph_index_path",
@@ -5317,6 +5362,7 @@
       "related_tests": [
         "tests/test_cli_readme_parity.py",
         "tests/test_e2e_lifecycle.py",
+        "tests/test_readme_flag_parity.py",
         "tests/test_report.py",
         "tests/test_report_dashboard.py"
       ]
@@ -5405,6 +5451,7 @@
         "tests/test_meta_compounding.py",
         "tests/test_next_action.py",
         "tests/test_next_scope_and_snapshot.py",
+        "tests/test_readme_flag_parity.py",
         "tests/test_redact_integration.py",
         "tests/test_report.py",
         "tests/test_report_dashboard.py",
@@ -5626,6 +5673,7 @@
         "tests/test_e2e_lifecycle.py",
         "tests/test_fuzz_parsers.py",
         "tests/test_mcp_server.py",
+        "tests/test_readme_flag_parity.py",
         "tests/test_report.py",
         "tests/test_report_dashboard.py",
         "tests/test_status.py"
