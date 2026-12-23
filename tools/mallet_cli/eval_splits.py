@@ -6,6 +6,7 @@ import glob as globlib
 import hashlib
 import json
 import re
+from collections import Counter
 from pathlib import Path
 from typing import Any, Optional
 
@@ -282,6 +283,26 @@ def _live_item_hashes(root: Path, mode: str, item: dict[str, Any]) -> tuple[str,
     return sha, norm_sha
 
 
+def _jsonl_input_drift(root: Path, items: list[dict[str, Any]], stratify_by: str) -> str | None:
+    """Compare the current JSONL row inventory to the immutable split snapshot."""
+    paths = {item.get("path") for item in items if isinstance(item.get("path"), str)}
+    if len(paths) != 1 or any(not isinstance(item.get("path"), str) for item in items):
+        return "JSONL split does not identify one dataset file."
+    try:
+        source = ensure_contained_path(root, root / next(iter(paths)))
+        mode, live = _extract_items(root, [source], stratify_by)
+    except (OSError, ValueError):
+        return "JSONL split dataset is missing or unreadable."
+
+    def inventory(rows: list[dict[str, Any]]) -> Counter[str]:
+        fields = ("key", "path", "sha256", "norm_sha256", "stratum")
+        return Counter(json.dumps({field: row.get(field) for field in fields}, sort_keys=True) for row in rows)
+
+    if mode != "jsonl" or inventory(live) != inventory(items):
+        return "JSONL dataset differs from its split manifest; choose a new split ID for changed inputs."
+    return None
+
+
 def check_eval_splits(
     repo: Path,
     split_id: str,
@@ -302,6 +323,22 @@ def check_eval_splits(
     train_items = [it for it in (splits.get("train") or []) if isinstance(it, dict)]
     val_items = [it for it in (splits.get("val") or []) if isinstance(it, dict)]
     test_items = [it for it in (splits.get("test") or []) if isinstance(it, dict)]
+
+    if mode == "jsonl":
+        input_drift = _jsonl_input_drift(root, train_items + val_items + test_items, str(doc.get("stratify_by") or ""))
+        if input_drift:
+            # Stored row hashes no longer describe live input. Do not report
+            # them as a clean holdout or create a new test-lock baseline.
+            return {
+                "ok": False,
+                "split_id": clean_id,
+                "counts": {"train": len(train_items), "val": len(val_items), "test": len(test_items)},
+                "exact_overlaps": [],
+                "near_duplicate_leaks": [],
+                "input_drift": input_drift,
+                "test_lock_ok": None,
+                "test_lock_id": doc.get("test_lock_id"),
+            }
 
     dev_items = [("train", it) for it in train_items] + [("val", it) for it in val_items]
 
@@ -389,6 +426,7 @@ def check_eval_splits(
         "counts": {"train": len(train_items), "val": len(val_items), "test": len(test_items)},
         "exact_overlaps": exact_overlaps,
         "near_duplicate_leaks": near_duplicate_leaks,
+        "input_drift": None,
         "test_lock_ok": test_lock_ok,
         "test_lock_id": test_lock_id,
     }

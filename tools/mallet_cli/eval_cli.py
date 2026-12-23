@@ -204,6 +204,7 @@ def _render_check_splits_text(data: dict[str, Any]) -> str:
         f"exact_overlaps={len(data.get('exact_overlaps') or [])}, "
         f"near_dupes={len(data.get('near_duplicate_leaks') or [])}, "
         f"test_lock_ok={data.get('test_lock_ok')}"
+        + (f" | input_drift={data['input_drift']}" if data.get("input_drift") else "")
     )
 
 
