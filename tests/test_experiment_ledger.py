@@ -568,6 +568,91 @@ class TestExperimentLedger(unittest.TestCase):
         self.assertEqual(sorted(it["score"] for it in ledger["iterations"]), scores)
         self.assertEqual(list((self.repo / ".mallet").rglob("*.lock")), [])
 
+    def test_failed_gates_and_closest_rejected_separate_from_incumbent(self) -> None:
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+
+        from mallet_cli.experiment_ledger import (
+            init_experiment,
+            record_experiment,
+            summarize_experiment,
+        )
+
+        init_experiment("gate-sep", metric="val_shortfall", direction="minimize", repo=self.repo)
+
+        # Control: non-empty failed_gates cannot promote a candidate via status="keep"
+        with self.assertRaises(ValueError):
+            record_experiment(
+                "gate-sep",
+                score=0.0,
+                status="keep",
+                commit_sha="bad00000",
+                failed_gates=["test_accuracy"],
+                repo=self.repo,
+            )
+
+        # Control: invalid failed_gates types/entries are rejected
+        with self.assertRaises(ValueError):
+            record_experiment("gate-sep", score=0.0, status="revert", failed_gates="test_accuracy", repo=self.repo)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            record_experiment("gate-sep", score=0.0, status="revert", failed_gates=["   "], repo=self.repo)
+
+        # Four-row synthetic parser case: all tie at validation shortfall 0, only Streaming qualifies
+        record_experiment(
+            "gate-sep",
+            score=0.0,
+            status="revert",
+            commit_sha="fast1111",
+            hypothesis="Fast parser",
+            failed_gates=["test_accuracy"],
+            repo=self.repo,
+        )
+        record_experiment(
+            "gate-sep",
+            score=0.0,
+            status="revert",
+            commit_sha="comp2222",
+            hypothesis="Compact parser",
+            failed_gates=["format", "format"],
+            repo=self.repo,
+        )
+        record_experiment(
+            "gate-sep",
+            score=0.0,
+            status="revert",
+            commit_sha="cach3333",
+            hypothesis="Cached parser",
+            failed_gates=["package_size_lt_64kib"],
+            repo=self.repo,
+        )
+
+        before_keep = summarize_experiment("gate-sep", repo=self.repo)
+        self.assertIsNone(before_keep["best_score"])
+        self.assertIsNone(before_keep["last_verified_incumbent"])
+        self.assertIsNotNone(before_keep["closest_rejected_candidate"])
+        self.assertEqual(before_keep["closest_rejected_candidate"]["commit"], "fast1111")
+        self.assertEqual(before_keep["closest_rejected_candidate"]["failed_gates"], ["test_accuracy"])
+        self.assertIn("Closest rejected candidate", before_keep["markdown"])
+        self.assertIn("`test_accuracy`", before_keep["markdown"])
+
+        # Promote only the qualifying candidate after all gates pass
+        record_experiment(
+            "gate-sep",
+            score=0.0,
+            status="keep",
+            commit_sha="strm4444",
+            hypothesis="Streaming parser",
+            failed_gates=[],
+            repo=self.repo,
+        )
+        after_keep = summarize_experiment("gate-sep", repo=self.repo)
+        self.assertEqual(after_keep["best_score"], 0.0)
+        self.assertEqual(after_keep["last_verified_incumbent"]["commit"], "strm4444")
+        self.assertEqual(after_keep["last_verified_incumbent"]["hypothesis"], "Streaming parser")
+        self.assertEqual(after_keep["closest_rejected_candidate"]["commit"], "fast1111")
+        self.assertEqual(after_keep["closest_rejected_candidate"]["failed_gates"], ["test_accuracy"])
+
 
 if __name__ == "__main__":
     unittest.main()
