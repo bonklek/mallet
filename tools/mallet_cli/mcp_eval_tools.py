@@ -12,6 +12,7 @@ from .mcp_tools_orchestrator import (
     _opt_int,
     _opt_path,
     _opt_str,
+    _opt_str_list,
     _req_str,
 )
 
@@ -46,6 +47,27 @@ EVAL_PLAN_TOOLS: list[dict[str, Any]] = [
                     "type": "boolean",
                     "description": "Create or verify the SHA-256 test split verifier lock (default: false).",
                 },
+            },
+        },
+    },
+    {
+        "name": "mallet_eval_run",
+        "description": "Execute shell commands of explicitly named, trusted registered eval suites. Return per-suite outcomes; optionally record results.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["suite_ids"],
+            "properties": {
+                "repo": _REPO_PROP,
+                "state_dir": _STATE_DIR_PROP,
+                "suite_ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {"type": "string", "minLength": 1},
+                    "description": "Explicit registered suite IDs to execute. Review their commands first.",
+                },
+                "timeout_sec": {"type": "integer", "minimum": 1, "description": "Timeout per suite in seconds (default: 120)."},
+                "record": {"type": "boolean", "description": "Append outcomes to the private eval run log (default: false)."},
             },
         },
     },
@@ -109,6 +131,21 @@ def _dispatch_mallet_eval_check_splits(args: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def _dispatch_mallet_eval_run(args: dict[str, Any]) -> dict[str, Any]:
+    from .eval_runner import run_eval_suites
+
+    suite_ids = _opt_str_list(args, "suite_ids")
+    if not suite_ids or any(not suite_id.strip() for suite_id in suite_ids):
+        raise ValueError("Parameter 'suite_ids' must contain explicitly selected non-empty suite IDs.")
+    return run_eval_suites(
+        repo_root=_opt_path(args, "repo") or Path("."),
+        state_dir=_opt_path(args, "state_dir"),
+        suite_ids=suite_ids,
+        timeout_sec=_opt_int(args, "timeout_sec") or 120,
+        record=_opt_bool(args, "record", False),
+    )
+
+
 def _dispatch_mallet_plan_detect(args: dict[str, Any]) -> dict[str, Any]:
     from .git_audit import load_config, resolve_repo_root
     from .trackers import detect_repo_trackers
@@ -134,6 +171,7 @@ def _dispatch_mallet_golf_score(args: dict[str, Any]) -> dict[str, Any]:
 EVAL_PLAN_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "mallet_eval_matrix": _dispatch_mallet_eval_matrix,
     "mallet_eval_check_splits": _dispatch_mallet_eval_check_splits,
+    "mallet_eval_run": _dispatch_mallet_eval_run,
     "mallet_plan_detect": _dispatch_mallet_plan_detect,
     "mallet_golf_score": _dispatch_mallet_golf_score,
 }
