@@ -288,7 +288,7 @@ def check_eval_splits(
     lock_test: bool = False,
     state_dir: Optional[Path] = None,
 ) -> dict[str, Any]:
-    """Verify zero exact/path/near-duplicate leakage into test split; optionally lock test split."""
+    """Check leakage and existing test locks; optionally create the initial test lock."""
     clean_id = validate_run_id(split_id)
     root = resolve_repo_root(Path(repo), require_git=False)
     resolved_state = resolve_state_dir(root, state_dir)
@@ -337,9 +337,13 @@ def check_eval_splits(
 
     test_lock_ok: Optional[bool] = None
     test_lock_id: Optional[str] = doc.get("test_lock_id")
-    if lock_test:
-        lock_id = f"eval-split-{clean_id}-test"
-        lock_path = resolved_state / "locks" / f"{lock_id}.lock.json"
+    lock_id = f"eval-split-{clean_id}-test"
+    lock_path = resolved_state / "locks" / f"{lock_id}.lock.json"
+    # A previously sealed holdout must not become an unlocked pass or be
+    # silently re-baselined when its expected lock is missing.
+    if test_lock_id is not None and (test_lock_id != lock_id or not lock_path.is_file()):
+        test_lock_ok = False
+    elif lock_test or lock_path.is_file():
         lock_files: list[str] = []
         sidecars: dict[str, Path] = {}
         try:

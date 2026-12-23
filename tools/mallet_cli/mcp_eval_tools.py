@@ -30,7 +30,7 @@ EVAL_PLAN_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "mallet_eval_check_splits",
-        "description": "Verify zero exact/near-duplicate leakage across train/val/test eval splits and optional test lock.",
+        "description": "Verify zero exact/near-duplicate leakage across train/val/test eval splits and any existing test lock.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -44,7 +44,7 @@ EVAL_PLAN_TOOLS: list[dict[str, Any]] = [
                 },
                 "lock_test": {
                     "type": "boolean",
-                    "description": "Create or verify the SHA-256 test split verifier lock (default: false).",
+                    "description": "Create the initial SHA-256 test split verifier lock (default: false); existing locks are always checked.",
                 },
             },
         },

@@ -64,9 +64,9 @@ def register_eval_subparser(subparsers: Any, add_common_state_args: Any = None) 
     p_spl.add_argument("--stratify-by", default="", help="Optional JSONL field name to stratify splits by.")
     _add_state_args(p_spl, add_common_state_args)
 
-    p_chk = esub.add_parser("check-splits", help="Verify zero train/val/test leakage and optional test-split lock.")
+    p_chk = esub.add_parser("check-splits", help="Verify train/val/test leakage and any existing test-split lock.")
     p_chk.add_argument("--split-id", required=True, help="Split identifier to verify.")
-    p_chk.add_argument("--lock-test", action="store_true", default=False, help="Create or verify a verifier lock on the split.")
+    p_chk.add_argument("--lock-test", action="store_true", default=False, help="Create the initial test-split lock; existing locks are always checked.")
     _add_state_args(p_chk, add_common_state_args)
 
     p_bp = esub.add_parser("blind-pack", help="Create a blinded A/B review pack with a sealed external answer key.")
