@@ -60,6 +60,23 @@ def _validate_positive_int(value: Any, label: str) -> int:
     return value
 
 
+def _validate_failed_gates(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, (list, tuple)):
+        raise ValueError(f"failed_gates must be a list or tuple of non-empty strings, got {type(value).__name__}")
+    seen: set[str] = set()
+    cleaned: list[str] = []
+    for item in value:
+        if not isinstance(item, str) or not item.strip():
+            raise ValueError(f"failed_gates entries must be non-empty strings, got {item!r}")
+        gate = item.strip()
+        if gate not in seen:
+            seen.add(gate)
+            cleaned.append(gate)
+    return cleaned
+
+
 def _write_ledger(path: Path, ledger: dict[str, Any]) -> None:
     # Enforce strict RFC 8259 JSON (reject NaN / Infinity before writing)
     json.dumps(ledger, allow_nan=False)
@@ -226,6 +243,7 @@ def record_experiment(
     parent_iteration: int | None = None,
     hypothesis: str | None = None,
     notes: str | None = None,
+    failed_gates: list[str] | tuple[str, ...] | None = None,
     repo: Path | None = None,
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
@@ -234,6 +252,12 @@ def record_experiment(
     score = _validate_finite_score(score, label="score")
     if parent_iteration is not None:
         _validate_positive_int(parent_iteration, "parent_iteration")
+    clean_failed_gates = _validate_failed_gates(failed_gates)
+    if status == "keep" and clean_failed_gates:
+        raise ValueError(
+            "Cannot record status='keep' with non-empty failed_gates; "
+            "use status='revert' or 'crash' so the verified incumbent is preserved."
+        )
 
     clean_id = validate_run_id(run_id)
     root = resolve_repo_root(repo, require_git=False)
@@ -327,6 +351,8 @@ def record_experiment(
             "improved": improved_global,
             "improved_island": improved_island,
         }
+        if clean_failed_gates:
+            record["failed_gates"] = clean_failed_gates
         ledger.setdefault("iterations", []).append(record)
         ledger["updated_at"] = now
         _write_ledger(path, ledger)
@@ -470,6 +496,56 @@ def list_experiments(
     return summaries
 
 
+def _last_verified_incumbent(ledger: dict[str, Any]) -> dict[str, Any] | None:
+    best_iter = ledger.get("best_iteration")
+    if best_iter is None:
+        return None
+    for it in ledger.get("iterations", []):
+        if it.get("iteration") == best_iter:
+            return {
+                "iteration": it.get("iteration"),
+                "island": it.get("island"),
+                "score": it.get("score"),
+                "commit": it.get("commit"),
+                "hypothesis": it.get("hypothesis"),
+            }
+    return {
+        "iteration": best_iter,
+        "island": None,
+        "score": ledger.get("best_score"),
+        "commit": ledger.get("best_commit"),
+        "hypothesis": None,
+    }
+
+
+def _closest_rejected_candidate(
+    iterations: list[dict[str, Any]], direction: str
+) -> dict[str, Any] | None:
+    rejected = [
+        it for it in iterations
+        if it.get("status") == "revert" or bool(it.get("failed_gates"))
+    ]
+    if not rejected:
+        return None
+
+    def _rank(it: dict[str, Any]) -> tuple[float, int, int]:
+        raw_score = float(it.get("score", 0.0))
+        oriented = -raw_score if direction == "maximize" else raw_score
+        gates = it.get("failed_gates") or []
+        return (oriented, len(gates), int(it.get("iteration", 0)))
+
+    best_rej = min(rejected, key=_rank)
+    return {
+        "iteration": best_rej.get("iteration"),
+        "island": best_rej.get("island"),
+        "score": best_rej.get("score"),
+        "commit": best_rej.get("commit"),
+        "hypothesis": best_rej.get("hypothesis"),
+        "status": best_rej.get("status"),
+        "failed_gates": list(best_rej.get("failed_gates") or []),
+    }
+
+
 def summarize_experiment(
     run_id: str,
     repo: Path | None = None,
@@ -525,6 +601,8 @@ def summarize_experiment(
     best_score = ledger.get("best_score")
     best_commit = ledger.get("best_commit")
     best_commit_short = str(best_commit)[:8] if best_commit else "-"
+    last_verified_incumbent = _last_verified_incumbent(ledger)
+    closest_rejected_candidate = _closest_rejected_candidate(iterations, direction)
 
     md_lines = [
         f"### Mallet Experiment Summary: `{ledger['run_id']}`",
@@ -552,6 +630,21 @@ def summarize_experiment(
             f"| `{row['island']}` | {row['iterations_count']} | {sc_str} | {c_short} | {plat_str} | `{row['recommended_escalation']}` |"
         )
 
+    if closest_rejected_candidate is not None:
+        rej_short = (
+            f"`{str(closest_rejected_candidate['commit'])[:8]}`"
+            if closest_rejected_candidate.get("commit")
+            else "-"
+        )
+        gates_list = closest_rejected_candidate.get("failed_gates") or []
+        gates_str = ", ".join(f"`{g}`" for g in gates_list) if gates_list else "none recorded"
+        md_lines.append("")
+        md_lines.append(
+            f"- **Closest rejected candidate:** Iter #{closest_rejected_candidate['iteration']}"
+            f" (`{closest_rejected_candidate['island']}`, {rej_short})"
+            f" score `{closest_rejected_candidate['score']}` — failed gates: {gates_str}"
+        )
+
     if winning_iterations:
         md_lines.extend(["", "#### Winning Progression", ""])
         for w in winning_iterations:
@@ -577,6 +670,8 @@ def summarize_experiment(
         "best_score": best_score,
         "best_commit": best_commit,
         "best_iteration": ledger.get("best_iteration"),
+        "last_verified_incumbent": last_verified_incumbent,
+        "closest_rejected_candidate": closest_rejected_candidate,
         "plateau_triggered": bool(ledger.get("plateau_triggered", False)),
         "recommended_escalation": str(ledger.get("recommended_escalation", "continue")),
         "stalled_islands": ledger.get("stalled_islands", []),

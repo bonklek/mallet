@@ -188,6 +188,13 @@
           },
           "improved_island": {
             "type": "boolean"
+          },
+          "failed_gates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         }
       }
