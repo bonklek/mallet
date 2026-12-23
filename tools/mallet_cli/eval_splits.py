@@ -392,3 +392,133 @@ def check_eval_splits(
         "test_lock_ok": test_lock_ok,
         "test_lock_id": test_lock_id,
     }
+
+
+def _split_evaluations_path(resolved_state: Path, split_id: str) -> Path:
+    clean_id = validate_run_id(split_id)
+    base = _splits_dir(resolved_state)
+    return ensure_contained_path(base, base / f"{clean_id}.evaluations.json")
+
+
+def _summarize_split_events(
+    clean_id: str, split_name: str, events: list[dict[str, Any]]
+) -> dict[str, Any]:
+    scoped = [ev for ev in events if ev.get("split_name") == split_name]
+    distinct: list[str] = []
+    seen: set[str] = set()
+    replays_count = 0
+    branches: list[str] = []
+    seen_branches: set[str] = set()
+    for ev in scoped:
+        digest = str(ev.get("candidate_digest", ""))
+        if digest in seen:
+            replays_count += 1
+        elif digest:
+            seen.add(digest)
+            distinct.append(digest)
+        br = ev.get("branch")
+        if isinstance(br, str) and br and br not in seen_branches:
+            seen_branches.add(br)
+            branches.append(br)
+
+    reuse_warning = split_name == "test" and len(distinct) > 1
+    warning_message = (
+        f"Test split '{clean_id}' was evaluated against {len(distinct)} distinct candidates "
+        f"({replays_count} replay(s)); treat subsequent results as exploratory."
+        if reuse_warning
+        else None
+    )
+    return {
+        "ok": True,
+        "split_id": clean_id,
+        "split_name": split_name,
+        "distinct_candidates_count": len(distinct),
+        "distinct_candidates": distinct,
+        "replays_count": replays_count,
+        "total_evaluations": len(scoped),
+        "branches": branches,
+        "reuse_warning": reuse_warning,
+        "warning_message": warning_message,
+    }
+
+
+def record_split_evaluation(
+    repo: Path,
+    split_id: str,
+    candidate_digest: str,
+    split_name: str = "test",
+    branch: Optional[str] = None,
+    state_dir: Optional[Path] = None,
+) -> dict[str, Any]:
+    """Persistently record a candidate digest evaluation against a split across restarts/branches."""
+    if split_name not in VALID_SPLIT_NAMES:
+        raise ValueError(f"split_name must be one of {VALID_SPLIT_NAMES}, got {split_name!r}")
+    if not isinstance(candidate_digest, str) or not candidate_digest.strip():
+        raise ValueError("candidate_digest must be a non-empty string.")
+    clean_digest = candidate_digest.strip()
+    clean_branch = branch.strip() if isinstance(branch, str) and branch.strip() else None
+
+    clean_id = validate_run_id(split_id)
+    root = resolve_repo_root(Path(repo), require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    manifest_path = _split_manifest_path(resolved_state, clean_id)
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"Eval split manifest not found: {clean_id}")
+
+    evals_path = _split_evaluations_path(resolved_state, clean_id)
+    with state_lock(resolved_state, "eval-splits"):
+        if evals_path.is_file():
+            doc = json.loads(evals_path.read_text(encoding="utf-8"))
+            events = list(doc.get("events") or [])
+        else:
+            doc = {"version": 1, "split_id": clean_id, "events": []}
+            events = []
+
+        prior_digests = {
+            str(ev.get("candidate_digest", ""))
+            for ev in events
+            if ev.get("split_name") == split_name
+        }
+        is_replay = clean_digest in prior_digests
+        events.append(
+            {
+                "candidate_digest": clean_digest,
+                "split_name": split_name,
+                "branch": clean_branch,
+                "is_replay": is_replay,
+                "recorded_at": utc_now_iso(),
+            }
+        )
+        doc["events"] = events
+        doc["updated_at"] = utc_now_iso()
+        atomic_write_json(evals_path, doc)
+
+    summary = _summarize_split_events(clean_id, split_name, events)
+    return {
+        **summary,
+        "candidate_digest": clean_digest,
+        "is_replay": is_replay,
+    }
+
+
+def get_split_reuse_report(
+    repo: Path,
+    split_id: str,
+    split_name: str = "test",
+    state_dir: Optional[Path] = None,
+) -> dict[str, Any]:
+    """Report distinct candidates, replays, branches, and reuse warning for a split."""
+    if split_name not in VALID_SPLIT_NAMES:
+        raise ValueError(f"split_name must be one of {VALID_SPLIT_NAMES}, got {split_name!r}")
+    clean_id = validate_run_id(split_id)
+    root = resolve_repo_root(Path(repo), require_git=False)
+    resolved_state = resolve_state_dir(root, state_dir)
+    manifest_path = _split_manifest_path(resolved_state, clean_id)
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"Eval split manifest not found: {clean_id}")
+
+    evals_path = _split_evaluations_path(resolved_state, clean_id)
+    if not evals_path.is_file():
+        return _summarize_split_events(clean_id, split_name, [])
+    doc = json.loads(evals_path.read_text(encoding="utf-8"))
+    return _summarize_split_events(clean_id, split_name, list(doc.get("events") or []))
