@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import time
 from pathlib import Path
@@ -26,6 +27,30 @@ def _sanitize_output(raw: str | bytes | None, root: Path) -> str:
     if len(cleaned) > _TAIL_CHARS:
         return cleaned[-_TAIL_CHARS:]
     return cleaned
+
+
+def _run_eval_command(
+    cmd: str, *, timeout: int, capture_output: bool, **kwargs: Any
+) -> subprocess.CompletedProcess:
+    """Terminate the shell's POSIX process group when an eval times out."""
+    if os.name != "posix":
+        return subprocess.run(cmd, capture_output=capture_output, timeout=timeout, **kwargs)
+    stream = subprocess.PIPE if capture_output else None
+    with subprocess.Popen(
+        cmd, stdout=stream, stderr=stream, start_new_session=True, **kwargs
+    ) as proc:
+        try:
+            stdout, stderr = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            # Killing only the shell leaves its children able to mutate artifacts
+            # after the suite has already been reported as timed out.
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait()
+            raise
+        return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
 
 
 def _append_run_record(resolved_state: Path, payload: dict[str, Any]) -> None:
@@ -103,7 +128,7 @@ def run_eval_suites(
             stderr_tail = "Suite has no executable command configured."
         else:
             try:
-                proc = subprocess.run(
+                proc = _run_eval_command(
                     cmd,
                     shell=True,
                     cwd=str(root),
