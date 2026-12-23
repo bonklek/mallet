@@ -10,9 +10,23 @@ from pathlib import Path
 from typing import Any, Optional
 
 from .eval_registry import EVAL_CATEGORIES, EVAL_KINDS, list_eval_suites
+from .git_audit import ensure_contained_path, validate_run_id
+from .verifier_lock_check import check_lock
 from .git_audit import resolve_repo_root, resolve_state_dir, state_lock, utc_now_iso
 
 _TAIL_CHARS = 400
+
+
+def _suite_lock_snapshot(root: Path, state: Path, lock_id: str) -> bytes:
+    """Check the referenced lock using the existing verifier implementation."""
+    lock_dir = state / "locks"
+    lock_path = ensure_contained_path(lock_dir, lock_dir / f"{validate_run_id(lock_id)}.lock.json")
+    snapshot = lock_path.read_bytes()
+    if not check_lock(lock_path, repo=root)["ok"]:
+        raise ValueError("verifier lock check failed")
+    if lock_path.read_bytes() != snapshot:
+        raise ValueError("verifier lock changed during check")
+    return snapshot
 
 
 def _sanitize_output(raw: str | bytes | None, root: Path) -> str:
@@ -96,7 +110,20 @@ def run_eval_suites(
         cmd = str(suite.get("command") or suite.get("cmd") or "").strip()
         s_start = time.monotonic()
         timed_out = False
-        if not cmd:
+        lock_id = str(suite.get("lock_id") or "").strip()
+        lock_snapshot = None
+        lock_failed = False
+        if lock_id:
+            try:
+                lock_snapshot = _suite_lock_snapshot(root, resolved_state, lock_id)
+            except Exception:
+                lock_failed = True
+        if lock_failed:
+            rc = 2
+            ok = False
+            stdout_tail = ""
+            stderr_tail = "Verifier lock failed before execution; suite was not run."
+        elif not cmd:
             rc = 2
             ok = False
             stdout_tail = ""
@@ -121,6 +148,18 @@ def run_eval_suites(
                 ok = False
                 stdout_tail = _sanitize_output(exc.stdout, root)
                 stderr_tail = _sanitize_output(exc.stderr, root) or f"Timed out after {timeout_sec}s"
+
+        if lock_snapshot is not None and cmd:
+            try:
+                if _suite_lock_snapshot(root, resolved_state, lock_id) != lock_snapshot:
+                    raise ValueError("verifier lock changed during execution")
+            except Exception:
+                ok = False
+                if rc == 0:
+                    rc = 2
+                stderr_tail = _sanitize_output(
+                    stderr_tail + "\nVerifier lock failed after execution; suite result is invalid.", root
+                )
 
         dur = round(time.monotonic() - s_start, 4)
         if ok:
