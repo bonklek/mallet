@@ -237,6 +237,8 @@ python3 <mallet>/tools/mallet.py eval run [--suite ID...] [--all] [--category CA
 python3 <mallet>/tools/mallet.py eval matrix [--repo PATH] [--state-dir PATH] [--format text|json|markdown]
 python3 <mallet>/tools/mallet.py eval split --split-id ID --inputs PATTERN... [--seed 42] [--ratios 60,20,20] [--stratify-by FIELD] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py eval check-splits --split-id ID [--lock-test] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py eval record-split-evaluation --split-id ID --candidate-digest DIGEST [--split-name train|val|test] [--branch NAME] [--repo PATH] [--state-dir PATH] [--format text|json]
+python3 <mallet>/tools/mallet.py eval split-reuse-report --split-id ID [--split-name train|val|test] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py eval blind-pack --gold PATH --candidates PATH --output DIR [--seed 42] [--pack-id ID] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py eval blind-lint --pack DIR [--forbidden-term TERM...] [--format text|json]
 python3 <mallet>/tools/mallet.py eval blind-score --pack-id ID --guesses FILE [--alpha 0.05] [--pack DIR] [--repo PATH] [--state-dir PATH] [--format text|json]

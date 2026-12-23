@@ -134,6 +134,18 @@ def register_eval_subparser(subparsers: Any, add_common_state_args: Any = None) 
     p_run.add_argument("--record", action="store_true", default=False, help="Append redacted run record to <state-dir>/evals/runs.jsonl.")
     _add_state_args(p_run, add_common_state_args)
 
+    p_rec = esub.add_parser("record-split-evaluation", help="Record a completed split evaluation by candidate digest.")
+    p_rec.add_argument("--split-id", required=True, help="Registered split identifier.")
+    p_rec.add_argument("--candidate-digest", required=True, help="Stable digest of the evaluated candidate content.")
+    p_rec.add_argument("--split-name", choices=("train", "val", "test"), default="test")
+    p_rec.add_argument("--branch", default=None, help="Optional branch label.")
+    _add_state_args(p_rec, add_common_state_args)
+
+    p_rep = esub.add_parser("split-reuse-report", help="Report candidate and replay counts for a registered split.")
+    p_rep.add_argument("--split-id", required=True, help="Registered split identifier.")
+    p_rep.add_argument("--split-name", choices=("train", "val", "test"), default="test")
+    _add_state_args(p_rep, add_common_state_args)
+
 
 def _parse_ratios(raw: str) -> tuple[int, int, int]:
     parts = [p.strip() for p in str(raw).split(",") if p.strip()]
@@ -390,5 +402,29 @@ def handle_eval_command(args: Any, repo: Optional[Path] = None, state_dir: Optio
         )
         print(json.dumps(res, indent=2) if fmt == "json" else render_eval_run_text(res))
         return 0 if res.get("passed") else 1
+
+    if args.eval_cmd in ("record-split-evaluation", "split-reuse-report"):
+        from .eval_splits import get_split_reuse_report, record_split_evaluation
+
+        if args.eval_cmd == "record-split-evaluation":
+            res = record_split_evaluation(
+                use_repo, split_id=args.split_id, candidate_digest=args.candidate_digest,
+                split_name=args.split_name, branch=args.branch, state_dir=use_state,
+            )
+        else:
+            res = get_split_reuse_report(
+                use_repo, split_id=args.split_id, split_name=args.split_name, state_dir=use_state,
+            )
+        if fmt == "json":
+            print(json.dumps(res, indent=2))
+        else:
+            print(
+                f"Mallet Split Reuse: {res['split_id']}/{res['split_name']} | "
+                f"evaluations={res['total_evaluations']}, "
+                f"distinct_candidates={res['distinct_candidates_count']}, replays={res['replays_count']}"
+            )
+            if res["reuse_warning"]:
+                print(f"WARNING: {res['warning_message']}")
+        return 0
 
     raise ValueError(f"Unsupported eval subcommand: {args.eval_cmd!r}")
