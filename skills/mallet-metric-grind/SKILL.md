@@ -82,7 +82,7 @@ Follow the strict **commit-on-win / reset-on-loss** loop with fresh context per 
        --hypothesis "<concise hypothesis>" \
        --repo <target>
      ```
-   - **Loss, Noise, or Crash**: Immediately `git checkout -- .` / `git reset --hard` to clean state and record `--status revert` (or `crash`) in `mallet experiment record`. Log the failed idea in `.mallet/research/` (`dead_ends[]`) with the commit/attempt summary and failure reason.
+   - **Loss, Noise, or Crash**: Immediately `git checkout -- .` / `git reset --hard` to clean state and record `--status revert` (or `crash`) in `mallet experiment record`. Add one `--failed-gate <constraint-name>` for each observed failed constraint, even when the primary score improved; never invent a gate failure. Log the failed idea in `.mallet/research/` (`dead_ends[]`) with the commit/attempt summary and failure reason.
 6. **3-Tier Plateau Escalation** (driven deterministically by `mallet experiment status --run-id <run-id>` when `plateau_triggered: true`):
    - **Tier 1 (`tier1_prior_art`)**: Run [`mallet-prior-art`](../mallet-prior-art/SKILL.md) to discover fundamentally new algorithms or representations.
    - **Tier 2 (`tier2_island_branch`)**: Fork an isolated island branch (MAP-Elites / OpenEvolve style) and pass `--island <branch-name>` + `--parent-iteration <N>` to `mallet experiment record` to track independent island lineage. Compare competing islands directly with:

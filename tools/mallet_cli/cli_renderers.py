@@ -439,6 +439,7 @@ def _render_experiment_record_text(data: dict[str, Any]) -> str:
         f"Recorded iteration #{it['iteration']} (island={it['island']}, score={it['score']}, status={it['status']}): "
         f"best={data['best_score']}, streak={data['consecutive_non_improving']}, "
         f"escalation={data['recommended_escalation']}"
+        + (f"; failed gates: {', '.join(it['failed_gates'])}" if it.get("failed_gates") else "")
     )
 
 
