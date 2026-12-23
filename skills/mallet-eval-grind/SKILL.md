@@ -77,14 +77,18 @@ Run **one bounded hypothesis per fresh-context iteration**:
 2. **Error-analysis-driven mutation:** Inspect failing dev-split trajectories (never peek at or hardcode answers from held-out test cases!) and make one focused edit inside `--allow-mutable`.
 3. **Execute locked verifier atomically (pre-check + run + post-check):**
    Before evaluating on the test split, inspect its reuse history:
-   `python3 <mallet>/tools/mallet.py eval split-reuse-report --split-id <run-id> --repo . --format json`.
+   ```bash
+   python3 <mallet>/tools/mallet.py eval split-reuse-report --split-id <run-id> --repo . --format json
+   ```
    Reserve test cases for final verification; tune against dev/validation instead.
    ```bash
    python3 <mallet>/tools/mallet.py verify-lock run .mallet/locks/<run-id>.lock.json --repo .
    ```
-   After each actual split evaluation, record it once using a stable content digest of
-   the evaluated candidate (not its branch name):
-   `python3 <mallet>/tools/mallet.py eval record-split-evaluation --split-id <run-id> --candidate-digest <digest> --split-name <train|val|test> --repo . --format json`.
+   Record each actual split evaluation once. Use a stable content digest of the
+   evaluated candidate, not its branch name:
+   ```bash
+   python3 <mallet>/tools/mallet.py eval record-split-evaluation --split-id <run-id> --candidate-digest <digest> --split-name <train|val|test> --repo . --format json
+   ```
    If the result reports `reuse_warning`, treat repeated test-set comparisons as exploratory,
    not independent held-out evidence. Recording is bookkeeping, not a verification result.
 4. **Statistical & Pareto decision:**
