@@ -9,6 +9,12 @@ from typing import Any
 
 from . import MALLET_VERSION
 from .ambition_policy import resolve_ambition_policy
+from .experiment_gates import (
+    closest_rejected_candidate as _closest_rejected_candidate,
+    format_closest_rejected_line,
+    last_verified_incumbent as _last_verified_incumbent,
+    validate_failed_gates as _validate_failed_gates,
+)
 from .git_audit import (
     _display_path,
     atomic_write_json,
@@ -59,22 +65,6 @@ def _validate_positive_int(value: Any, label: str) -> int:
         raise ValueError(f"{label} must be an integer >= 1, got {value!r}")
     return value
 
-
-def _validate_failed_gates(value: Any) -> list[str]:
-    if value is None:
-        return []
-    if not isinstance(value, (list, tuple)):
-        raise ValueError(f"failed_gates must be a list or tuple of non-empty strings, got {type(value).__name__}")
-    seen: set[str] = set()
-    cleaned: list[str] = []
-    for item in value:
-        if not isinstance(item, str) or not item.strip():
-            raise ValueError(f"failed_gates entries must be non-empty strings, got {item!r}")
-        gate = item.strip()
-        if gate not in seen:
-            seen.add(gate)
-            cleaned.append(gate)
-    return cleaned
 
 
 def _write_ledger(path: Path, ledger: dict[str, Any]) -> None:
@@ -496,56 +486,6 @@ def list_experiments(
     return summaries
 
 
-def _last_verified_incumbent(ledger: dict[str, Any]) -> dict[str, Any] | None:
-    best_iter = ledger.get("best_iteration")
-    if best_iter is None:
-        return None
-    for it in ledger.get("iterations", []):
-        if it.get("iteration") == best_iter:
-            return {
-                "iteration": it.get("iteration"),
-                "island": it.get("island"),
-                "score": it.get("score"),
-                "commit": it.get("commit"),
-                "hypothesis": it.get("hypothesis"),
-            }
-    return {
-        "iteration": best_iter,
-        "island": None,
-        "score": ledger.get("best_score"),
-        "commit": ledger.get("best_commit"),
-        "hypothesis": None,
-    }
-
-
-def _closest_rejected_candidate(
-    iterations: list[dict[str, Any]], direction: str
-) -> dict[str, Any] | None:
-    rejected = [
-        it for it in iterations
-        if it.get("status") == "revert" or bool(it.get("failed_gates"))
-    ]
-    if not rejected:
-        return None
-
-    def _rank(it: dict[str, Any]) -> tuple[float, int, int]:
-        raw_score = float(it.get("score", 0.0))
-        oriented = -raw_score if direction == "maximize" else raw_score
-        gates = it.get("failed_gates") or []
-        return (oriented, len(gates), int(it.get("iteration", 0)))
-
-    best_rej = min(rejected, key=_rank)
-    return {
-        "iteration": best_rej.get("iteration"),
-        "island": best_rej.get("island"),
-        "score": best_rej.get("score"),
-        "commit": best_rej.get("commit"),
-        "hypothesis": best_rej.get("hypothesis"),
-        "status": best_rej.get("status"),
-        "failed_gates": list(best_rej.get("failed_gates") or []),
-    }
-
-
 def summarize_experiment(
     run_id: str,
     repo: Path | None = None,
@@ -631,19 +571,7 @@ def summarize_experiment(
         )
 
     if closest_rejected_candidate is not None:
-        rej_short = (
-            f"`{str(closest_rejected_candidate['commit'])[:8]}`"
-            if closest_rejected_candidate.get("commit")
-            else "-"
-        )
-        gates_list = closest_rejected_candidate.get("failed_gates") or []
-        gates_str = ", ".join(f"`{g}`" for g in gates_list) if gates_list else "none recorded"
-        md_lines.append("")
-        md_lines.append(
-            f"- **Closest rejected candidate:** Iter #{closest_rejected_candidate['iteration']}"
-            f" (`{closest_rejected_candidate['island']}`, {rej_short})"
-            f" score `{closest_rejected_candidate['score']}` — failed gates: {gates_str}"
-        )
+        md_lines.extend(["", format_closest_rejected_line(closest_rejected_candidate)])
 
     if winning_iterations:
         md_lines.extend(["", "#### Winning Progression", ""])
