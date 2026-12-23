@@ -78,6 +78,27 @@ class TestEvalRunner(unittest.TestCase):
         self.assertIn("boom", res_kind["results"][0]["stderr_tail"])
         self.assertIn("FAIL", render_eval_run_text(res_kind))
 
+    def test_non_utf8_output_does_not_abort_batch(self) -> None:
+        register_eval_suite(
+            self.repo,
+            eval_id="suite-bytes",
+            kind="deterministic-code",
+            category="correctness",
+            primary_metric="pass_rate",
+            command="python3 -c 'import os; os.write(1, bytes([255])); os.write(2, bytes([254]))'",
+            state_dir=self.state,
+        )
+        result = run_eval_suites(
+            self.repo, self.state, suite_ids=["suite-bytes", "suite-pass"], record=True
+        )
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["total"], 2)
+        self.assertEqual(result["results"][0]["stdout_tail"], "\ufffd")
+        self.assertEqual(result["results"][0]["stderr_tail"], "\ufffd")
+        self.assertIn("ok home=~/secret", result["results"][1]["stdout_tail"])
+        recorded = json.loads((self.state / "evals" / "runs.jsonl").read_text())
+        self.assertEqual(recorded["results"], result["results"])
+
     def test_timeout_handling(self) -> None:
         res = run_eval_suites(self.repo, self.state, suite_ids=["suite-slow"], timeout_sec=1)
         self.assertFalse(res["passed"])
