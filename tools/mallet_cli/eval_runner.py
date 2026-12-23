@@ -11,6 +11,7 @@ from typing import Any, Optional
 
 from .eval_registry import EVAL_CATEGORIES, EVAL_KINDS, list_eval_suites
 from .git_audit import resolve_repo_root, resolve_state_dir, state_lock, utc_now_iso
+from .redact import redact_text
 
 _TAIL_CHARS = 400
 
@@ -23,6 +24,8 @@ def _sanitize_output(raw: str | bytes | None, root: Path) -> str:
     root_raw = str(root)
     home_str = str(Path.home())
     cleaned = text.replace(root_res, ".").replace(root_raw, ".").replace(home_str, "~").strip()
+    # Redact before taking a tail so a truncated token cannot evade detection.
+    cleaned, _ = redact_text(cleaned)
     if len(cleaned) > _TAIL_CHARS:
         return cleaned[-_TAIL_CHARS:]
     return cleaned
