@@ -110,6 +110,17 @@ class TestMcpServerUnit(unittest.TestCase):
         assert unk is not None
         self.assertEqual(unk["error"]["code"], -32601)
 
+        # Notifications must not receive a response, even on invalid params.
+        self.assertIsNone(
+            handle_jsonrpc_message(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "tools/call",
+                    "params": {"name": "ping", "arguments": []},
+                }
+            )
+        )
+
         # malformed JSON -> -32700
         parse_err = handle_raw_line("{not valid json")
         assert parse_err is not None
