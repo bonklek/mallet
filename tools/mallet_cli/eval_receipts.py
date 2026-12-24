@@ -120,7 +120,11 @@ def plan_batch_resume(
     artifact_paths_by_seed: Optional[Mapping[int, Path | str]] = None,
     state_dir: Optional[Path] = None,
 ) -> dict[str, Any]:
-    """Classify seeds into completed, revalidate, or missing; refuse mixed evaluator versions."""
+    """Classify seeds using live artifacts, and refuse mixed evaluator versions.
+
+    A receipt alone is not an artifact. Missing or unmapped artifact paths
+    are missing work even when the corresponding receipt still exists.
+    """
     clean_id = validate_run_id(batch_id)
     cand = _require_non_empty(candidate_digest, "candidate_digest")
     split = _require_non_empty(split_name, "split_name")
@@ -180,17 +184,17 @@ def plan_batch_resume(
         rec = receipts.get(key)
         art_raw = paths_map.get(seed)
         art_path = Path(art_raw) if art_raw is not None else None
-        art_exists = art_path is not None and art_path.is_file()
+        if art_path is None or not art_path.is_file():
+            missing.append(seed)
+            continue
 
         if isinstance(rec, dict) and rec.get("input_digest") == inp and rec.get("evaluator_digest") == evl:
-            if art_exists and _sha256_file(art_path) != rec.get("artifact_digest"):  # type: ignore[arg-type]
+            if _sha256_file(art_path) != rec.get("artifact_digest"):
                 revalidate.append(seed)
             else:
                 completed.append(seed)
-        elif art_exists:
-            revalidate.append(seed)
         else:
-            missing.append(seed)
+            revalidate.append(seed)
 
     return {
         "ok": True,

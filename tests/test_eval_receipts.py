@@ -114,6 +114,30 @@ class TestEvalReceipts(unittest.TestCase):
         self.assertEqual(mixed["missing_seeds"], [1, 2, 3, 4])
         self.assertEqual(len(mixed["evaluator_mismatches"]), 2)
 
+    def test_receipt_without_live_artifact_is_not_completed(self) -> None:
+        art1 = self._write_artifact(1, '{"score": 0.91}')
+        art2 = self._write_artifact(2, '{"score": 0.92}')
+        art3 = self._write_artifact(3, '{"score": 0.93}')
+        args = dict(
+            repo=self.repo, batch_id="batch-missing", candidate_digest="sha256:cand-a",
+            split_name="test", input_digest="sha256:in-v1", evaluator_digest="sha256:eval-v1",
+            state_dir=self.state,
+        )
+        for seed, path in enumerate([art1, art2, art3], 1):
+            record_seed_receipt(**args, seed=seed, artifact_path=path)
+
+        art2.unlink()
+        plan = plan_batch_resume(
+            **args, seeds=[1, 2, 3], artifact_paths_by_seed={1: art1, 2: art2}
+        )
+        self.assertEqual(plan["completed_seeds"], [1])
+        self.assertEqual(plan["missing_seeds"], [2, 3])
+        self.assertEqual(plan["revalidate_seeds"], [])
+
+        unmapped = plan_batch_resume(**args, seeds=[1, 2, 3])
+        self.assertEqual(unmapped["completed_seeds"], [])
+        self.assertEqual(unmapped["missing_seeds"], [1, 2, 3])
+
     def test_artifact_digest_mismatch_on_record_rejected(self) -> None:
         art = self._write_artifact(1, '{"ok": true}')
         with self.assertRaises(ValueError):
