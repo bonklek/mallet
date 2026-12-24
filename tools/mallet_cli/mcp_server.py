@@ -486,6 +486,8 @@ def handle_jsonrpc_message(msg: Any) -> dict[str, Any] | None:
             return _jsonrpc_error(req_id, -32602, "Invalid params: missing tool 'name'.")
         tool_args = params.get("arguments", {})
         if not isinstance(tool_args, dict):
+            if not has_id:
+                return None
             return _jsonrpc_result(
                 req_id,
                 _tool_result_payload({"error": "Invalid 'arguments': expected JSON object."}, is_error=True),
