@@ -57,6 +57,61 @@ Metric grinders are **continuous, unbounded hillclimbing loops** targeting a qua
 
 ---
 
+## When a better score still fails the goal
+
+Use a score to choose the next experiment. Use the full set of requirements to decide whether a candidate can replace the incumbent.
+
+In a multi-seed search, several candidates reached the best possible validation score while missing an independent requirement.
+The runner also finished entire batches successfully with no qualifying candidate.
+The examples below use synthetic data. Each finding includes a proposed change and a test for it.
+
+### A score can hide a failed constraint
+
+Consider a synthetic document parser. Require at least 90 correct results out of 100 on **each** split, valid output on every case, and a package **below** 64 KiB.
+Suppose the search minimizes the validation shortfall, `max(0, 90 - correct)`.
+
+| Candidate | Validation correct | Test correct | All outputs valid | Package | Search score | Decision |
+| --- | ---: | ---: | --- | ---: | ---: | --- |
+| Fast parser | 99 | 84 | Yes | 40 KiB | 0 | Reject on test accuracy |
+| Compact parser | 94 | 92 | No | 32 KiB | 0 | Reject on format |
+| Cached parser | 96 | 95 | Yes | 64 KiB | 0 | Reject at the size boundary |
+| Streaming parser | 93 | 91 | Yes | 48 KiB | 0 | Eligible for replay |
+
+These rows illustrate independent decisions. In a live search, reject format or size failures before spending a test query.
+The [experiment ledger](../../schemas/experiment-ledger.schema.json) tracks a scalar best score. A plateau at zero can conceal progress on the remaining constraints.
+
+**Use today.** Keep the measurements beside the ledger in private state. Give the [goal loop](orchestrator-goal-loop.md) a check that recomputes every gate from the same candidate's evidence.
+Require a complete set of results before checking the thresholds. A missing seed can otherwise improve the average.
+
+**Proposed change.** Show the closest candidate and its failed gates in the experiment summary. Track the last verified incumbent separately.
+Test with the four rows above. Only the final row can advance, and only after an independent replay.
+
+### A locked test set can still influence selection
+
+[Split checks](meta-evaluation.md) detect overlap and changes to test inputs. An unchanged test set can still guide the next hypothesis after each rejection.
+A successful replay shows that the saved artifact reproduces the result. An untouched sample tests whether the result transfers.
+
+**Use today.** Select on validation, freeze the candidate digest, then evaluate on fresh cases.
+If test feedback shaped later attempts, count those attempts and label the result exploratory.
+Report unique cases, paired outcomes per seed, and training budgets. Five seeds on 20 cases yield 100 observations but only 20 distinct cases.
+
+**Proposed change.** Count distinct candidate digests evaluated against each test split across branches and restarts.
+Test this by replaying one artifact, then evaluating a second after a restart. Expect two distinct candidates, one replay, and a reuse warning.
+
+### An interrupted batch can leave valid work behind
+
+A worker can finish writing an artifact before its connection drops. A reservation records intent. Recovery also needs evidence of completion.
+
+**Use today.** Check the live job first. Wait if it is running. Once it stops, validate each saved result against the candidate, evaluator, inputs, and seed.
+Resume missing work only. Keep the incumbent unchanged until the full comparison passes.
+
+**Proposed change.** Store a completion receipt for each candidate, split, and seed. Bind it to the input, evaluator, and artifact digests.
+Test recovery by interrupting a four-seed batch after two writes. With two matching receipts, rerun only the missing seeds.
+If the worker wrote a file but missed its receipt, revalidate the file before accepting it.
+Change the evaluator digest and require a new comparison. Refuse to pool results from different evaluator versions.
+
+---
+
 ## Mapping to Mallet Skills/CLI
 
 - **Continuous Optimization**: [mallet-metric-grind](../../skills/mallet-metric-grind/SKILL.md) (unbounded scalar optimization with locked `verifier.sh`, island branching, and commit-on-win / reset-on-loss).
