@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -41,14 +42,55 @@ class TestMcpEvalPlanTools(unittest.TestCase):
         )
         assert res_ext is not None
         names = {t["name"] for t in res_ext["result"]["tools"]}
-        self.assertEqual(len(EXTENDED_TOOL_DEFINITIONS), 29)
-        for expected in ("mallet_eval_matrix", "mallet_eval_check_splits", "mallet_plan_detect", "mallet_golf_score"):
+        self.assertEqual(len(EXTENDED_TOOL_DEFINITIONS), 30)
+        for expected in ("mallet_eval_matrix", "mallet_eval_check_splits", "mallet_eval_run", "mallet_plan_detect", "mallet_golf_score"):
             self.assertIn(expected, names)
 
         # Unknown parameter is rejected cleanly
         bad = call_tool("mallet_plan_detect", {"repo": str(self.repo), "bogus": 1})
         self.assertTrue(bad["isError"])
         self.assertIn("Unknown parameter", bad["content"][0]["text"])
+
+    def test_eval_run_over_stdio_executes_named_suites(self) -> None:
+        for eval_id, command in [
+            ("ev-pass", "python3 -c 'print(42)'"),
+            ("ev-fail", "python3 -c 'import sys; sys.exit(3)'"),
+            ("ev-unselected", "python3 -c 'from pathlib import Path; Path(\"unselected\").touch()'"),
+        ]:
+            register_eval_suite(
+                self.repo, eval_id=eval_id, kind="deterministic-code", category="correctness",
+                primary_metric="pass_rate", command=command, state_dir=self.state,
+            )
+        common = {"repo": str(self.repo), "state_dir": str(self.state)}
+        requests = [
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"include_extended": True}},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+                "name": "mallet_eval_run", "arguments": {
+                    **common, "suite_ids": ["ev-pass", "ev-fail"], "record": True,
+                },
+            }},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
+                "name": "mallet_eval_run", "arguments": common,
+            }},
+        ]
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "mallet_mcp.py")],
+            input="".join(json.dumps(req) + "\n" for req in requests),
+            text=True, capture_output=True, check=True,
+        )
+        replies = [json.loads(line)["result"] for line in proc.stdout.splitlines()]
+        self.assertIn("mallet_eval_run", {tool["name"] for tool in replies[0]["tools"]})
+        self.assertFalse(replies[1]["isError"])
+        payload = json.loads(replies[1]["content"][0]["text"])
+        self.assertFalse(payload["passed"])
+        self.assertEqual([r["returncode"] for r in payload["results"]], [0, 3])
+        self.assertEqual(payload["results"][0]["stdout_tail"], "42")
+        self.assertTrue(replies[2]["isError"], "explicit suite selection required")
+        self.assertFalse((self.repo / "unselected").exists())
+        self.assertEqual(
+            json.loads((self.state / "evals" / "runs.jsonl").read_text())["results"],
+            payload["results"],
+        )
 
     def test_jsonrpc_dispatch_all_four_eval_plan_golf_tools(self) -> None:
         register_eval_suite(

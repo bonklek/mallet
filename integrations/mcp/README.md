@@ -62,6 +62,20 @@ For Zero-Pollution Mode, pass `state_dir` in tool arguments or set `MALLET_STATE
 | `mallet_goal_manage` | Manage Goal Contracts (`status`, `set`, `check`, `step`, `close`, `template_list`, `template_apply`, `history`). | `action`, `repo`, `state_dir`, `goal_id`, `template_id`, `objective`, `criteria`, `max_cycles`, `max_stalled_cycles`, `advance_cycle`, `made_progress`, `timeout`, `limit`, `reason` |
 | `mallet_dashboard` | Generate the interactive Mission Control HTML dashboard, Markdown summary, or JSON snapshot. | `repo`, `state_dir`, `output`, `ambition`, `strategy`, `format` |
 
+## Execute registered eval suites
+
+Call the extended `mallet_eval_run` tool with explicit suite IDs. It executes the
+shell commands registered for those suites. Inspect commands and run only
+suites authorized for this MCP client; the tool returns captured output tails. Use `record: true` to append outcomes to the private state log.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mallet_eval_run","arguments":{"repo":".","suite_ids":["eval-core"],"timeout_sec":120,"record":true}}}
+```
+
+An unsuccessful suite yields `passed: false` with per-suite return codes.
+Invalid arguments return a tool error. List extended tools with
+`include_extended: true`.
+
 ## Transport Notes
 
 - Uses newline-delimited JSON-RPC 2.0 over stdin and stdout (`protocolVersion: "2024-11-05"`).

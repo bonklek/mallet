@@ -78,7 +78,7 @@ Do not rely solely on self-policed checks inside an agent's writable workspace. 
 - **Git Pre-Push Hook**: [`templates/ci/pre-push-mallet.sh`](templates/ci/pre-push-mallet.sh) — copy to `.git/hooks/pre-push` for local pre-push enforcement.
 - **Ralph Outer-Loop Runner**: [`templates/loops/ralph-loop.sh`](templates/loops/ralph-loop.sh) runs bounded fresh-context iterations with `mallet doctor`, `MAX_CONSECUTIVE_FAILURES`, `MALLET_AMBITION`, `MALLET_STRATEGY`, `MALLET_OWNER`, and `mallet verify-lock check`.
 - **Harness Integrations**: [`integrations/README.md`](integrations/README.md) ships adapters for Claude Code, Gemini CLI, Codex/Astra, Python 3 ([`integrations/generic/run-mallet-loop.py`](integrations/generic/run-mallet-loop.py)), GitHub Actions, and parallel swarms.
-- **Native MCP Server (26 Core + 4 Extended Tools)**: [`integrations/mcp/README.md`](integrations/mcp/README.md) exposes planning, discovery, compounding, kickoff, dashboard, and verification tools over stdio JSON-RPC 2.0 via `mallet-mcp`. Extended tools (`mallet_eval_matrix`, `mallet_eval_check_splits`, `mallet_plan_detect`, `mallet_golf_score`) are available via `tools/call` and `tools/list` with `include_extended=true`.
+- **Native MCP Server (25 Core + 5 Extended Tools)**: [`integrations/mcp/README.md`](integrations/mcp/README.md) exposes planning, discovery, compounding, kickoff, dashboard, and verification tools over stdio JSON-RPC 2.0 via `mallet-mcp`. Extended tools (`mallet_eval_matrix`, `mallet_eval_check_splits`, `mallet_eval_run`, `mallet_plan_detect`, `mallet_golf_score`) are available via `tools/call` and `tools/list` with `include_extended=true`.
 - **Runnable Examples**: [`examples/README.md`](examples/README.md) ships zero-dependency sandboxes including `audit-demo`, `metric-grind-demo`, [`formal-verify-demo`](examples/formal-verify-demo/README.md), [`math-proof-demo`](examples/math-proof-demo/README.md), [`multiplayer-swarm-demo`](examples/multiplayer-swarm-demo/README.md), and [`security-and-mutation-demo`](examples/security-and-mutation-demo/README.md).
 
 ## Skill Catalog (33 Skills)
@@ -156,7 +156,7 @@ python3 <mallet>/tools/mallet.py verify-lock run <lockfile> [--command CMD] [--v
 python3 <mallet>/tools/mallet.py verify-lock bench --baseline-cmd CMD --candidate-cmd CMD [--runs 7] [--order abba|random] [--baseline-out PATH] [--candidate-out PATH] [--min-effect-pct 2.0] [--direction minimize|maximize] [--repo PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py verify-lock compare --baseline <json> --candidate <json> [--min-runs 5] [--min-effect-pct 2.0] [--direction minimize|maximize] [--sample-kind repeated_runs|paired_domains] [--format text|json]
 python3 <mallet>/tools/mallet.py experiment init --run-id <id> --metric <name> --direction maximize|minimize [--plateau-threshold 5] [--island main] [--repo PATH] [--state-dir PATH]
-python3 <mallet>/tools/mallet.py experiment record --run-id <id> --score <float> --status keep|revert|crash [--commit SHA] [--island NAME] [--parent-iteration N] [--hypothesis TEXT] [--notes TEXT] [--failed-gate NAME]... [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py experiment record --run-id <id> --score <float> --status keep|revert|crash [--commit SHA] [--island NAME] [--parent-iteration N] [--hypothesis TEXT] [--notes TEXT] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py experiment status --run-id <id> [--format text|json] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py experiment summary --run-id <id> [--format markdown|text|json] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py experiment diff --run-id <id> --island-a <name> --island-b <name> [--format text|json] [--repo PATH] [--state-dir PATH]
@@ -237,8 +237,6 @@ python3 <mallet>/tools/mallet.py eval run [--suite ID...] [--all] [--category CA
 python3 <mallet>/tools/mallet.py eval matrix [--repo PATH] [--state-dir PATH] [--format text|json|markdown]
 python3 <mallet>/tools/mallet.py eval split --split-id ID --inputs PATTERN... [--seed 42] [--ratios 60,20,20] [--stratify-by FIELD] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py eval check-splits --split-id ID [--lock-test] [--repo PATH] [--state-dir PATH] [--format text|json]
-python3 <mallet>/tools/mallet.py eval record-split-evaluation --split-id ID --candidate-digest DIGEST [--split-name train|val|test] [--branch NAME] [--repo PATH] [--state-dir PATH] [--format text|json]
-python3 <mallet>/tools/mallet.py eval split-reuse-report --split-id ID [--split-name train|val|test] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py eval blind-pack --gold PATH --candidates PATH --output DIR [--seed 42] [--pack-id ID] [--repo PATH] [--state-dir PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py eval blind-lint --pack DIR [--forbidden-term TERM...] [--format text|json]
 python3 <mallet>/tools/mallet.py eval blind-score --pack-id ID --guesses FILE [--alpha 0.05] [--pack DIR] [--repo PATH] [--state-dir PATH] [--format text|json]
