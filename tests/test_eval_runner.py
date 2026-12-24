@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
+import shlex
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -86,6 +89,28 @@ class TestEvalRunner(unittest.TestCase):
         self.assertTrue(item["timed_out"])
         self.assertEqual(item["returncode"], 124)
         self.assertIn("TIMEOUT", render_eval_run_text(res))
+
+    @unittest.skipUnless(os.name == "posix", "POSIX process group test")
+    def test_timeout_stops_shell_descendants(self) -> None:
+        register_eval_suite(
+            self.repo,
+            eval_id="suite-late-write",
+            kind="deterministic-code",
+            category="correctness",
+            primary_metric="pass_rate",
+            command=(
+                "python3 -c " + shlex.quote(
+                    'import time; from pathlib import Path; '
+                    'Path("started").touch(); time.sleep(2); Path("late").touch()'
+                )
+            ),
+            state_dir=self.state,
+        )
+        res = run_eval_suites(self.repo, self.state, suite_ids=["suite-late-write"], timeout_sec=1)
+        self.assertTrue(res["results"][0]["timed_out"])
+        self.assertTrue((self.repo / "started").exists(), "child must have started")
+        time.sleep(2)
+        self.assertFalse((self.repo / "late").exists(), "timed-out child survived")
 
     def test_record_jsonl_and_home_path_redaction(self) -> None:
         home_str = str(Path.home())
