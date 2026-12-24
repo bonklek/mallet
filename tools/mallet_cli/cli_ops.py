@@ -193,6 +193,7 @@ def dispatch_ops_command(args: argparse.Namespace, state_dir: Path | None = None
                 parent_iteration=args.parent_iteration,
                 hypothesis=args.hypothesis,
                 notes=args.notes,
+                failed_gates=args.failed_gates,
                 repo=args.repo,
                 state_dir=state_dir,
             )

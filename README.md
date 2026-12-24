@@ -156,7 +156,7 @@ python3 <mallet>/tools/mallet.py verify-lock run <lockfile> [--command CMD] [--v
 python3 <mallet>/tools/mallet.py verify-lock bench --baseline-cmd CMD --candidate-cmd CMD [--runs 7] [--order abba|random] [--baseline-out PATH] [--candidate-out PATH] [--min-effect-pct 2.0] [--direction minimize|maximize] [--repo PATH] [--format text|json]
 python3 <mallet>/tools/mallet.py verify-lock compare --baseline <json> --candidate <json> [--min-runs 5] [--min-effect-pct 2.0] [--direction minimize|maximize] [--sample-kind repeated_runs|paired_domains] [--format text|json]
 python3 <mallet>/tools/mallet.py experiment init --run-id <id> --metric <name> --direction maximize|minimize [--plateau-threshold 5] [--island main] [--repo PATH] [--state-dir PATH]
-python3 <mallet>/tools/mallet.py experiment record --run-id <id> --score <float> --status keep|revert|crash [--commit SHA] [--island NAME] [--parent-iteration N] [--hypothesis TEXT] [--notes TEXT] [--repo PATH] [--state-dir PATH]
+python3 <mallet>/tools/mallet.py experiment record --run-id <id> --score <float> --status keep|revert|crash [--commit SHA] [--island NAME] [--parent-iteration N] [--hypothesis TEXT] [--notes TEXT] [--failed-gate NAME]... [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py experiment status --run-id <id> [--format text|json] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py experiment summary --run-id <id> [--format markdown|text|json] [--repo PATH] [--state-dir PATH]
 python3 <mallet>/tools/mallet.py experiment diff --run-id <id> --island-a <name> --island-b <name> [--format text|json] [--repo PATH] [--state-dir PATH]

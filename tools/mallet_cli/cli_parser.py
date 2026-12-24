@@ -407,6 +407,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp_rec.add_argument("--parent-iteration", type=int, default=None, help="Parent iteration number.")
     p_exp_rec.add_argument("--hypothesis", default=None, help="Short hypothesis tested in this iteration.")
     p_exp_rec.add_argument("--notes", default=None, help="Additional notes.")
+    p_exp_rec.add_argument("--failed-gate", dest="failed_gates", action="append", default=None, help="Observed failed constraint gate; repeat for each failure (revert or crash only).")
     _add_common_state_args(p_exp_rec)
 
     p_exp_st = exp_sub.add_parser("status", help="Inspect current best score, streak, plateau, and islands.")
