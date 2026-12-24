@@ -20,7 +20,7 @@ Every evaluator passes through split isolation, control-corpus meta-testing, bia
 
 ## The 4 Meta-Eval Probes
 
-1. **Split Isolation (`mallet eval split` & `check-splits --lock-test`)**: Partitions datasets into deterministic `train`, `val`, and SHA-256 locked `test` splits with zero cross-split overlap.
+1. **Split Isolation (`mallet eval split` & `check-splits --lock-test`)**: Partitions datasets into deterministic `train`, `val`, and SHA-256 locked `test` splits with zero cross-split overlap. JSONL checks fail if the live row inventory no longer matches the split manifest; create a new split ID for changed inputs.
 2. **Blinded Indistinguishability & Goodhart Check (`blind-pack`, `blind-lint`, `blind-score`, `goodhart-check`)**: Pairs held-out gold exemplars with candidate outputs under a sealed answer key. `blind-lint` blocks identifying cues and home-path leaks before scoring; `goodhart-check` flags high automated pass rates paired with weak blind parity.
 3. **Control-Corpus Meta-Test & Bias Audit (`meta-test`, `bias-check`)**: Runs the evaluator on labeled positive and negative controls to enforce `TPR`, `TNR`, and Cohen's `kappa` floors. `bias-check --swap` detects A/B position bias; `--invariance` detects sensitivity to irrelevant perturbations.
 4. **Rogan-Gladen Calibration (`calibrate`)**: Adjusts raw automated pass rates using validated `TPR` and `TNR` to estimate true pass rate and a 95% confidence interval.
