@@ -25,6 +25,12 @@ Every evaluator passes through split isolation, control-corpus meta-testing, bia
 3. **Control-Corpus Meta-Test & Bias Audit (`meta-test`, `bias-check`)**: Runs the evaluator on labeled positive and negative controls to enforce `TPR`, `TNR`, and Cohen's `kappa` floors. `bias-check --swap` detects A/B position bias; `--invariance` detects sensitivity to irrelevant perturbations.
 4. **Rogan-Gladen Calibration (`calibrate`)**: Adjusts raw automated pass rates using validated `TPR` and `TNR` to estimate true pass rate and a 95% confidence interval.
 
+A registered eval suite may reference a verifier lock with `--lock-id`.
+`mallet eval run` checks that lock before and after running the suite.
+A missing lock or failed lock check makes the suite fail; a preflight failure
+skips execution. The lock protects its declared files even when several suites use
+different commands. A suite without a lock keeps its existing execution path.
+
 ## Cross-Domain Applicability
 
 | Domain | Positive Controls (Gold) | Negative Controls (Defects / Gaming) | Meta-Eval Pack / Primary Gate |
