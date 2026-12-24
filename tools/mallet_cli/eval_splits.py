@@ -188,7 +188,7 @@ def create_eval_split(
     stratify_by: str = "",
     state_dir: Optional[Path] = None,
 ) -> dict[str, Any]:
-    """Deterministically partition files or JSONL items into train/val/test and persist manifest."""
+    """Create a deterministic split; a split ID binds one immutable partition."""
     clean_id = validate_run_id(split_id)
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise ValueError(f"seed must be an integer, got {seed!r}")
@@ -223,8 +223,21 @@ def create_eval_split(
 
     manifest_path = _split_manifest_path(resolved_state, clean_id)
     with state_lock(resolved_state, "eval-splits"):
-        manifest_path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_json(manifest_path, manifest)
+        if manifest_path.is_file():
+            existing = json.loads(manifest_path.read_text(encoding="utf-8"))
+            identity_fields = ("version", "split_id", "repo", "mode", "seed", "ratios", "stratify_by", "splits")
+            if not isinstance(existing, dict) or any(existing.get(key) != manifest[key] for key in identity_fields):
+                raise ValueError(f"Split '{clean_id}' already identifies a different partition; choose a new split ID.")
+            # Retain the original timestamp and test lock. A repeat must not
+            # rewrite the manifest whose bytes were locked or recorded.
+            manifest = existing
+        else:
+            evals_path = _split_evaluations_path(resolved_state, clean_id)
+            lock_path = resolved_state / "locks" / f"eval-split-{clean_id}-test.lock.json"
+            if evals_path.exists() or lock_path.exists():
+                raise ValueError(f"Split '{clean_id}' has orphaned evidence; choose a new split ID.")
+            manifest_path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write_json(manifest_path, manifest)
 
     return {
         **manifest,
