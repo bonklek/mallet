@@ -297,6 +297,18 @@ def record_experiment(
 
         # Per-island tracking (drives active-island plateau & escalation so new islands aren't conflated with global best)
         islands = ledger.setdefault("islands", {})
+        # Init persists a default-name placeholder; it is not an active
+        # experiment lane until it records an iteration. Drop empty legacy
+        # placeholders too, so both the summary and next-action consumer see
+        # the same set of started islands. Preserve the default name itself.
+        for name, data in list(islands.items()):
+            if (
+                data.get("iterations_count") == 0
+                and data.get("best_iteration") is None
+                and data.get("best_score") is None
+                and data.get("consecutive_non_improving", 0) == 0
+            ):
+                del islands[name]
         isl = islands.setdefault(
             resolved_island,
             {
