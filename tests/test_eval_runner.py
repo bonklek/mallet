@@ -104,6 +104,32 @@ class TestEvalRunner(unittest.TestCase):
         self.assertEqual(len(lines), 1)
         self.assertEqual(lines[0]["passed_count"], 1)
 
+    def test_eval_output_redacts_secret_before_tail_and_recording(self) -> None:
+        import shlex
+
+        # Invent a token-shaped sentinel at runtime, not a real credential.
+        token = "gh" + "p_" + "Z" * 36
+        output = token + " " + "x" * 370
+        command = "python3 -c " + shlex.quote(
+            f"import sys; print({output!r}); print({token!r}, file=sys.stderr)"
+        )
+        register_eval_suite(
+            self.repo, eval_id="suite-secret", kind="deterministic-code",
+            category="correctness", primary_metric="pass_rate", command=command,
+            state_dir=self.state,
+        )
+        report = run_eval_suites(
+            self.repo, self.state, suite_ids=["suite-secret"], record=True,
+        )
+        result = report["results"][0]
+        self.assertTrue(report["passed"])
+        self.assertNotIn(token[-16:], result["stdout_tail"])
+        self.assertEqual(result["stderr_tail"], "[REDACTED:github_token]")
+        self.assertTrue(result["stdout_tail"].endswith("x" * 370))
+        persisted = (self.state / "evals" / "runs.jsonl").read_text(encoding="utf-8")
+        self.assertNotIn(token[-16:], persisted)
+        self.assertIn("[REDACTED:github_token]", persisted)
+
     def test_cli_eval_run_pass_and_fail_exit_codes(self) -> None:
         proc_ok = subprocess.run(
             [
