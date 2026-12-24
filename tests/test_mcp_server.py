@@ -110,6 +110,15 @@ class TestMcpServerUnit(unittest.TestCase):
         assert unk is not None
         self.assertEqual(unk["error"]["code"], -32601)
 
+        # JSON-RPC requests must declare the supported protocol version.
+        bad_version = handle_jsonrpc_message({"jsonrpc": "1.0", "id": 5, "method": "ping"})
+        assert bad_version is not None
+        self.assertEqual(bad_version["error"]["code"], -32600)
+
+        missing_version = handle_jsonrpc_message({"id": 6, "method": "ping"})
+        assert missing_version is not None
+        self.assertEqual(missing_version["error"]["code"], -32600)
+
         # malformed JSON -> -32700
         parse_err = handle_raw_line("{not valid json")
         assert parse_err is not None
@@ -314,6 +323,20 @@ class TestMcpServerUnit(unittest.TestCase):
 
 
 class TestMcpServerSubprocessStdio(unittest.TestCase):
+    def test_real_stdio_rejects_non_jsonrpc_2_version(self) -> None:
+        request = json.dumps({"jsonrpc": "1.0", "id": 1, "method": "ping"}) + "\n"
+        proc = subprocess.run(
+            [sys.executable, str(MCP_SCRIPT)],
+            input=request,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        response = json.loads(proc.stdout)
+        self.assertEqual(response["id"], 1)
+        self.assertEqual(response["error"]["code"], -32600)
+
     def test_real_stdio_handshake_calls_and_malformed_json_recovery(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             repo = _make_git_repo(Path(td))
