@@ -444,6 +444,13 @@ def handle_jsonrpc_message(msg: Any) -> dict[str, Any] | None:
     if not isinstance(msg, dict):
         return _jsonrpc_error(None, -32600, "Invalid Request: expected JSON object.")
 
+    if msg.get("jsonrpc") != "2.0":
+        return _jsonrpc_error(
+            msg.get("id") if "id" in msg else None,
+            -32600,
+            "Invalid Request: jsonrpc must be '2.0'.",
+        )
+
     req_id = msg.get("id")
     has_id = "id" in msg
     method = msg.get("method")
